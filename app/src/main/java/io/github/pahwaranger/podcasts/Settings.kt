@@ -46,6 +46,9 @@ class Settings(private val store: SharedPreferences) {
     /** Home also lists the episodes you have finished or marked as played. */
     val showCompleted = flag("show_completed", false)
 
+    /** The Queue tab also lists what you listened to. */
+    val showHistory = flag("show_history", true)
+
     /** History shows only what you listened to after this. The places in those episodes are kept. */
     val historyClearedAt = Setting(store.getLong("history_cleared_at", 0)) { store.edit { putLong("history_cleared_at", it) } }
 

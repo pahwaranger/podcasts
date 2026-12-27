@@ -75,11 +75,11 @@ class FoundActions(
 )
 
 @Composable
-fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSettings: () -> Unit, onSearch: () -> Unit) {
+fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadPopular() }
     Column(Modifier.fillMaxSize()) {
-        MainBar(onSettings)
+        MainBar()
         LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
             item {
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant

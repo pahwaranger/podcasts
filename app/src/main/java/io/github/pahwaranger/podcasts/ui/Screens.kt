@@ -1,6 +1,5 @@
 package io.github.pahwaranger.podcasts.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,20 +52,20 @@ fun HomeScreen(
     refreshing: Boolean,
     now: Long,
     onRefresh: () -> Unit,
-    onSettings: () -> Unit,
     onMore: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
+    onAdd: () -> Unit,
     onShow: (feedUrl: String) -> Unit,
     onEpisode: (Long) -> Unit,
     onUnplayed: (Long) -> Unit,
     onShowCompleted: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        MainBar(onSettings)
+        MainBar()
         if (home == null) return@Column
         if (home.shows.isEmpty()) {
-            NoSubscriptions(onFind, onImport)
+            NoSubscriptions(onFind, onImport, onAdd)
             return@Column
         }
         PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
@@ -96,10 +95,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit) {
+private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit, onAdd: (() -> Unit)? = null) {
     Empty(stringResource(R.string.empty_title), stringResource(R.string.empty_body)) {
         EmptyAction(R.drawable.ic_search, stringResource(R.string.find_shows), onClick = onFind)
         EmptyAction(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions), main = false, onClick = onImport)
+        if (onAdd != null) EmptyAction(R.drawable.ic_add_link, stringResource(R.string.add_by_rss), main = false, onClick = onAdd)
     }
 }
 
@@ -138,42 +138,12 @@ private fun Carousel(shows: List<HomeShow>, compact: Boolean, onMore: () -> Unit
 }
 
 @Composable
-fun LibraryScreen(
-    onSettings: () -> Unit, onSubscriptions: () -> Unit, onQueue: () -> Unit, onDownloads: () -> Unit, onHistory: () -> Unit,
-) {
-    Column(Modifier.fillMaxSize()) {
-        MainBar(onSettings)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LibraryRow(R.drawable.ic_subscriptions, stringResource(R.string.subscriptions), onSubscriptions)
-        LibraryRow(R.drawable.ic_playlist_add, stringResource(R.string.queue), onQueue)
-        LibraryRow(R.drawable.ic_arrow_circle_down, stringResource(R.string.downloads), onDownloads)
-        LibraryRow(R.drawable.ic_history, stringResource(R.string.history), onHistory)
-    }
-}
-
-@Composable
-private fun LibraryRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onClick).padding(horizontal = 17.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        val tint = MaterialTheme.colorScheme.onSurfaceVariant
-        Icon(painterResource(icon), null, tint = tint)
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = tint)
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-}
-
-@Composable
 fun SubscriptionsScreen(
     shows: List<Show>?,
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
-    onSettings: () -> Unit,
     onShow: (feedUrl: String) -> Unit,
     onMenu: (Long) -> Unit,
 ) {
@@ -182,7 +152,6 @@ fun SubscriptionsScreen(
             IconAction(R.drawable.ic_add_link, stringResource(R.string.add_by_rss), onClick = onAdd)
             MoreMenu { close ->
                 MenuItem(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions)) { close(); onImport() }
-                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
             }
         }
         if (shows == null) return@Column

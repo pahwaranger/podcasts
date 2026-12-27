@@ -29,6 +29,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -223,7 +224,7 @@ class JourneyTest {
         file.writeText("Something much longer than the list, which has to be gone afterwards. ".repeat(50))
         intending(hasAction(Intent.ACTION_CREATE_DOCUMENT))
             .respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(file))))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         compose.onNode(hasText("Export subscriptions")).performScrollTo()
         tap(hasText("Export subscriptions"))
         see("Exported 1 show")
@@ -306,7 +307,7 @@ class JourneyTest {
 
         // The message covers the end of Settings.
         waitFor("the message to go") { compose.onAllNodesWithText("Marked as unplayed").fetchSemanticsNodes().isEmpty() }
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         val setting = hasText("Show completed episodes")
         compose.onNode(setting).performScrollTo()
         see(setting and isOn())
@@ -321,7 +322,7 @@ class JourneyTest {
         see("Notes for Lisbon")
         // The message covers the end of Settings.
         waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         compose.onNode(hasText("Layout")).performScrollTo()
         tap(hasText("Layout"))
         tap(hasText("Compact"))
@@ -338,10 +339,8 @@ class JourneyTest {
         waitFor("the download to go") { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isEmpty() }
 
         tap(hasContentDescription("Add Lisbon to queue"))
+        see(hasContentDescription("Remove Lisbon from queue"))
         tap(hasContentDescription("Add Vienna to queue"))
-        tap(hasText("Library"))
-        // The first tap opens the page that was left open there.
-        tap(hasText("Library"))
         tap(hasText("Queue"))
         waitForOrder("Lisbon", "Vienna")
         hold("Lisbon")
@@ -383,20 +382,36 @@ class JourneyTest {
         tap(hasContentDescription("Pause Lisbon", substring = true))
         see(hasContentDescription("Play Lisbon", substring = true))
 
-        // The first tap opens the page that was left open there.
-        tap(hasText("Library"))
-        see(hasContentDescription("Add by RSS link"))
-        tap(hasText("Library"))
-        tap(hasText("History"))
+        tap(hasText("Queue"))
+        see("Now playing")
         waitFor("both, the last one first") {
             val rows = compose.onAllNodes(hasContentDescription("Options for", substring = true)).fetchSemanticsNodes()
             rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first() } ==
                 listOf("Options for Lisbon", "Options for Vienna")
         }
         see("Today")
+
+        // The choice to hide it outlives the app.
+        tap(hasContentDescription("History"))
+        waitFor("history to go") { compose.onAllNodes(hasContentDescription("Options for Vienna")).fetchSemanticsNodes().isEmpty() }
+        app.close()
+        launch()
+        tap(hasText("Queue"))
+        see(hasContentDescription("Options for Lisbon"))
+        compose.onAllNodes(hasContentDescription("Options for Vienna")).assertCountEquals(0)
+        tap(hasContentDescription("History"))
+        see(hasContentDescription("Options for Vienna"))
+
+        // Queueing something again moves it up, and taking it out puts it back.
+        tap(hasContentDescription("Add Vienna to queue"))
+        waitForOrder("Vienna")
+        compose.onAllNodes(hasContentDescription("Options for Vienna")).assertCountEquals(1)
+        tap(hasContentDescription("Remove Vienna from queue"))
+        see(hasContentDescription("Add Vienna to queue"))
+
         tap(hasContentDescription("More options"))
         tap(hasText("Clear history"))
-        see("No history yet")
+        see("Episodes you play show up here.")
         // Your place survives.
         see(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         tap(hasText("Undo"))
@@ -476,12 +491,12 @@ class JourneyTest {
 
     @Test fun journey3_changeTheSpeedAndTheSkips() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         tap(hasText("Skip back"))
         tap(hasText("5 seconds"))
         tap(hasText("Skip forward"))
         tap(hasText("10 seconds"))
-        tap(hasContentDescription("Back"))
+        tap(hasText("Home"))
 
         tap(hasContentDescription("Play Lisbon", substring = true))
         tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
@@ -571,10 +586,6 @@ class JourneyTest {
         tap(hasContentDescription("Add Beans to queue"))
         see(hasContentDescription("Remove Beans from queue"))
 
-        // Library opens where it was left, and a second tap goes to its front page.
-        tap(hasText("Library"))
-        see(hasContentDescription("Add by RSS link"))
-        tap(hasText("Library"))
         tap(hasText("Queue"))
         waitForOrder("Vienna", "Oslo", "Beans")
         compose.onNode(hasContentDescription("Reorder Beans")).performTouchInput {
@@ -599,13 +610,20 @@ class JourneyTest {
         see(hasText("Vienna") and hasAnyAncestor(hasTestTag("player")))
         tap(inPlayer("Pause"))
         tap(inPlayer("Queue"))
-        waitForOrder("Vienna", "Oslo")
+        // What is playing comes first, and not again among what is next.
+        see("Now playing")
+        see(hasContentDescription("Options for Vienna"))
+        waitForOrder("Oslo")
+        // What you finished is further down.
+        compose.onNode(hasTestTag("queue")).performScrollToNode(hasContentDescription("Options for Lisbon"))
+        see(hasContentDescription("Play Lisbon, Played"))
+        compose.onNode(hasTestTag("queue")).performScrollToIndex(0)
 
         tap(hasContentDescription("More options"))
         tap(hasText("Clear queue"))
-        see("Nothing queued")
+        see("Nothing queued", substring = true)
         tap(hasText("Undo"))
-        waitForOrder("Vienna", "Oslo")
+        waitForOrder("Oslo")
     }
 
     @Test fun journey5_listenOffline() {
@@ -617,8 +635,9 @@ class JourneyTest {
         // Close the app completely and come back without a connection.
         app.close()
         launch()
-        tap(hasText("Library"))
-        tap(hasText("Downloads"))
+        tap(hasText("Settings"))
+        see("1 episode")
+        tap(hasText("Downloaded episodes"))
         see("Lisbon")
         tap(hasContentDescription("Play Lisbon", substring = true))
         see(hasContentDescription("Pause Lisbon", substring = true))
@@ -634,8 +653,9 @@ class JourneyTest {
         see(hasContentDescription("Download Lisbon"))
         tap(hasText("Undo"))
         see(hasContentDescription("Remove download of Lisbon"))
-        tap(hasText("Library"))
-        tap(hasText("Downloads"))
+        tap(hasText("Settings"))
+        see("1 episode")
+        tap(hasText("Downloaded episodes"))
         tap(hasContentDescription("More options"))
         tap(hasText("Remove all"))
         see("No downloads")
@@ -643,14 +663,14 @@ class JourneyTest {
 
     @Test fun journey5_newEpisodesDownloadThemselves() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30)))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         see("After 24 hours")
         tap(hasText("Auto Downloading"))
         tap(hasText("Only on Wi-Fi", substring = true))
         tap(hasText("Night Trains"))
         tap(hasContentDescription("Back"))
         see("On for 1 of 1 podcast")
-        tap(hasContentDescription("Back"))
+        tap(hasText("Home"))
         see(hasContentDescription("Download Lisbon"))
 
         feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Lisbon", 30))
@@ -661,14 +681,14 @@ class JourneyTest {
 
     @Test fun journey5_newEpisodesOfEveryShowDownloadThemselves() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30)))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         tap(hasText("Auto Downloading"))
         tap(hasText("Only on Wi-Fi", substring = true))
         tap(hasText("Auto download new episodes"))
         see(hasText("Night Trains") and isOn() and isNotEnabled())
         tap(hasContentDescription("Back"))
         see("On for all podcasts")
-        tap(hasContentDescription("Back"))
+        tap(hasText("Home"))
         feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Lisbon", 30))
         compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
         see(hasContentDescription("Remove download of Oslo"))
@@ -677,7 +697,7 @@ class JourneyTest {
         tap(hasContentDescription("Night Trains", substring = true))
         see(hasText("Auto download new episodes") and hasText("On for all podcasts in Settings") and isOn() and isNotEnabled())
         tap(hasContentDescription("Back"))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         tap(hasText("Auto Downloading"))
         tap(hasText("Auto download new episodes"))
         see(hasText("Night Trains") and isOff() and isEnabled())
@@ -686,14 +706,14 @@ class JourneyTest {
     @Test fun journey4_newEpisodesQueueAndDownloadThemselves() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30), SampleEpisode("Vienna", 60)))
         tap(hasContentDescription("Add Vienna to queue"))
-        tap(hasContentDescription("Settings"))
+        tap(hasText("Settings"))
         tap(hasText("Auto Downloading"))
         tap(hasText("Only on Wi-Fi", substring = true))
         // What is queued already downloads too.
         tap(hasText("Auto download episodes in your queue"))
         tap(hasContentDescription("Back"))
         see("On for your queue")
-        tap(hasContentDescription("Back"))
+        tap(hasText("Home"))
         see(hasContentDescription("Remove download of Vienna"))
 
         tap(hasContentDescription("Night Trains", substring = true))
@@ -711,9 +731,6 @@ class JourneyTest {
         tap(hasText("Undo"))
         see(hasContentDescription("Download Lisbon"))
 
-        tap(hasText("Library"))
-        see(hasContentDescription("Add by RSS link"))
-        tap(hasText("Library"))
         tap(hasText("Queue"))
         waitForOrder("Vienna", "Rome", "Oslo")
     }
@@ -745,9 +762,14 @@ class JourneyTest {
     }
 
     private fun openLinkBox() {
-        tap(hasText("Library"))
-        tap(hasText("Subscriptions"))
-        tap(hasContentDescription("Add by RSS link"))
+        tap(hasText("Home"))
+        waitFor("Home") { listOf("See all", "Find shows").any { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() } }
+        if (compose.onAllNodesWithText("See all").fetchSemanticsNodes().isNotEmpty()) {
+            tap(hasText("See all"))
+            tap(hasContentDescription("Add by RSS link"))
+        } else {
+            tap(hasText("Add by RSS link"))
+        }
     }
 
     private fun search(text: String) {

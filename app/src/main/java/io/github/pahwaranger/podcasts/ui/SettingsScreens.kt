@@ -32,8 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,16 +45,21 @@ import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, onBack: () -> Unit, onAutoDownloading: () -> Unit, onImport: () -> Unit, onExport: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    onImport: () -> Unit, onExport: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
     val showCompleted by settings.showCompleted.flow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.settings), onBack)
+        MainBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Section(R.string.downloads)
+            SettingRow(
+                stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
+                Modifier.clickable(onClick = onDownloads),
+            )
             val on = shows.count { it.autoDownload }
             SettingRow(
                 stringResource(R.string.auto_downloading),
@@ -123,13 +126,6 @@ fun AutoDownloadingScreen(
         }
     }
 }
-
-@Composable
-private fun Section(title: Int) = Text(
-    stringResource(title),
-    Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-)
 
 @Composable
 private fun SettingRow(

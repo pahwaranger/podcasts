@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">Podcasts</string>
     <string name="home">Home</string>
-    <string name="library">Library</string>
     <string name="subscriptions">Subscriptions</string>
     <string name="see_all">See all</string>
     <string name="back">Back</string>
@@ -103,8 +102,9 @@
     <string name="removed_from_queue">Removed from queue</string>
     <string name="clear_queue">Clear queue</string>
     <string name="queue_cleared">Queue cleared</string>
-    <string name="queue_empty_title">Nothing queued</string>
-    <string name="queue_empty_body">Tap the queue button on any episode to line it up.</string>
+    <string name="now_playing">Now playing</string>
+    <string name="up_next">Up next</string>
+    <string name="queue_empty">Nothing queued. Tap the queue button on any episode to line it up.</string>
     <string name="reorder">Reorder %1$s</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -126,6 +126,11 @@
     <string name="download_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="download_failed">Couldn’t download</string>
     <string name="download_no_space">Not enough space on this phone</string>
+    <string name="downloaded_episodes">Downloaded episodes</string>
+    <plurals name="episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
     <string name="downloads_empty_title">No downloads</string>
     <string name="downloads_empty_body">Downloaded episodes play without a connection.</string>
     <string name="remove_all">Remove all</string>
@@ -184,8 +189,7 @@
     <string name="yesterday">Yesterday</string>
     <string name="clear_history">Clear history</string>
     <string name="history_cleared">History cleared</string>
-    <string name="history_empty_title">No history yet</string>
-    <string name="history_empty_body">Episodes you play show up here.</string>
+    <string name="history_empty">Episodes you play show up here.</string>
     <string name="playback_speed">Playback speed</string>
     <string name="speed">%1$.1fx</string>
     <string name="trim_silence">Trim silence</string>

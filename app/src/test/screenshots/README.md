@@ -14,17 +14,17 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Episode page](episode.png) | ![Nothing found](search-nothing-found.png) | ![Import](import.png) | ![First open](home-empty.png) |
 
-| Library | Queue | Queue, dragging | Downloads |
+| Queue | Queue, dragging | Queue, dark | Downloads |
 | --- | --- | --- | --- |
-| ![Library](library.png) | ![Queue](queue.png) | ![Queue, dragging](queue-dragging.png) | ![Downloads](downloads.png) |
+| ![Queue](queue.png) | ![Queue, dragging](queue-dragging.png) | ![Queue, dark](queue-dark.png) | ![Downloads](downloads.png) |
 
 | Playback speed | Sleep timer | Player, choices made | Episode menu |
 | --- | --- | --- | --- |
 | ![Playback speed](speed.png) | ![Sleep timer](sleep-timer.png) | ![Player, choices made](player-in-use.png) | ![Episode menu](episode-menu.png) |
 
-| History | Empty history | Show menu |
-| --- | --- | --- |
-| ![History](history.png) | ![Empty history](history-empty.png) | ![Show menu](show-menu.png) |
+| History, in the queue | History hidden | History, compact | Show menu |
+| --- | --- | --- | --- |
+| ![History, in the queue](history.png) | ![History hidden](history-hidden.png) | ![History, compact](history-compact.png) | ![Show menu](show-menu.png) |
 
 | Show page, automatic | Auto Downloading, all podcasts |
 | --- | --- |
@@ -54,9 +54,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Completed episodes, compact](home-completed-compact.png) | ![Same, large text](home-completed-compact-large-text.png) | ![Show completed episodes](show-completed.png) |
 
-| Partway through a back swipe | Back swipe, dark | Partway from Library to Home |
+| Partway through a back swipe | Back swipe, dark | Partway from Queue to Home |
 | --- | --- | --- |
-| ![Partway through a back swipe](back-swipe.png) | ![Back swipe, dark](back-swipe-dark.png) | ![Partway from Library to Home](tab-switch.png) |
+| ![Partway through a back swipe](back-swipe.png) | ![Back swipe, dark](back-swipe-dark.png) | ![Partway from Queue to Home](tab-switch.png) |
 
 | Home, dark | Player, dark | Explore, dark | Episode page, dark |
 | --- | --- | --- | --- |
@@ -66,9 +66,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Home, large text](home-large-text.png) | ![Show page, large text](show-large-text.png) |
 
-| Queue, dark | Downloads, dark | Queue, large text |
-| --- | --- | --- |
-| ![Queue, dark](queue-dark.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) |
+| Downloads, dark | Queue, large text |
+| --- | --- |
+| ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) |
 
 | Playback speed, dark | Episode menu, dark | History, dark | Playback speed, large text |
 | --- | --- | --- | --- |

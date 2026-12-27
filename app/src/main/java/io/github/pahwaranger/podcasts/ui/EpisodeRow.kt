@@ -38,12 +38,12 @@ import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 /**
  * One episode in the compact layout. Pressing and holding it opens the menu, which has the buttons that don't fit.
  * [show] is null on the show's own page. The queue has a [handle] in place of its button. A completed episode on Home
- * has [onUnplayed] in place of both buttons.
+ * has [onUnplayed] in place of both buttons. One in History keeps them, and only looks [done].
  */
 @Composable
 fun EpisodeRow(
     episode: Episode, status: EpisodeStatus, label: String?, onOpen: () -> Unit, show: EpisodeWithShow? = null,
-    handle: (@Composable () -> Unit)? = null, onUnplayed: (() -> Unit)? = null,
+    handle: (@Composable () -> Unit)? = null, onUnplayed: (() -> Unit)? = null, done: Boolean = onUnplayed != null,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         handle?.invoke()
@@ -56,10 +56,10 @@ fun EpisodeRow(
                 .padding(start = if (handle == null) 16.dp else 0.dp, top = 6.dp, bottom = 6.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            if (show != null) Artwork(show.showImageUrl, 40.dp, Modifier.completedFade(onUnplayed != null), corner = 4.dp)
+            if (show != null) Artwork(show.showImageUrl, 40.dp, Modifier.completedFade(done), corner = 4.dp)
             Column {
                 Text(
-                    episode.title, color = episodeInk(onUnplayed != null), style = MaterialTheme.typography.titleSmall,
+                    episode.title, color = episodeInk(done), style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val state = if (onUnplayed == null) stateLabel(episode, status.playing) else episode.durationMs?.let { lengthLabel(it) }

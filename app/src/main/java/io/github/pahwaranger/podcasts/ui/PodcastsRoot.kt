@@ -71,6 +71,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
 import kotlinx.coroutines.delay
@@ -81,14 +82,12 @@ private const val SEARCH = "search"
 private const val SHOW = "show?feed={feed}"
 private const val EPISODE = "episode/{id}"
 private const val HOME = "home"
-private const val LIBRARY = "library"
 private const val SUBSCRIPTIONS = "subscriptions"
 private const val QUEUE = "queue"
 private const val DOWNLOADS = "downloads"
-private const val HISTORY = "history"
 private const val SETTINGS = "settings"
 private const val AUTO_DOWNLOADING = "auto-downloading"
-private val TABS = listOf(HOME, EXPLORE, LIBRARY)
+private val TABS = listOf(HOME, EXPLORE, QUEUE, SETTINGS)
 private const val PAGE_FADE_MS = 700
 
 private fun showRoute(feedUrl: String) = "show?feed=${Uri.encode(feedUrl)}"
@@ -226,12 +225,6 @@ fun PodcastsRoot(
     }
     val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
-    val openSettings = { navigation.navigate(SETTINGS) { launchSingleTop = true } }
-    fun openInLibrary(page: String) {
-        open(LIBRARY)
-        navigation.popBackStack(LIBRARY, inclusive = false)
-        navigation.navigate(page)
-    }
     val playing = nowPlaying?.takeIf { it.playing }?.row?.episode
     val episodes = EpisodeActions(
         playingId = playing?.id,
@@ -282,10 +275,16 @@ fun PodcastsRoot(
                         label = { Text(stringResource(R.string.explore)) },
                     )
                     NavigationBarItem(
-                        selected = tab == LIBRARY,
-                        onClick = { open(LIBRARY) },
-                        icon = { Icon(painterResource(R.drawable.ic_library), null) },
-                        label = { Text(stringResource(R.string.library)) },
+                        selected = tab == QUEUE,
+                        onClick = { open(QUEUE) },
+                        icon = { Icon(painterResource(R.drawable.ic_playlist_play), null) },
+                        label = { Text(stringResource(R.string.queue)) },
+                    )
+                    NavigationBarItem(
+                        selected = tab == SETTINGS,
+                        onClick = { open(SETTINGS) },
+                        icon = { Icon(painterResource(R.drawable.ic_settings), null) },
+                        label = { Text(stringResource(R.string.settings)) },
                     )
                 }
             }
@@ -308,32 +307,25 @@ fun PodcastsRoot(
                         refreshing = refreshing,
                         now = minute,
                         onRefresh = model::refresh,
-                        onSettings = openSettings,
-                        onMore = { openInLibrary(SUBSCRIPTIONS) },
+                        onMore = { navigation.navigate(SUBSCRIPTIONS) { launchSingleTop = true } },
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,
+                        onAdd = model::openRssDialog,
                         onShow = openShow,
                         onEpisode = openEpisode,
                         onUnplayed = { model.markPlayed(it, false) },
                         onShowCompleted = { model.settings.showCompleted.set(true) },
                     )
                 }
-                page(LIBRARY) {
-                    LibraryScreen(
-                        openSettings,
-                        onSubscriptions = { navigation.navigate(SUBSCRIPTIONS) },
-                        onQueue = { navigation.navigate(QUEUE) },
-                        onDownloads = { navigation.navigate(DOWNLOADS) },
-                        onHistory = { navigation.navigate(HISTORY) },
-                    )
-                }
                 page(QUEUE) {
+                    val history by model.history.collectAsStateWithLifecycle()
+                    val showHistory by model.settings.showHistory.flow.collectAsStateWithLifecycle()
                     QueueScreen(
-                        queue, episodes, minute,
-                        onBack = { navigation.popBackStack() },
+                        nowPlaying?.row, queue, history, showHistory, episodes, minute,
+                        onShowHistory = model.settings.showHistory::set,
                         onReorder = model::reorderQueue,
-                        onClear = model::clearQueue,
-                        onSettings = openSettings,
+                        onClearQueue = model::clearQueue,
+                        onClearHistory = model::clearHistory,
                         onEpisode = openEpisode,
                     )
                 }
@@ -342,24 +334,14 @@ fun PodcastsRoot(
                         downloaded, episodes, minute,
                         onBack = { navigation.popBackStack() },
                         onRemove = model::removeDownloads,
-                        onSettings = openSettings,
-                        onEpisode = openEpisode,
-                    )
-                }
-                page(HISTORY) {
-                    val history by model.history.collectAsStateWithLifecycle()
-                    HistoryScreen(
-                        history, episodes, minute,
-                        onBack = { navigation.popBackStack() },
-                        onClear = model::clearHistory,
-                        onSettings = openSettings,
                         onEpisode = openEpisode,
                     )
                 }
                 page(SETTINGS) {
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
-                        onBack = { navigation.popBackStack() },
+                        downloaded = downloaded.orEmpty().count { it.download.state == DownloadState.DONE },
+                        onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,
                         onExport = { saver.launch("podcasts.opml") },
@@ -381,13 +363,12 @@ fun PodcastsRoot(
                         onAdd = model::openRssDialog,
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,
-                        onSettings = openSettings,
                         onShow = openShow,
                         onMenu = { showMenu = it },
                     )
                 }
                 page(EXPLORE) {
-                    ExploreScreen(explore, found, openSettings, onSearch = {
+                    ExploreScreen(explore, found, onSearch = {
                         explore.query.clearText()
                         navigation.navigate(SEARCH) { launchSingleTop = true }
                     })
@@ -453,7 +434,12 @@ fun PodcastsRoot(
                 onSeek = model::seekTo,
                 onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
                 onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
-                onQueue = { playerOpen = false; openInLibrary(QUEUE) },
+                onQueue = {
+                    playerOpen = false
+                    open(QUEUE)
+                    // The tab comes back with whatever page was open in it.
+                    navigation.popBackStack(QUEUE, inclusive = false)
+                },
                 controls = playerControls(model, onMore = { episodeMenu = current.row.episode.id }),
             )
         }

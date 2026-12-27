@@ -155,7 +155,7 @@ private fun SubscribedChips(
 
 /** Three have to fit side by side, also with larger text. So the label is short, and screen readers get the whole [name]. */
 @Composable
-private fun Chip(
+fun Chip(
     @DrawableRes icon: Int, label: Int, name: Int, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit,
 ) = FilterChip(
     on, { onChange(!on) }, enabled = enabled,

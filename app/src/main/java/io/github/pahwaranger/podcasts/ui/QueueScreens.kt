@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -55,41 +57,68 @@ import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import kotlinx.coroutines.flow.collectLatest
 
+/** What is playing, what comes after it, and what came before. */
 @Composable
 fun QueueScreen(
+    playing: EpisodeWithShow?,
     queue: List<EpisodeWithShow>?,
+    history: List<EpisodeWithShow>?,
+    showHistory: Boolean,
     actions: EpisodeActions,
     now: Long,
-    onBack: () -> Unit,
+    onShowHistory: (Boolean) -> Unit,
     onReorder: (List<Long>) -> Unit,
-    onClear: () -> Unit,
-    onSettings: () -> Unit,
+    onClearQueue: () -> Unit,
+    onClearHistory: () -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
+    // Each episode has one place on the page, although what is playing can be in the queue and is always in the history.
+    val playingId = playing?.episode?.id
+    val next = remember(queue, playingId) { queue?.filter { it.episode.id != playingId } }
+    val past = remember(history, next, playingId) {
+        val above = next.orEmpty().mapTo(mutableSetOf(playingId)) { it.episode.id }
+        history?.filter { it.episode.id !in above }
+    }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.queue), onBack) {
-            MoreMenu { close ->
-                MenuItem(R.drawable.ic_playlist_remove, stringResource(R.string.clear_queue)) { close(); onClear() }
-                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
+        MainBar(stringResource(R.string.queue)) {
+            if (!next.isNullOrEmpty() || !past.isNullOrEmpty()) MoreMenu { close ->
+                if (!next.isNullOrEmpty()) MenuItem(R.drawable.ic_playlist_remove, stringResource(R.string.clear_queue)) { close(); onClearQueue() }
+                if (!past.isNullOrEmpty()) MenuItem(R.drawable.ic_delete, stringResource(R.string.clear_history)) { close(); onClearHistory() }
             }
         }
-        if (queue == null) return@Column
-        if (queue.isEmpty()) {
-            Empty(stringResource(R.string.queue_empty_title), stringResource(R.string.queue_empty_body))
-            return@Column
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            val icon = if (showHistory) R.drawable.ic_check else R.drawable.ic_history
+            Chip(icon, R.string.history, R.string.history, showHistory, onChange = onShowHistory)
         }
+        if (next == null) return@Column
         val list = rememberLazyListState()
-        val commit by rememberUpdatedState(onReorder)
-        val order = remember(list) { DragOrder(list) { commit(it) } }
-        LaunchedEffect(queue) { order.follow(queue.map { it.episode.id }) }
+        val reorder by rememberUpdatedState { ids: List<Long> ->
+            // What is playing stays in front if it is queued.
+            onReorder(queue.orEmpty().map { it.episode.id }.filter { it == playingId } + ids)
+        }
+        val order = remember(list) { DragOrder(list, ABOVE_QUEUE) { reorder(it) } }
+        LaunchedEffect(next) { order.follow(next.map { it.episode.id }) }
         LaunchedEffect(order) { snapshotFlow { list.layoutInfo to order.offset }.collect { order.swap() } }
         LaunchedEffect(order) {
             snapshotFlow { order.pastEdge() != 0f }.collectLatest { past ->
                 while (past && order.scrollAtEdge()) withFrameNanos { }
             }
         }
-        val rows = order.arrange(queue) { it.episode.id }
+        val rows = order.arrange(next) { it.episode.id }
+        val label = @Composable { row: EpisodeWithShow -> ageLabel(row.episode.publishedAt, now, actions.compact).orEmpty() }
         LazyColumn(Modifier.fillMaxSize().testTag("queue"), list) {
+            // Always there, even if empty. The list would otherwise keep its place, and leave what starts playing above the top.
+            item(key = "now-playing") {
+                if (playing != null) Column {
+                    Section(R.string.now_playing, SECTION)
+                    val id = playing.episode.id
+                    ListedCard(
+                        playing, label(playing), actions.status(id), { onEpisode(id) },
+                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
+                    ) { Spacer(Modifier.width(16.dp)) }
+                }
+            }
+            item(key = "up-next") { Section(R.string.up_next, SECTION) }
             items(rows, key = { it.episode.id }) { row ->
                 val id = row.episode.id
                 val held = order.dragged == id
@@ -99,15 +128,39 @@ fun QueueScreen(
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 }
                 ListedCard(
-                    row, ageLabel(row.episode.publishedAt, now, actions.compact).orEmpty(), actions.status(id), { onEpisode(id) },
-                    modifier.background(MaterialTheme.colorScheme.surface),
+                    row, label(row), actions.status(id), { onEpisode(id) }, modifier.background(MaterialTheme.colorScheme.surface),
                 ) {
-                    Handle(row.episode.title, id, order, rows.map { it.episode.id }, onReorder)
+                    Handle(row.episode.title, id, order, rows.map { it.episode.id }, reorder)
                 }
+            }
+            if (rows.isEmpty()) item(key = "nothing-queued") { Note(R.string.queue_empty) }
+            if (showHistory && past != null) {
+                item(key = "history") { Section(R.string.history, SECTION) }
+                items(past, key = { it.episode.id }) { row ->
+                    val id = row.episode.id
+                    val done = row.episode.played
+                    ListedCard(
+                        row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) },
+                        Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done,
+                    )
+                }
+                if (past.isEmpty()) item(key = "no-history") { Note(R.string.history_empty) }
             }
         }
     }
 }
+
+private val SECTION = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+
+/** What is playing, and the title of the queue. */
+private const val ABOVE_QUEUE = 2
+
+/** Stands in for the rows of a part that has none. */
+@Composable
+private fun Note(text: Int) = Text(
+    stringResource(text), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /** Drags the row. Screen readers get "Move up" and "Move down" instead. */
 @Composable
@@ -142,8 +195,11 @@ private fun Handle(title: String, id: Long, order: DragOrder, ids: List<Long>, o
     }
 }
 
-/** Follows the finger as it drags a row, and reports the new order once it lets go. */
-private class DragOrder(private val list: LazyListState, private val onDone: (List<Long>) -> Unit) {
+/**
+ * Follows the finger as it drags a row, and reports the new order once it lets go.
+ * The list has [above] other items before the rows, and may have more after them.
+ */
+private class DragOrder(private val list: LazyListState, private val above: Int, private val onDone: (List<Long>) -> Unit) {
     var dragged by mutableStateOf<Long?>(null)
         private set
 
@@ -188,17 +244,16 @@ private class DragOrder(private val list: LazyListState, private val onDone: (Li
     fun swap() {
         val id = dragged ?: return
         val ids = order ?: return
-        val visible = list.layoutInfo.visibleItemsInfo
+        val visible = list.layoutInfo.visibleItemsInfo.filter { it.key in ids }
         val row = visible.firstOrNull { it.key == id } ?: return
         // The finger can move several times before the list shows the last swap. Until then its places are out of date.
-        if (row.index != ids.indexOf(id)) return
+        if (row.index != above + ids.indexOf(id)) return
         val middle = (row.offset + offset + row.size / 2f).coerceIn(visible.first().offset + 1f, visible.last().run { offset + size - 1f })
         val over = visible.firstOrNull { middle > it.offset && middle < it.offset + it.size }
         if (over == null || over === row) return
         val lands = if (over.index > row.index) over.offset + over.size - row.size else over.offset
         val from = ids.indexOf(id)
         val to = ids.indexOf(over.key)
-        if (from < 0 || to < 0) return
         // Otherwise the list would scroll to follow its first row.
         if (row.index == list.firstVisibleItemIndex || over.index == list.firstVisibleItemIndex) {
             list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
@@ -207,14 +262,19 @@ private class DragOrder(private val list: LazyListState, private val onDone: (Li
         offset += row.offset - lands
     }
 
-    /** How far the held row sticks out at the top (negative) or bottom of the list. */
+    /** How far the held row sticks out at the top (negative) or bottom of the list, while there are more rows that way. */
     fun pastEdge(): Float {
         val layout = list.layoutInfo
-        val row = layout.visibleItemsInfo.firstOrNull { it.key == dragged } ?: return 0f
+        val ids = order ?: return 0f
+        val visible = layout.visibleItemsInfo.filter { it.key in ids }
+        val row = visible.firstOrNull { it.key == dragged } ?: return 0f
         val top = row.offset + offset
         return when {
-            top < layout.viewportStartOffset -> top - layout.viewportStartOffset
-            top + row.size > layout.viewportEndOffset -> top + row.size - layout.viewportEndOffset
+            top < layout.viewportStartOffset && visible.first().run { index > above || offset < layout.viewportStartOffset } ->
+                top - layout.viewportStartOffset
+            top + row.size > layout.viewportEndOffset &&
+                visible.last().run { index < above + ids.lastIndex || offset + size > layout.viewportEndOffset } ->
+                top + row.size - layout.viewportEndOffset
             else -> 0f
         }
     }
@@ -240,7 +300,6 @@ fun DownloadsScreen(
     now: Long,
     onBack: () -> Unit,
     onRemove: (RemoveDownloads) -> Unit,
-    onSettings: () -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -249,7 +308,6 @@ fun DownloadsScreen(
                 MenuItem(R.drawable.ic_delete, stringResource(R.string.remove_all)) { close(); onRemove(RemoveDownloads.ALL) }
                 MenuItem(R.drawable.ic_delete, stringResource(R.string.remove_old)) { close(); onRemove(RemoveDownloads.OLD) }
                 MenuItem(R.drawable.ic_delete, stringResource(R.string.remove_played)) { close(); onRemove(RemoveDownloads.PLAYED) }
-                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
             }
         }
         if (downloads == null) return@Column
@@ -262,38 +320,6 @@ fun DownloadsScreen(
                 val status = actions.status(row.episode.id)
                 val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now, actions.compact)
                 ListedCard(row, label.orEmpty(), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
-            }
-        }
-    }
-}
-
-/** What you listened to, under the day you last did. */
-@Composable
-fun HistoryScreen(
-    history: List<EpisodeWithShow>?,
-    actions: EpisodeActions,
-    now: Long,
-    onBack: () -> Unit,
-    onClear: () -> Unit,
-    onSettings: () -> Unit,
-    onEpisode: (Long) -> Unit,
-) {
-    Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.history), onBack) {
-            MoreMenu { close ->
-                if (!history.isNullOrEmpty()) MenuItem(R.drawable.ic_delete, stringResource(R.string.clear_history)) { close(); onClear() }
-                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
-            }
-        }
-        if (history == null) return@Column
-        if (history.isEmpty()) {
-            Empty(stringResource(R.string.history_empty_title), stringResource(R.string.history_empty_body))
-            return@Column
-        }
-        LazyColumn(Modifier.fillMaxSize().testTag("history")) {
-            items(history, key = { it.episode.id }) { row ->
-                val id = row.episode.id
-                ListedCard(row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) }, Modifier.animateItem())
             }
         }
     }
@@ -316,10 +342,10 @@ private fun downloadLabel(download: Download, loading: Boolean): String? = when 
 @Composable
 private fun ListedCard(
     row: EpisodeWithShow, label: String, status: EpisodeStatus, onOpen: () -> Unit, modifier: Modifier = Modifier,
-    handle: (@Composable () -> Unit)? = null,
+    done: Boolean = false, line: Boolean = true, handle: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle)
+        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle, done = done)
         else Row(verticalAlignment = Alignment.CenterVertically) {
             handle?.invoke()
             val start = if (handle == null) 16.dp else 0.dp
@@ -329,16 +355,20 @@ private fun ListedCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Artwork(row.showImageUrl, 36.dp, corner = 4.dp)
+                    Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
                     Column {
                         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(row.episode.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            row.episode.title, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp))
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // The usual line would vanish between two completed episodes.
+        if (line) HorizontalDivider(color = MaterialTheme.colorScheme.run { if (done) outline.copy(alpha = 0.3f) else outlineVariant })
     }
 }
 

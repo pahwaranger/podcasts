@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,15 +74,15 @@ fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainBar(onSettings: () -> Unit) = CenterAlignedTopAppBar(
+fun MainBar(title: String = stringResource(R.string.app_name), actions: @Composable () -> Unit = {}) = CenterAlignedTopAppBar(
     title = {
         Text(
-            stringResource(R.string.app_name),
+            title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     },
-    actions = { IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onClick = onSettings) },
+    actions = { actions() },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +91,13 @@ fun BackBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit =
     title = { Text(title, style = MaterialTheme.typography.titleLarge) },
     navigationIcon = { IconAction(R.drawable.ic_arrow_back, stringResource(R.string.back), onClick = onBack) },
     actions = { actions() },
+)
+
+/** The small blue title above a part of a page. */
+@Composable
+fun Section(title: Int, modifier: Modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp)) = Text(
+    stringResource(title), modifier.semantics { heading() },
+    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
 )
 
 @Composable
@@ -291,6 +299,8 @@ fun PlayIcon(episode: Episode, playing: Boolean, size: Dp) {
             CircularProgressIndicator(
                 progress = { (episode.positionMs.toFloat() / length).coerceIn(0f, 1f) },
                 modifier = Modifier.size(size * 19 / 22),
+                // See-through, to show on any background.
+                trackColor = tint.copy(alpha = 0.22f),
                 strokeWidth = size / 11,
                 gapSize = 0.dp,
             )

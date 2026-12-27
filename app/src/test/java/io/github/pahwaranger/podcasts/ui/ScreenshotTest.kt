@@ -132,8 +132,6 @@ class ScreenshotTest {
 
     @Test fun playerDark() { subscribe(); shoot("player-dark", dark = true, waitFor = "Subscriptions") { openPlayer() } }
 
-    @Test fun library() { subscribe(); shoot("library", waitFor = "Subscriptions") { click("Library"); await("Downloads") } }
-
     @Test fun queue() { subscribe(); shoot("queue", waitFor = "Subscriptions") { openQueue() } }
 
     @Test fun queueDark() { subscribe(); shoot("queue-dark", dark = true, waitFor = "Subscriptions") { openQueue() } }
@@ -151,7 +149,7 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun queueEmpty() { subscribe(); shoot("queue-empty", waitFor = "Subscriptions") { click("Library"); click("Queue") } }
+    @Test fun queueEmpty() { subscribe("press"); shoot("queue-empty", waitFor = "Subscriptions") { click("Queue") } }
 
     @Test fun downloads() { subscribe(); shoot("downloads", waitFor = "Subscriptions") { openDownloads() } }
 
@@ -159,18 +157,18 @@ class ScreenshotTest {
 
     @Test fun downloadsMenu() { subscribe(); shoot("downloads-menu", waitFor = "Subscriptions") { openDownloads(); press("More options") } }
 
-    @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings") } }
+    @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
 
     @Test fun autoDownloading() {
         subscribe()
-        shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading") }
+        shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings"); click("Auto Downloading") }
     }
 
     @Test fun autoDownloadingAll() {
         subscribe()
         shoot("auto-downloading-all", waitFor = "Subscriptions") {
             autoDownload("tides", "orbit")
-            press("Settings")
+            click("Settings")
             click("Auto Downloading")
             click("Auto download new episodes")
             click("Auto download episodes in your queue")
@@ -180,7 +178,7 @@ class ScreenshotTest {
     @Test fun backSwipe() {
         subscribe()
         shoot("back-swipe", waitFor = "Subscriptions") {
-            autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading"); swipeBack()
+            autoDownload("tides", "orbit"); click("Settings"); click("Auto Downloading"); swipeBack()
         }
     }
 
@@ -203,7 +201,9 @@ class ScreenshotTest {
 
     @Test fun historyDark() { subscribe(); shoot("history-dark", dark = true, waitFor = "Subscriptions") { openHistory() } }
 
-    @Test fun historyEmpty() { subscribe("press"); shoot("history-empty", waitFor = "Subscriptions") { click("Library"); click("History") } }
+    @Test fun historyCompact() { compact(); shoot("history-compact", waitFor = "Subscriptions") { openHistory() } }
+
+    @Test fun historyHidden() { subscribe(); shoot("history-hidden", waitFor = "Subscriptions") { openHistory(); press("History") } }
 
     @Test fun episodeMenu() { subscribe(); shoot("episode-menu", waitFor = "Subscriptions") { openEpisodeMenu() } }
 
@@ -268,7 +268,7 @@ class ScreenshotTest {
     @Test fun layoutChoice() {
         subscribe()
         shoot("layout", waitFor = "Subscriptions") {
-            press("Settings")
+            click("Settings")
             compose.onNode(hasText("Layout")).performScrollTo()
             click("Layout")
         }
@@ -302,7 +302,7 @@ class ScreenshotTest {
         subscribe()
         app.settings.showCompleted.set(true)
         shoot("show-completed", waitFor = "Subscriptions") {
-            press("Settings")
+            click("Settings")
             compose.onNode(hasText("Show completed episodes")).performScrollTo()
         }
     }
@@ -353,9 +353,8 @@ class ScreenshotTest {
             // A date that doesn't move, so the picture stays the same.
             app.dao.finishEpisode(id("Who owns"), Instant.parse("2025-01-09T12:00:00Z").toEpochMilli())
         }
-        click("Library")
-        click("History")
-        await("Yesterday")
+        click("Queue")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Yesterday", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun id(title: String) = runBlocking { app.dao.newEpisodes().first().first { it.episode.title.startsWith(title) }.episode.id }
@@ -369,7 +368,6 @@ class ScreenshotTest {
             listOf("The lighthouse", "Why your bread", "A very long").forEach { app.dao.addToQueue(id(it)) }
             app.dao.saveDownloads(listOf(Download(id("Why your bread"), DownloadState.DONE, addedAt = 1)))
         }
-        click("Library")
         click("Queue")
         await("Why your bread costs more")
     }
@@ -387,8 +385,8 @@ class ScreenshotTest {
             app.dao.addToQueue(id("Why your bread"))
         }
         app.downloads.progress.value = mapOf(loading to 0.45f)
-        click("Library")
-        click("Downloads")
+        click("Settings")
+        click("Downloaded episodes")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Couldn’t download", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
