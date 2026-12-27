@@ -1,11 +1,13 @@
 # Working on this repository
 
-- When a pull request changes how the app looks, show screenshots of the changed screens in its description. Put before
-  and after side by side for every screen that was modified, and show new screens on their own. Nobody should have to
-  open the files one by one.
+- When a pull request changes how the app looks, show the screens with major changes in its description, usually no more
+  than six. Put before and after side by side for a screen that was modified, and show a new screen on its own.
+  - Leave out screens where only something small or shared changed, such as the bottom bar, and the dark, large text and
+    compact versions, unless they are what the change is about.
+  - Link to one Claude page that shows every changed screen, before and after. Nobody should have to open the files one by
+    one.
   - The pictures are in `app/src/test/screenshots`. "Before" is the same file on the base branch. Add new screens to the
     `README.md` there.
-  - Embed the pictures in the description itself. A link to a page that shows them can come on top, but not instead.
   - After saving a description, read it back. The connection that cloud threads use can turn pictures into text. If that
     happens, ask the coordinator to have the description saved from the owner's Mac, where pictures are kept.
 - Open pull requests as drafts, and mark them ready only when the work is finished. GitHub tests nothing before a merge,
