@@ -1,14 +1,12 @@
 name: Checks
+# Pull requests are tested before they merge, with ./journeys on a Mac. This tests what was merged.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 permissions:
   contents: read
 concurrency:
-  # Draft runs are kept apart, so that a late one can't cancel the emulator tests of a pull request just marked ready.
-  group: checks-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:
@@ -38,8 +36,6 @@ jobs:
           retention-days: 7
   emulator:
     name: Journeys on an emulator (Android 16)
-    # These use most of the monthly minutes, so they wait until a pull request is ready to merge.
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

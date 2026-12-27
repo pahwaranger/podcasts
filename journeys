@@ -1,0 +1,103 @@
+#!/bin/bash
+# Runs the journey tests on an Android 16 emulator, and shuts the emulator down afterwards.
+#
+#   ./journeys                 every journey
+#   ./journeys trimSilence     only the journeys with this in their name (give several to run them all)
+#   ./journeys --keep ...      leave the emulator on, so the next run starts sooner
+set -euo pipefail
+cd "$(dirname "$0")"
+
+AVD=podcasts_a16
+PORT=5580  # Not the usual 5554, so that this never takes over an emulator you have open.
+TESTS=app/src/sharedTest/java/io/github/pahwaranger/podcasts/JourneyTest.kt
+CLASS=io.github.pahwaranger.podcasts.JourneyTest
+
+fail() { echo "$*" >&2; exit 1; }
+
+keep=
+only=
+for arg in "$@"; do
+  case $arg in
+    --keep) keep=yes ;;
+    -*) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
+    *)
+      names=$(sed -n 's/.*@Test fun \([A-Za-z0-9_]*\).*/\1/p' "$TESTS" | grep -i -e "$arg") || fail "No journey has \"$arg\" in its name."
+      for name in $names; do only="$only${only:+,}$CLASS#$name"; done ;;
+  esac
+done
+
+if [ -z "${JAVA_HOME:-}" ]; then
+  for java in "$(/usr/libexec/java_home -v 17+ 2>/dev/null || true)" /opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk@17; do
+    if [ -x "$java/bin/java" ]; then export JAVA_HOME=$java; break; fi
+  done
+fi
+sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' local.properties 2>/dev/null || true)}
+export ANDROID_HOME=${sdk:-$HOME/Library/Android/sdk}
+# Gradle would otherwise also run the tests on a connected phone, and clear the app's data there.
+export ANDROID_SERIAL=emulator-$PORT
+adb=$ANDROID_HOME/platform-tools/adb
+emulator=$ANDROID_HOME/emulator/emulator
+[ -x "$adb" ] && [ -x "$emulator" ] || fail "The Android emulator or platform tools are missing from $ANDROID_HOME."
+
+booted() { [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+
+mkdir -p build
+if booted; then
+  echo "Using the emulator that is already on."
+else
+  case $(uname -m) in arm64 | aarch64) abi=arm64-v8a cpu=arm64 ;; *) abi=x86_64 cpu=x86_64 ;; esac
+  image=system-images/android-36/default/$abi
+  [ -d "$ANDROID_HOME/$image" ] || fail "The Android 16 image is missing. Install it with: sdkmanager 'system-images;android-36;default;$abi'"
+  free=$(df -Pk "$HOME" | awk 'NR == 2 { print int($4 / 1048576) }')
+  [ "$free" -ge 10 ] || fail "Only $free GB of storage is free. A run uses up to 6 GB for a while, so free up at least 10 GB first."
+
+  avds=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+  if [ ! -f "$avds/$AVD.ini" ]; then
+    mkdir -p "$avds/$AVD.avd"
+    printf '%s\n' "path=$avds/$AVD.avd" target=android-36 > "$avds/$AVD.ini"
+    printf '%s\n' "image.sysdir.1=$image/" "abi.type=$abi" "hw.cpu.arch=$cpu" hw.cpu.ncore=4 hw.ramSize=3072 \
+      vm.heapSize=576 disk.dataPartition.size=4G hw.lcd.width=1080 hw.lcd.height=2400 hw.lcd.density=420 \
+      hw.gpu.enabled=yes hw.gpu.mode=auto hw.keyboard=yes tag.id=default > "$avds/$AVD.avd/config.ini"
+  fi
+
+  echo "Starting the emulator."
+  "$emulator" -avd $AVD -port $PORT -no-window -no-snapshot -noaudio -no-boot-anim > build/emulator.log 2>&1 &
+  pid=$!
+  stop() {
+    if [ -n "$keep" ] && booted; then
+      echo "The emulator is still on. Turn it off with: $adb -s $ANDROID_SERIAL emu kill"
+    else
+      "$adb" emu kill > /dev/null 2>&1 || kill $pid 2> /dev/null || true
+      wait $pid 2> /dev/null || true
+    fi
+  }
+  trap stop EXIT
+fi
+
+# The emulator starts while this builds.
+./gradlew assembleDebug assembleDebugAndroidTest
+
+for _ in $(seq 180); do
+  booted && break
+  if [ -n "${pid:-}" ] && ! kill -0 $pid 2> /dev/null; then break; fi
+  sleep 1
+done
+booted || fail "The emulator did not start. See build/emulator.log."
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  "$adb" shell settings put global $scale 0
+done
+
+results=app/build/outputs/androidTest-results
+rm -rf "$results"
+if ! ./gradlew connectedDebugAndroidTest ${only:+"-Pandroid.testInstrumentationRunnerArguments.class=$only"}; then
+  python3 - "$results" <<'END'
+import glob, sys
+import xml.etree.ElementTree as xml
+for path in glob.glob(sys.argv[1] + "/**/TEST-*.xml", recursive=True):
+    for case in xml.parse(path).iter("testcase"):
+        for failure in [*case.iter("failure"), *case.iter("error")]:
+            print("\nFAILED", case.get("name"))
+            print("\n".join((failure.text or "").splitlines()[:15]))
+END
+  exit 1
+fi
