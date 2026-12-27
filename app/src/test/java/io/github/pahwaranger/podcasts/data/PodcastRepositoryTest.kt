@@ -5,6 +5,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.SampleEpisode
 import io.github.pahwaranger.podcasts.SampleFeeds
 import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.directory.FoundEpisode
+import io.github.pahwaranger.podcasts.feed.ListedShow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -78,6 +80,77 @@ class PodcastRepositoryTest {
         assertEquals("B", dao.lastPlayed().first()?.episode?.title)
         dao.markFinished(b, now = 3)
         assertEquals("A", dao.lastPlayed().first()?.episode?.title)
+    }
+
+    @Test fun `a show you only look at stays out of your subscriptions`() = runTest {
+        val opened = repository.open(feeds.host("Night Trains", SampleEpisode("A", 9)))
+        assertEquals(listOf("A"), dao.catalogue(opened.showId!!).first().map { it.title })
+        assertEquals(emptyList<Show>(), dao.shows().first())
+        assertEquals(emptyList<String>(), home().map { it.episode.title })
+
+        assertEquals(SubscribeResult.Subscribed("Night Trains"), repository.subscribe(feeds.link("/night-trains.xml")))
+        assertEquals(listOf("A"), home().map { it.episode.title })
+    }
+
+    @Test fun `unsubscribing keeps your place for when you come back`() = runTest {
+        val link = feeds.host("Night Trains", SampleEpisode("A", 9))
+        repository.subscribe(link)
+        val id = home().single().episode.id
+        app.progress.record(id, 42_000, null)
+        repository.unsubscribe(dao.allShows().single().id)
+        assertEquals(emptyList<Show>(), dao.shows().first())
+
+        // Refreshing or opening the show doesn't subscribe again.
+        repository.open(link)
+        assertEquals(emptyList<Show>(), dao.shows().first())
+        repository.subscribe(link)
+        assertEquals(42_000L, home().single().episode.positionMs)
+    }
+
+    @Test fun `forgets shows you looked at, unless you listened to them`() = runTest {
+        val seen = repository.open(feeds.host("Seen", SampleEpisode("A", 9))).showId!!
+        val heard = repository.open(feeds.host("Heard", SampleEpisode("B", 9))).showId!!
+        repository.subscribe(feeds.host("Followed", SampleEpisode("C", 9)))
+        app.progress.record(dao.catalogue(heard).first().single().id, 1_000, null)
+        dao.forgetPreviews()
+        assertNull(dao.show(seen).first())
+        assertEquals("Heard", dao.show(heard).first()?.title)
+        assertEquals(listOf("Followed"), dao.allShows().map { it.title })
+    }
+
+    @Test fun `http and https links to a feed are the same show`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9)))
+        val https = feeds.link("/night-trains.xml").replace("http://", "https://")
+        assertEquals(SubscribeResult.AlreadySubscribed("Night Trains"), repository.subscribe(https))
+        assertEquals(emptyList<Show>(), repository.import(listOf(ListedShow(https, "Night Trains"))))
+    }
+
+    @Test fun `imports shows at once and fills them in later, even when some are down`() = runTest {
+        repository.subscribe(feeds.host("Followed", SampleEpisode("Old", 50)))
+        val looked = feeds.host("Looked at", SampleEpisode("L", 9))
+        repository.open(looked)
+        val added = repository.import(
+            listOf(
+                ListedShow(feeds.link("/followed.xml"), "Followed"), ListedShow(looked, "Looked at"),
+                ListedShow(feeds.host("New", SampleEpisode("N", 1)), "Old name"), ListedShow(feeds.link("/gone.xml"), "Gone"),
+            ),
+        )
+        assertEquals(listOf("Looked at", "Old name", "Gone"), added.map { it.title })
+        assertEquals(4, dao.shows().first().size)
+        assertEquals(1, repository.refresh(added))
+        assertEquals(listOf("Followed", "Gone", "Looked at", "New"), dao.shows().first().map { it.title })
+        assertEquals(listOf("N", "L", "Old"), home().map { it.episode.title })
+    }
+
+    @Test fun `opens a found episode from its feed, or as the directory has it`() = runTest {
+        val link = feeds.host("Night Trains", SampleEpisode("A", 9))
+        fun found(name: String) = FoundEpisode(link, name, name, "Notes", "https://example.com/$name.mp3", 5, null, "Night Trains", null)
+        val a = repository.open(found("A"))!!
+        assertEquals("Notes for A", dao.episode(a).first()!!.episode.notes)
+        assertEquals(a, repository.open(found("A")))
+        val dropped = repository.open(found("Dropped"))!!
+        assertEquals("https://example.com/Dropped.mp3", dao.episode(dropped).first()!!.episode.audioUrl)
+        assertNull(repository.open(found("A").copy(feedUrl = feeds.link("/missing.xml"))))
     }
 
     @Test fun `accepts links the way people paste them`() {

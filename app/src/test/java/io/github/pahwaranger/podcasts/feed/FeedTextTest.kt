@@ -43,4 +43,9 @@ class FeedTextTest {
 
     @Test fun `leaves unknown and broken entities alone`() =
         assertEquals("&bogus; &#x110000; R&D", plainText("&bogus; &#x110000; R&D"))
+
+    @Test fun `notes keep their line breaks and lose their pictures`() {
+        assertEquals("One<br><br>Two", notesHtml("One\n\nTwo\n"))
+        assertEquals("<p>Hi<br><br>you</p>", notesHtml("<p>Hi</p>\n<p class=\"x\">you<img src=\"https://a.com/pixel.gif\"></p>"))
+    }
 }

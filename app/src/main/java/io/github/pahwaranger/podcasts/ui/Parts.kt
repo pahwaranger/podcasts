@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -87,7 +89,7 @@ fun BackBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit =
 )
 
 @Composable
-fun Empty(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+fun Empty(title: String, body: String, actions: @Composable () -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 104.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -100,24 +102,49 @@ fun Empty(title: String, body: String, action: String? = null, onAction: () -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (action != null) {
-            Spacer(Modifier.height(24.dp))
-            Button(onClick = onAction, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(48.dp).widthIn(264.dp)) {
-                Icon(painterResource(R.drawable.ic_add_link), null, Modifier.padding(end = 8.dp).size(20.dp))
-                Text(action)
-            }
-        }
+        Spacer(Modifier.height(24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { actions() }
     }
+}
+
+/** A wide button for empty screens. The main one is filled and any other is outlined. */
+@Composable
+fun EmptyAction(@DrawableRes icon: Int, label: String, main: Boolean = true, onClick: () -> Unit) {
+    val modifier = Modifier.height(48.dp).widthIn(264.dp)
+    val shape = RoundedCornerShape(8.dp)
+    val content: @Composable RowScope.() -> Unit = {
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(label)
+    }
+    if (main) Button(onClick, modifier, shape = shape, content = content)
+    else OutlinedButton(onClick, modifier, shape = shape, content = content)
+}
+
+@Composable
+fun Loading() = Box(Modifier.fillMaxWidth().padding(vertical = 104.dp), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator()
+}
+
+/** Something couldn't be loaded, and trying again may help. */
+@Composable
+fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.string.check_connection)) {
+    EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), onClick = onRetry)
 }
 
 /** One episode in a feed: who and when, the title, two lines of notes, and the play button. */
 @Composable
-fun EpisodeCard(row: EpisodeWithShow, playing: Boolean, now: Long, onToggle: () -> Unit) {
+fun EpisodeCard(
+    row: EpisodeWithShow, playing: Boolean, now: Long, onToggle: () -> Unit, onShow: () -> Unit, onOpen: () -> Unit,
+) {
     val episode = row.episode
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.padding(bottom = 10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onShow).padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
                 Artwork(row.showImageUrl, 36.dp, corner = 4.dp)
                 Column {
                     Text(row.showTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -126,34 +153,53 @@ fun EpisodeCard(row: EpisodeWithShow, playing: Boolean, now: Long, onToggle: () 
                     }
                 }
             }
+            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
+            PlayPill(episode, playing, Modifier.padding(start = 16.dp, top = 9.dp), onToggle)
+        }
+    }
+}
+
+/** One episode on its own show's page, where naming the show again would be noise. */
+@Composable
+fun CatalogueCard(episode: Episode, playing: Boolean, now: Long, onToggle: () -> Unit, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.padding(bottom = 10.dp)) {
+            Column(Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
+                ageLabel(episode.publishedAt, now)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                EpisodeText(episode)
+            }
+            PlayPill(episode, playing, Modifier.padding(start = 16.dp, top = 9.dp), onToggle)
+        }
+    }
+}
+
+@Composable
+private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Text(episode.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (episode.summary.isNotEmpty()) {
             Text(
-                episode.title,
-                Modifier.padding(top = 14.dp),
-                style = MaterialTheme.typography.titleMedium,
+                episode.summary,
+                Modifier.padding(top = 1.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (episode.summary.isNotEmpty()) {
-                Text(
-                    episode.summary,
-                    Modifier.padding(top = 1.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            PlayPill(episode, playing, Modifier.padding(top = 9.dp), onToggle)
         }
     }
 }
 
 /** The outline is 32 dp tall as in the design, inside a 48 dp touch area. */
 @Composable
-private fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     val action = stringResource(if (playing) R.string.pause_episode else R.string.play_episode, episode.title)
     val length = episode.durationMs
     val label = when {
         playing -> stringResource(R.string.playing)
+        episode.played -> stringResource(R.string.played)
         length == null -> stringResource(R.string.play)
         episode.positionMs > 0 -> stringResource(R.string.time_left, lengthLabel(length - episode.positionMs))
         else -> lengthLabel(length)
@@ -187,7 +233,11 @@ private fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier, onT
                     Icon(painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(13.dp), tint)
                 }
             } else {
-                val icon = if (playing) R.drawable.ic_pause_circle else R.drawable.ic_play_circle
+                val icon = when {
+                    playing -> R.drawable.ic_pause_circle
+                    episode.played -> R.drawable.ic_replay
+                    else -> R.drawable.ic_play_circle
+                }
                 Icon(painterResource(icon), null, Modifier.size(22.dp), tint)
             }
             Text(label, style = MaterialTheme.typography.titleSmall)
@@ -206,7 +256,7 @@ fun lengthLabel(ms: Long): String {
 }
 
 @Composable
-private fun ageLabel(publishedAt: Long, now: Long): String? {
+fun ageLabel(publishedAt: Long, now: Long): String? {
     val locale = LocalConfiguration.current.locales[0]
     return when (val age = ageOf(publishedAt, now, ZoneId.systemDefault(), locale)) {
         null -> null

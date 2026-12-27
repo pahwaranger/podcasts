@@ -5,11 +5,15 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.HttpUrl
 import okio.Buffer
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.rules.ExternalResource
 
 data class SampleEpisode(val title: String, val hoursAgo: Long, val notes: String = "Notes for $title")
@@ -18,6 +22,9 @@ data class SampleEpisode(val title: String, val hoursAgo: Long, val notes: Strin
 class SampleFeeds : ExternalResource() {
     private val server = MockWebServer()
     private val feeds = ConcurrentHashMap<String, String>()
+    private val listed = CopyOnWriteArrayList<Listing>()
+
+    private class Listing(val name: String, val episodes: List<SampleEpisode>)
 
     override fun before() {
         server.dispatcher = object : Dispatcher() {
@@ -26,6 +33,9 @@ class SampleFeeds : ExternalResource() {
                 val feed = feeds[path]
                 return when {
                     feed != null -> MockResponse(body = feed)
+                    path == "/search" -> MockResponse(body = search(request.url))
+                    path == "/lookup" -> MockResponse(body = results(listed.map(::show) + listed.map { found(it, it.episodes.first()) }))
+                    "/rss/toppodcasts/" in path -> MockResponse(body = chart())
                     path.endsWith(".wav") -> audio(request.headers["Range"])
                     path == "/page" -> MockResponse(body = "<html><body>Just a web page</body></html>")
                     else -> MockResponse(code = 404)
@@ -41,7 +51,7 @@ class SampleFeeds : ExternalResource() {
 
     /** Puts a show online, or replaces what its feed says. Returns the link to subscribe with. */
     fun host(name: String, vararg episodes: SampleEpisode): String {
-        val path = "/" + name.lowercase().replace(' ', '-') + ".xml"
+        val path = pathOf(name)
         feeds[path] = """<?xml version="1.0" encoding="UTF-8"?>
             <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
             <title>$name</title><itunes:author>$name team</itunes:author><description>About $name</description>
@@ -49,13 +59,53 @@ class SampleFeeds : ExternalResource() {
         return link(path)
     }
 
+    /** Hosts a show and puts it in the podcast directory, where it can be found and is popular. */
+    fun list(name: String, vararg episodes: SampleEpisode): String {
+        listed += Listing(name, episodes.toList())
+        return host(name, *episodes)
+    }
+
+    /** The directory's answers, in the shape that Apple's have. */
+    private fun search(url: HttpUrl): String {
+        val term = url.queryParameter("term")!!
+        fun matches(text: String) = text.contains(term, ignoreCase = true)
+        return results(
+            if (url.queryParameter("entity") == "podcast") listed.filter { matches(it.name) }.map(::show)
+            else listed.flatMap { show -> show.episodes.filter { matches(it.title) }.map { found(show, it) } },
+        )
+    }
+
+    private fun results(items: List<JSONObject>) = JSONObject().put("resultCount", items.size).put("results", JSONArray(items)).toString()
+
+    private fun chart(): String {
+        val entries = listed.indices.map { JSONObject("""{"id": {"attributes": {"im:id": "${it + 1}"}}}""") }
+        return JSONObject().put("feed", JSONObject().put("entry", JSONArray(entries))).toString()
+    }
+
+    private fun show(show: Listing) = JSONObject()
+        .put("wrapperType", "track").put("kind", "podcast").put("collectionId", listed.indexOf(show) + 1)
+        .put("collectionName", show.name).put("artistName", "${show.name} team").put("feedUrl", link(pathOf(show.name)))
+
+    private fun found(show: Listing, episode: SampleEpisode) = JSONObject()
+        .put("wrapperType", "podcastEpisode").put("kind", "podcast-episode").put("collectionId", listed.indexOf(show) + 1)
+        .put("collectionName", show.name).put("trackName", episode.title).put("description", episode.notes)
+        .put("episodeGuid", episode.title).put("episodeUrl", audioLink(episode)).put("episodeContentType", "audio")
+        .put("trackTimeMillis", AUDIO_SECONDS * 1000).put("releaseDate", published(episode).toInstant().toString())
+        .put("feedUrl", link(pathOf(show.name)))
+
+    private fun pathOf(name: String) = "/" + name.lowercase().replace(' ', '-') + ".xml"
+
+    private fun audioLink(episode: SampleEpisode) = link("/" + episode.title.replace(' ', '-') + ".wav")
+
+    /** A few minutes past the hour, because the app's own clock moves once a minute. */
+    private fun published(episode: SampleEpisode) =
+        Instant.now().minus(episode.hoursAgo * 60 + 5, ChronoUnit.MINUTES).atOffset(ZoneOffset.UTC)
+
     private fun item(episode: SampleEpisode): String {
-        // A few minutes past the hour, because the app's own clock moves once a minute.
-        val date = Instant.now().minus(episode.hoursAgo * 60 + 5, ChronoUnit.MINUTES).atOffset(ZoneOffset.UTC)
         return """<item><title>${episode.title}</title><guid>${episode.title}</guid><description>${episode.notes}</description>
-            <pubDate>${date.format(DateTimeFormatter.RFC_1123_DATE_TIME)}</pubDate>
+            <pubDate>${published(episode).format(DateTimeFormatter.RFC_1123_DATE_TIME)}</pubDate>
             <itunes:duration>$AUDIO_SECONDS</itunes:duration>
-            <enclosure url="${link("/" + episode.title.replace(' ', '-') + ".wav")}" type="audio/wav" length="${wav.size}"/></item>"""
+            <enclosure url="${audioLink(episode)}" type="audio/wav" length="${wav.size}"/></item>"""
     }
 
     /** Serves parts of the file on request, as real podcast hosts do, so skipping ahead works. */

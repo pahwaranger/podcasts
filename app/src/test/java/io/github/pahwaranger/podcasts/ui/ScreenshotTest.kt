@@ -3,10 +3,12 @@ package io.github.pahwaranger.podcasts.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ColorImage
@@ -19,7 +21,18 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.feed.ListedShow
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +45,19 @@ class ScreenshotTest {
     @get:Rule val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<TestApp>()
 
+    private val server = MockWebServer()
+    private lateinit var model: PodcastsViewModel
+
+    @Before fun startDirectory() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = answer(request)
+        }
+        server.start()
+        app.directoryUrl = server.url("/").toString()
+    }
+
+    @After fun stopDirectory() = server.close()
+
     @OptIn(DelicateCoilApi::class)
     @Before fun paintArtwork() {
         val engine = FakeImageLoaderEngine.Builder().apply {
@@ -40,7 +66,7 @@ class ScreenshotTest {
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(engine) }.build())
     }
 
-    @Test fun emptyHome() = shoot("home-empty")
+    @Test fun emptyHome() = shoot("home-empty", waitFor = "Find shows")
 
     @Test fun homeLight() { subscribe(); shoot("home-light", waitFor = "Subscriptions") }
 
@@ -50,7 +76,32 @@ class ScreenshotTest {
 
     @Test fun subscriptions() { subscribe(); shoot("subscriptions", waitFor = "Subscriptions") { click("More") } }
 
-    @Test fun addByRss() = shoot("add-by-rss") { click("Add by RSS link") }
+    @Test fun addByRss() { subscribe(); shoot("add-by-rss", waitFor = "Subscriptions") { click("More"); press("Add by RSS link") } }
+
+    @Test fun explore() { subscribe("tides"); shoot("explore") { openExplore() } }
+
+    @Test fun exploreDark() { subscribe("tides"); shoot("explore-dark", dark = true) { openExplore() } }
+
+    @Test fun search() = shoot("search") { search("the") }
+
+    @Test fun searchNothingFound() = shoot("search-nothing-found") { search("zebra") }
+
+    @Test fun showPage() = shoot("show") { search("the"); clickFirst("The Patient Garden"); await("Garden Press") }
+
+    @Test fun showPageSubscribed() { subscribe(); shoot("show-subscribed", waitFor = "Subscriptions") { openShow() } }
+
+    @Test fun showPageLargeText() { subscribe(); shoot("show-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() } }
+
+    @Test fun episodePage() { subscribe(); shoot("episode", waitFor = "Subscriptions") { openEpisode() } }
+
+    @Test fun episodePageDark() { subscribe(); shoot("episode-dark", dark = true, waitFor = "Subscriptions") { openEpisode() } }
+
+    @Test fun importOffer() = shoot("import", waitFor = "Find shows") {
+        val shows = titles.map { (name, title) -> ListedShow("https://example.com/$name", title) } +
+            listOf(ListedShow("https://example.com/x", "Loose Ends"), ListedShow("https://example.com/y", "Second Serve"))
+        model.importOffer.value = ImportOffer("podcasts.opml", shows)
+        compose.waitForIdle()
+    }
 
     @Test fun playerLight() { subscribe(); shoot("player-light", waitFor = "Subscriptions") { openPlayer() } }
 
@@ -58,13 +109,14 @@ class ScreenshotTest {
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun shoot(
-        name: String, dark: Boolean = false, waitFor: String = "Your new episodes go here", fontScale: Float = 1f,
+        name: String, dark: Boolean = false, waitFor: String = "Home", fontScale: Float = 1f,
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        val model = PodcastsViewModel(app.dao, app.repository, app.playback)
-        compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model) } }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText(waitFor)).fetchSemanticsNodes().isNotEmpty() }
+        model = PodcastsViewModel(app.dao, app.repository, app.playback)
+        val explore = ExploreViewModel(app.directory, app.recentSearches)
+        compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
+        await(waitFor)
         prepare()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/$name.png")
@@ -75,13 +127,105 @@ class ScreenshotTest {
         compose.waitForIdle()
     }
 
+    private fun clickFirst(text: String) {
+        await(text)
+        compose.onAllNodes(hasText(text))[0].performClick()
+        compose.waitForIdle()
+    }
+
+    private fun press(label: String) {
+        compose.onNode(hasContentDescription(label)).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun await(text: String) =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun openExplore() {
+        click("Explore")
+        await("Popular & trending")
+    }
+
+    private fun search(text: String) {
+        openExplore()
+        click("Search podcasts")
+        compose.onNode(hasSetTextAction()).performTextReplacement(text)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Show results") or hasText("No shows found")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun openShow() {
+        press("Tides, new episodes")
+        await("Harbour Institute")
+    }
+
+    private fun openEpisode() {
+        clickFirst("The lighthouse keeper’s last winter")
+        await("Harbour Institute")
+    }
+
+    /** Answers for the podcast directory, and the feed of the show that is opened from it. */
+    private fun answer(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        fun link(name: String) = if (name == "garden") server.url("/garden.xml").toString() else "http://localhost:1/$name"
+        fun json(vararg fields: Pair<String, Any>) = JSONObject(mapOf(*fields))
+        val shows = authors.keys.mapIndexed { i, name ->
+            json(
+                "kind" to "podcast", "collectionId" to i + 1, "collectionName" to titles.getValue(name),
+                "artistName" to authors.getValue(name), "feedUrl" to link(name), "artworkUrl600" to "https://example.com/$name.png",
+            )
+        }
+        val date = Instant.ofEpochMilli(System.currentTimeMillis() - 9 * 3_600_000L - 60_000).toString()
+        val episodes = listOf(
+            Triple("press", "The night the presses stopped", "One extra edition, forty thousand readers and a machine nobody had serviced since 1989."),
+            Triple("garden", "What the soil remembers", "A gardener digs up three centuries of other people’s mistakes."),
+        ).map { (name, title, notes) ->
+            json(
+                "kind" to "podcast-episode", "collectionId" to authors.keys.indexOf(name) + 1, "collectionName" to titles.getValue(name),
+                "trackName" to title, "description" to notes, "episodeUrl" to "https://example.com/$name.mp3",
+                "releaseDate" to date, "trackTimeMillis" to 2_940_000, "feedUrl" to link(name),
+                "artworkUrl600" to "https://example.com/$name.png",
+            )
+        }
+        fun results(items: List<JSONObject>) = MockResponse(body = json("results" to JSONArray(items)).toString())
+        return when {
+            path == "/garden.xml" -> MockResponse(body = gardenFeed)
+            "toppodcasts" in path -> MockResponse(
+                body = """{"feed":{"entry":[${authors.keys.indices.joinToString { """{"id":{"attributes":{"im:id":"${it + 1}"}}}""" }}]}}""",
+            )
+            path == "/lookup" -> results(shows + episodes)
+            request.url.queryParameter("term") == "zebra" -> results(emptyList())
+            request.url.queryParameter("entity") == "podcast" -> results(shows.drop(3) + shows.take(1))
+            path == "/search" -> results(episodes)
+            else -> MockResponse(code = 404)
+        }
+    }
+
+    private val gardenFeed
+        get() = """<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+            <title>The Patient Garden</title><itunes:author>Garden Press</itunes:author>
+            <itunes:image href="https://example.com/garden.png"/>
+            <description>Growing things slowly, and fixing what went wrong. Each week a gardener walks us through one bed, one season and one stubborn problem, with advice for plots of any size and for people who have none at all.</description>
+            ${gardenEpisode("What the soil remembers", 9, 49, "A gardener digs up three centuries of other people’s mistakes.")}
+            ${gardenEpisode("In praise of moss", 57, 33, "It needs no mowing, no feeding and no help from you.")}
+            ${gardenEpisode("The hedge that ate the path", 122, 41, "Most repairs start by making the problem worse. This one started with a saw.")}
+            </channel></rss>"""
+
+    private fun gardenEpisode(title: String, hoursAgo: Long, minutes: Long, notes: String): String {
+        val date = Instant.ofEpochMilli(System.currentTimeMillis() - hoursAgo * 3_600_000 - 60_000)
+            .atOffset(ZoneOffset.UTC).format(DateTimeFormatter.RFC_1123_DATE_TIME)
+        return "<item><title>$title</title><description>$notes</description><pubDate>$date</pubDate>" +
+            "<itunes:duration>${minutes * 60}</itunes:duration><enclosure url=\"https://example.com/$minutes.mp3\" type=\"audio/mpeg\"/></item>"
+    }
+
     private fun openPlayer() {
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("mini-player")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("The lighthouse keeper’s last winter"))[1].performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Forward 30 seconds")).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun subscribe() = runBlocking {
+    private fun subscribe(vararg only: String) = runBlocking {
         val hour = 3_600_000L
         val now = System.currentTimeMillis() - 60_000
         fun episode(title: String, hoursAgo: Long, minutes: Long, notes: String, at: Long = 0) = Episode(
@@ -90,20 +234,30 @@ class ScreenshotTest {
         )
         val episodes = mapOf(
             "tides" to listOf(
-                episode("The lighthouse keeper’s last winter", 3, 74, "In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.", at = 17),
+                episode("The lighthouse keeper’s last winter", 3, 74, "In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.", at = 17)
+                    .copy(notes = keeperNotes),
+                episode("Who owns the beach?", 24 * 4, 52, "A fence went up overnight. By morning there was a queue to climb it."),
+                episode("Forty words for fog", 24 * 6, 38, "A harbour pilot teaches us to see with our ears.").copy(played = true),
             ),
             "market" to listOf(episode("Why your bread costs more", 5, 24, "Flour is cheap again, so what are you paying for? A baker opens the books.")),
             "orbit" to listOf(episode("A very long title about the small moons of Saturn and the people who spend decades looking for them", 26, 57, "Two astronomers compare notes.")),
         )
-        covers.keys.forEach { name ->
+        covers.keys.filter { only.isEmpty() || it in only }.forEach { name ->
             val title = titles.getValue(name)
-            app.dao.addShow(Show(feedUrl = "http://localhost:1/$name", title = title, author = "", description = "", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
+            app.dao.addShow(Show(feedUrl = "http://localhost:1/$name", title = title, author = authors.getValue(name), description = "Life along the coast, from harbour pilots to seaweed farmers.", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
         }
     }
 
     private val covers = linkedMapOf(
         "tides" to Color(0xFF2B5C7A), "market" to Color(0xFFD9822B), "orbit" to Color(0xFF3D2F6B),
         "garden" to Color(0xFF4E7F45), "press" to Color(0xFFB23A48),
+    )
+    private val keeperNotes = """<p>In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.</p>
+        <p>Historian Lena Voss joins us at the harbour. Her book is <a href="https://example.com/book">The Lamp Room</a>.</p>
+        <ul><li>00:00 The last boat</li><li>12:40 What a keeper ate</li><li>27:15 The storm</li></ul>
+        <p>Produced by Tom Arrey.</p>"""
+    private val authors = linkedMapOf(
+        "tides" to "Harbour Institute", "press" to "Civic Desk", "market" to "Penny Lane Audio", "garden" to "Garden Press", "orbit" to "Halden Audio",
     )
     private val titles = mapOf(
         "tides" to "Tides", "market" to "Market Morning", "orbit" to "Low Orbit", "garden" to "The Patient Garden", "press" to "Stop Press",

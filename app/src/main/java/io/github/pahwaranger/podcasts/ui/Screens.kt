@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,25 +52,30 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onToggle: (Long) -> Unit,
     onMore: () -> Unit,
-    onAdd: () -> Unit,
+    onFind: () -> Unit,
+    onImport: () -> Unit,
+    onShow: (feedUrl: String) -> Unit,
+    onEpisode: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         MainBar()
         if (home == null) return@Column
         if (home.shows.isEmpty()) {
-            Empty(
-                stringResource(R.string.empty_title), stringResource(R.string.empty_body),
-                stringResource(R.string.add_by_rss), onAdd,
-            )
+            NoSubscriptions(onFind, onImport)
             return@Column
         }
         PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
-                item(key = "shows") { Carousel(home.shows, onMore) }
+                item(key = "shows") { Carousel(home.shows, onMore, onShow) }
                 items(home.episodes, key = { it.episode.id }) { row ->
-                    EpisodeCard(row, playingId == row.episode.id, now) { onToggle(row.episode.id) }
+                    EpisodeCard(
+                        row, playingId == row.episode.id, now,
+                        onToggle = { onToggle(row.episode.id) },
+                        onShow = { onShow(row.showFeedUrl) },
+                        onOpen = { onEpisode(row.episode.id) },
+                    )
                 }
-                if (home.episodes.isEmpty()) {
+                if (home.episodes.isEmpty() && !refreshing) {
                     item(key = "caught-up") {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Empty(stringResource(R.string.caught_up_title), stringResource(R.string.caught_up_body))
@@ -81,7 +87,15 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit) {
+private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit) {
+    Empty(stringResource(R.string.empty_title), stringResource(R.string.empty_body)) {
+        EmptyAction(R.drawable.ic_search, stringResource(R.string.find_shows), onClick = onFind)
+        EmptyAction(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions), main = false, onClick = onImport)
+    }
+}
+
+@Composable
+private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit, onShow: (String) -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -97,7 +111,9 @@ private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit) {
         ) {
             items(shows, key = { it.show.id }) { (show, hasNew) ->
                 val label = if (hasNew) stringResource(R.string.has_new, show.title) else show.title
-                Box(Modifier.semantics { contentDescription = label }) {
+                Box(
+                    Modifier.clickable(role = Role.Button) { onShow(show.feedUrl) }.semantics { contentDescription = label },
+                ) {
                     Artwork(show.imageUrl, 84.dp)
                     if (hasNew) {
                         Box(
@@ -132,22 +148,27 @@ fun LibraryScreen(onSubscriptions: () -> Unit) {
 }
 
 @Composable
-fun SubscriptionsScreen(shows: List<Show>?, onBack: () -> Unit, onAdd: () -> Unit) {
+fun SubscriptionsScreen(
+    shows: List<Show>?,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onFind: () -> Unit,
+    onImport: () -> Unit,
+    onShow: (feedUrl: String) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.subscriptions), onBack) {
+            IconAction(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions), onClick = onImport)
             IconAction(R.drawable.ic_add_link, stringResource(R.string.add_by_rss), onClick = onAdd)
         }
         if (shows == null) return@Column
         if (shows.isEmpty()) {
-            Empty(
-                stringResource(R.string.empty_title), stringResource(R.string.empty_body),
-                stringResource(R.string.add_by_rss), onAdd,
-            )
+            NoSubscriptions(onFind, onImport)
             return@Column
         }
         LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 11.dp)) {
             items(shows, key = { it.id }) { show ->
-                Column(Modifier.height(189.dp).padding(horizontal = 11.dp)) {
+                Column(Modifier.height(189.dp).clickable { onShow(show.feedUrl) }.padding(horizontal = 11.dp)) {
                     Artwork(show.imageUrl, 114.dp)
                     Text(
                         show.title,

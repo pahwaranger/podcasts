@@ -1,0 +1,141 @@
+package io.github.pahwaranger.podcasts.directory
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import java.time.Instant
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PodcastDirectoryTest {
+    private val server = MockWebServer()
+    private var answer: (RecordedRequest) -> MockResponse = { MockResponse(code = 404) }
+
+    @Before fun start() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = answer(request)
+        }
+        server.start()
+    }
+
+    @After fun stop() = server.close()
+
+    private fun directory(country: String = "GB") = PodcastDirectory(OkHttpClient(), server.url("/"), country)
+
+    private fun show(id: Int, more: String = "") =
+        """{"wrapperType":"track","kind":"podcast","collectionId":$id,"collectionName":"Show $id","artistName":"Host $id",
+        "feedUrl":"https://a.com/$id","artworkUrl100":"https://a.com/$id-100.png","artworkUrl600":"https://a.com/$id-600.png"$more}"""
+
+    private fun episode(id: Int, more: String = "") =
+        """{"wrapperType":"podcastEpisode","kind":"podcast-episode","collectionId":$id,"collectionName":"Show $id",
+        "trackName":"Episode $id","episodeGuid":"guid-$id","episodeUrl":"https://a.com/$id.mp3","episodeContentType":"audio",
+        "description":"About it","trackTimeMillis":60000,"releaseDate":"2026-12-01T08:00:00Z","feedUrl":"https://a.com/$id"$more}"""
+
+    private fun results(vararg items: String) = """{"resultCount":${items.size},"results":[${items.joinToString()}]}"""
+
+    @Test fun `search returns shows and episodes for this country, and asks once per search`() = runTest {
+        answer = { request ->
+            val url = request.url
+            assertEquals(listOf("/search", "podcast", "night trains", "gb"), listOf(url.encodedPath) + listOf("media", "term", "country").map(url::queryParameter))
+            MockResponse(body = if (url.queryParameter("entity") == "podcast") results(show(1)) else results(episode(2)))
+        }
+        val directory = directory()
+        val found = directory.search(" Night  trains")
+        assertEquals(listOf(FoundShow("https://a.com/1", "Show 1", "Host 1", "https://a.com/1-600.png")), found.shows)
+        assertEquals(
+            FoundEpisode(
+                "https://a.com/2", "guid-2", "Episode 2", "About it", "https://a.com/2.mp3",
+                Instant.parse("2026-12-01T08:00:00Z").toEpochMilli(), 60_000, "Show 2", null,
+            ),
+            found.episodes.single(),
+        )
+        assertEquals(found, directory.search("night trains "))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `leaves out what the app couldn't play`() {
+        val found = DirectoryParser.results(
+            results(
+                """{"kind":"podcast","collectionId":1,"collectionName":"Exclusive"}""",
+                """{"kind":"podcast","collectionId":1,"collectionName":"Null","feedUrl":null}""",
+                show(3), show(3), """{"kind":"podcast-episode","trackName":"No audio","feedUrl":"https://a.com/3"}""",
+                """{"kind":"podcast-episode","trackName":"Film","feedUrl":"https://a.com/3","episodeUrl":"https://a.com/f.mp4","episodeContentType":"video"}""",
+            ),
+        )
+        assertEquals(listOf("Show 3"), found.shows.map { it.title })
+        assertEquals(emptyList<FoundEpisode>(), found.episodes)
+    }
+
+    @Test fun `shows still appear when episodes can't be searched, and it asks again next time`() = runTest {
+        var down = true
+        answer = { request ->
+            if (request.url.queryParameter("entity") == "podcast") MockResponse(body = results(show(1)))
+            else if (down) MockResponse(code = 403) else MockResponse(body = results(episode(2)))
+        }
+        val directory = directory()
+        assertEquals(Found(listOf(FoundShow("https://a.com/1", "Show 1", "Host 1", "https://a.com/1-600.png"))), directory.search("x1"))
+        down = false
+        assertEquals(1, directory.search("x1").episodes.size)
+    }
+
+    @Test fun `popular shows keep the chart's order`() = runTest {
+        answer = { request ->
+            if (request.url.encodedPath == "/gb/rss/toppodcasts/limit=20/json") {
+                MockResponse(body = """{"feed":{"entry":[{"id":{"label":"x","attributes":{"im:id":"7"}}},{"id":{"attributes":{"im:id":"3"}}}]}}""")
+            } else {
+                assertEquals("7,3", request.url.queryParameter("id"))
+                MockResponse(body = results(show(3), episode(3), show(7), episode(7)))
+            }
+        }
+        val found = directory().popular()
+        assertEquals(listOf("Show 7", "Show 3"), found.shows.map { it.title })
+        assertEquals(listOf("Episode 7", "Episode 3"), found.episodes.map { it.title })
+    }
+
+    @Test fun `a chart may have one show or none`() {
+        assertEquals(listOf(7L), DirectoryParser.chart("""{"feed":{"entry":{"id":{"attributes":{"im:id":"7"}}}}}"""))
+        assertEquals(emptyList<Long>(), DirectoryParser.chart("""{"feed":{}}"""))
+    }
+
+    @Test fun `trouble is an IOException, whatever its shape`() = runTest {
+        for (response in listOf(MockResponse(code = 403), MockResponse(body = "<html>"), MockResponse(body = "{}"))) {
+            answer = { response }
+            for (ask in listOf<suspend () -> Found>({ directory().search("trains") }, { directory().popular() })) {
+                try {
+                    val found = ask()
+                    fail("Should have failed, but found $found")
+                } catch (_: IOException) {
+                }
+            }
+        }
+    }
+
+    @Test fun `an unknown country falls back to the US chart`() = runTest {
+        var asked = ""
+        answer = { asked = it.url.encodedPath; MockResponse(body = """{"feed":{}}""") }
+        assertTrue(directory(country = "").popular().isEmpty)
+        assertEquals("/us/rss/toppodcasts/limit=20/json", asked)
+    }
+
+    @Test fun `remembers recent searches, newest first and each once`() {
+        val saved = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test", Context.MODE_PRIVATE)
+        val recent = RecentSearches(saved)
+        for (search in listOf("a", "b", " ", "A ") + (1..7).map { "n$it" }) recent.add(search)
+        val expected = (7 downTo 1).map { "n$it" } + "A"
+        assertEquals(expected, recent.all.value)
+        assertEquals(expected, RecentSearches(saved).all.value)
+    }
+}

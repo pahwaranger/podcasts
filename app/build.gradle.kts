@@ -94,6 +94,7 @@ dependencies {
         tests(libs.androidx.junit)
         tests(libs.androidx.test.core)
         tests(libs.androidx.test.runner)
+        tests(libs.androidx.espresso.intents)
         tests(libs.okhttp.mockwebserver)
         tests(libs.coroutines.test)
     }

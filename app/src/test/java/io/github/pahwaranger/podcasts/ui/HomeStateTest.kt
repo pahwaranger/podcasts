@@ -12,7 +12,7 @@ class HomeStateTest {
     private fun show(id: Long) = Show(id, "feed$id", "Show $id", "", "", null)
 
     private fun episode(show: Long, publishedAt: Long, lastPlayedAt: Long? = null) = EpisodeWithShow(
-        Episode(0, show, "", "", "", "", "", publishedAt, null, lastPlayedAt = lastPlayedAt), "Show $show", null,
+        Episode(0, show, "", "", "", "", "", publishedAt, null, lastPlayedAt = lastPlayedAt), "Show $show", null, "feed$show",
     )
 
     @Test fun `shows with the latest episodes come first, and those with none last`() {

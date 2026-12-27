@@ -1,0 +1,139 @@
+package io.github.pahwaranger.podcasts.ui
+
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.pahwaranger.podcasts.PodcastsApp
+import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.PodcastDao
+import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.directory.Found
+import io.github.pahwaranger.podcasts.directory.PodcastDirectory
+import io.github.pahwaranger.podcasts.directory.RecentSearches
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Something that comes from the internet. */
+sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data object Failed : Load<Nothing>
+    data class Done<T>(val value: T) : Load<T>
+}
+
+/** Explore and its search. */
+class ExploreViewModel(private val directory: PodcastDirectory, private val recent: RecentSearches) : ViewModel() {
+    val popular = MutableStateFlow<Load<Found>?>(null)
+    val query = TextFieldState()
+    val recentSearches: StateFlow<List<String>> = recent.all
+    private val attempts = MutableStateFlow(0)
+
+    /** Null while there is nothing to search for. Waits for a pause in typing, to stay within the directory's limits. */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val results: StateFlow<Load<Found>?> = combine(
+        snapshotFlow { query.text.trim().toString() }.debounce { if (it.length < 2) 0 else TYPING_PAUSE_MS }.distinctUntilChanged(),
+        attempts,
+    ) { text, _ -> text }.flatMapLatest { text ->
+        if (text.length < 2) flowOf<Load<Found>?>(null) else flow {
+            emit(Load.Loading)
+            emit(load { directory.search(text) })
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    /** Asks for the popular shows when Explore opens, unless it has them or is already asking. */
+    fun loadPopular() {
+        if (popular.value is Load.Loading || popular.value is Load.Done) return
+        popular.value = Load.Loading
+        viewModelScope.launch { popular.value = load { directory.popular() } }
+    }
+
+    fun searchAgain() = attempts.update { it + 1 }
+
+    /** Remembers the search once it has proved useful. */
+    fun keepSearch() = recent.add(query.text.toString())
+
+    private suspend fun load(ask: suspend () -> Found): Load<Found> =
+        try { Load.Done(ask()) } catch (_: IOException) { Load.Failed }
+
+    companion object {
+        private const val TYPING_PAUSE_MS = 500L
+        val Factory = viewModelFactory {
+            initializer { (this[APPLICATION_KEY] as PodcastsApp).run { ExploreViewModel(directory, recentSearches) } }
+        }
+    }
+}
+
+data class ShowPage(val show: Show, val episodes: List<Episode>)
+
+/** One show's page. A show the app has stored appears at once, and its feed is checked for anything newer. */
+class ShowViewModel(
+    private val feedUrl: String, private val dao: PodcastDao, private val repository: PodcastRepository,
+) : ViewModel() {
+    private val showId = MutableStateFlow<Long?>(null)
+    private val failed = MutableStateFlow(false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val stored = showId.flatMapLatest { id ->
+        if (id == null) flowOf(null)
+        else combine(dao.show(id).filterNotNull(), dao.catalogue(id)) { show, episodes -> ShowPage(show, episodes) }
+    }
+
+    val page: StateFlow<Load<ShowPage>> = combine(stored, failed) { page, failed ->
+        if (page != null) Load.Done(page) else if (failed) Load.Failed else Load.Loading
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+
+    init { load() }
+
+    fun load() {
+        failed.value = false
+        viewModelScope.launch {
+            showId.value = repository.showFor(feedUrl)?.id
+            val opened = repository.open(feedUrl)
+            if (showId.value == null) showId.value = opened.showId
+            failed.value = opened.showId == null
+        }
+    }
+
+    companion object {
+        fun factory(feedUrl: String) = viewModelFactory {
+            initializer { (this[APPLICATION_KEY] as PodcastsApp).run { ShowViewModel(feedUrl, dao, repository) } }
+        }
+    }
+}
+
+data class EpisodePage(val row: EpisodeWithShow, val author: String)
+
+class EpisodeViewModel(id: Long, dao: PodcastDao) : ViewModel() {
+    /** Done with null means that the episode is no longer stored. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val page: StateFlow<Load<EpisodePage?>> = dao.episode(id).flatMapLatest { row ->
+        if (row == null) flowOf(Load.Done(null))
+        else dao.show(row.episode.showId).map { Load.Done(EpisodePage(row, it?.author.orEmpty())) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+
+    companion object {
+        fun factory(id: Long) = viewModelFactory {
+            initializer { EpisodeViewModel(id, (this[APPLICATION_KEY] as PodcastsApp).dao) }
+        }
+    }
+}

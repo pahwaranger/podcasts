@@ -1,0 +1,167 @@
+package io.github.pahwaranger.podcasts.directory
+
+import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.feedUrl
+import io.github.pahwaranger.podcasts.feed.parseFeedDate
+import io.github.pahwaranger.podcasts.feed.plainText
+import java.io.IOException
+import java.util.Collections
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONException
+import org.json.JSONObject
+
+data class FoundShow(val feedUrl: String, val title: String, val author: String, val imageUrl: String?)
+
+/** An episode the directory knows about. It may belong to a show that isn't stored in the app yet. */
+data class FoundEpisode(
+    val feedUrl: String,
+    val guid: String,
+    val title: String,
+    val notes: String,
+    val audioUrl: String,
+    val publishedAt: Long,
+    val durationMs: Long?,
+    val showTitle: String,
+    val showImageUrl: String?,
+) {
+    fun toEpisode() = Episode(
+        showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(300),
+        audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs,
+    )
+
+    fun toRow() = EpisodeWithShow(toEpisode(), showTitle, showImageUrl, feedUrl)
+}
+
+data class Found(val shows: List<FoundShow> = emptyList(), val episodes: List<FoundEpisode> = emptyList()) {
+    val isEmpty get() = shows.isEmpty() && episodes.isEmpty()
+}
+
+/**
+ * Finds shows in the Apple Podcasts directory, which needs no key or account.
+ *
+ * Apple allows about 20 requests a minute, so answers are kept for as long as the app runs.
+ */
+class PodcastDirectory(
+    private val http: OkHttpClient,
+    private val base: HttpUrl,
+    country: String = Locale.getDefault().country,
+) {
+    private val country = country.takeIf { it.length == 2 && it.all(Char::isLetter) }?.lowercase(Locale.ROOT) ?: "us"
+    private val answers: MutableMap<String, Found> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Found>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, Found>) = size > 50
+        },
+    )
+
+    /** Throws [IOException] when the directory can't be reached. */
+    suspend fun search(text: String): Found {
+        val term = text.trim().replace(Regex("\\s+"), " ").lowercase()
+        return answers[term] ?: coroutineScope {
+            val shows = async { read(searchUrl(term, "podcast")) }
+            // Matching episodes are a bonus. Failing to get them shouldn't hide the shows.
+            val episodes = async {
+                try {
+                    read(searchUrl(term, "podcastEpisode")).episodes
+                } catch (_: IOException) {
+                    null
+                }
+            }
+            val found = Found(shows.await().shows, episodes.await().orEmpty())
+            if (episodes.await() != null) answers[term] = found
+            found
+        }
+    }
+
+    /** What is popular in this country: the shows in chart order, and the latest episode of each. */
+    suspend fun popular(): Found {
+        val chart = base.newBuilder().addPathSegments("$country/rss/toppodcasts/limit=$POPULAR/json").build()
+        val ids = get(chart) { DirectoryParser.chart(it) }
+        if (ids.isEmpty()) return Found()
+        val details = base.newBuilder().addPathSegment("lookup").addQueryParameter("id", ids.joinToString(","))
+            .addQueryParameter("country", country).addQueryParameter("entity", "podcastEpisode")
+            .addQueryParameter("limit", "1").build()
+        return get(details) { DirectoryParser.results(it, ids) }
+    }
+
+    private fun searchUrl(term: String, entity: String) = base.newBuilder().addPathSegment("search")
+        .addQueryParameter("media", "podcast").addQueryParameter("entity", entity).addQueryParameter("term", term)
+        .addQueryParameter("country", country).addQueryParameter("limit", "25").build()
+
+    private suspend fun read(url: HttpUrl): Found = get(url) { DirectoryParser.results(it) }
+
+    private suspend fun <T> get(url: HttpUrl, parse: (String) -> T): T = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            try {
+                parse(response.body.string())
+            } catch (e: JSONException) {
+                throw IOException("Unexpected answer from the directory", e)
+            }
+        }
+    }
+
+    private companion object {
+        const val POPULAR = 20
+    }
+}
+
+/** Reads the directory's answers. Anything without a public feed is left out, because the app couldn't play it. */
+object DirectoryParser {
+    /** The directory's ids for the shows in a chart, best first. */
+    fun chart(json: String): List<Long> {
+        val feed = JSONObject(json).getJSONObject("feed")
+        // A chart with one entry has it bare instead of in a list.
+        val entries = feed.optJSONArray("entry")?.let { list -> (0 until list.length()).map(list::getJSONObject) }
+            ?: listOfNotNull(feed.optJSONObject("entry"))
+        return entries.mapNotNull {
+            it.optJSONObject("id")?.optJSONObject("attributes")?.optString("im:id")?.toLongOrNull()
+        }
+    }
+
+    /** Shows and episodes in the order given, or in the order of [ids] when a chart decides it. */
+    fun results(json: String, ids: List<Long> = emptyList()): Found {
+        val list = JSONObject(json).getJSONArray("results")
+        val items = (0 until list.length()).map(list::getJSONObject)
+            .sortedBy { ids.indexOf(it.optLong("collectionId")) }
+        val (episodes, shows) = items.partition { it.optString("kind") == "podcast-episode" }
+        return Found(
+            shows = shows.mapNotNull(::show).distinctBy { it.feedUrl },
+            episodes = episodes.mapNotNull(::episode).distinctBy { it.audioUrl },
+        )
+    }
+
+    private fun show(item: JSONObject): FoundShow? = FoundShow(
+        feedUrl = item.feed() ?: return null,
+        title = item.text("collectionName") ?: item.text("trackName") ?: return null,
+        author = item.text("artistName").orEmpty(),
+        imageUrl = item.text("artworkUrl600") ?: item.text("artworkUrl100"),
+    )
+
+    private fun episode(item: JSONObject): FoundEpisode? {
+        if (item.text("episodeContentType") == "video") return null
+        val audio = item.text("episodeUrl") ?: return null
+        return FoundEpisode(
+            feedUrl = item.feed() ?: return null,
+            guid = item.text("episodeGuid") ?: audio,
+            title = item.text("trackName") ?: return null,
+            notes = item.text("description") ?: item.text("shortDescription").orEmpty(),
+            audioUrl = audio,
+            publishedAt = item.text("releaseDate")?.let(::parseFeedDate) ?: 0L,
+            durationMs = item.optLong("trackTimeMillis").takeIf { it > 0 },
+            showTitle = item.text("collectionName").orEmpty(),
+            showImageUrl = item.text("artworkUrl600") ?: item.text("artworkUrl160"),
+        )
+    }
+
+    private fun JSONObject.feed() = text("feedUrl")?.let(::feedUrl)?.toString()
+
+    private fun JSONObject.text(name: String) = if (isNull(name)) null else optString(name).trim().ifEmpty { null }
+}

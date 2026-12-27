@@ -1,6 +1,8 @@
 package io.github.pahwaranger.podcasts.data
 
+import io.github.pahwaranger.podcasts.directory.FoundEpisode
 import io.github.pahwaranger.podcasts.feed.FeedParser
+import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotAFeedException
 import io.github.pahwaranger.podcasts.feed.ParsedFeed
 import io.github.pahwaranger.podcasts.feed.plainText
@@ -9,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -25,25 +29,64 @@ sealed interface SubscribeResult {
     data object Unreachable : SubscribeResult
 }
 
+/** The stored show, or what went wrong. */
+data class Opened(val showId: Long?, val problem: SubscribeResult?)
+
 class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpClient) {
+    /** The shows you subscribe to, as [feedKey]s, so that lists from elsewhere can mark them. */
+    val subscribed: Flow<Set<String>> = dao.shows().map { shows -> shows.mapTo(mutableSetOf()) { feedKey(it.feedUrl) } }
+
     suspend fun subscribe(link: String): SubscribeResult {
         val url = feedUrl(link) ?: return SubscribeResult.InvalidLink
-        dao.showByFeed(url.toString())?.let { return SubscribeResult.AlreadySubscribed(it.title) }
-        val feed = try {
-            fetch(url)
-        } catch (_: NotAFeedException) {
-            return SubscribeResult.NotAPodcast
-        } catch (_: IOException) {
-            return SubscribeResult.Unreachable
+        val known = dao.showByFeedKey(feedKey(url.toString()))
+        if (known != null) {
+            if (known.subscribed) return SubscribeResult.AlreadySubscribed(known.title)
+            // It was opened or unsubscribed from earlier, so what is stored will do until the next refresh.
+            dao.setSubscribed(known.id, true)
+            return SubscribeResult.Subscribed(known.title)
         }
-        dao.addShow(feed.toShow(url.toString()), feed.toEpisodes())
-        return SubscribeResult.Subscribed(feed.title)
+        return load(url, subscribe = true).problem ?: SubscribeResult.Subscribed(
+            checkNotNull(dao.showByFeedKey(feedKey(url.toString()))).title,
+        )
     }
 
-    /** Checks every show for new episodes and returns how many shows couldn't be reached or read. */
-    suspend fun refreshAll(): Int = coroutineScope {
+    suspend fun unsubscribe(showId: Long) = dao.setSubscribed(showId, false)
+
+    suspend fun resubscribe(showId: Long) = dao.setSubscribed(showId, true)
+
+    suspend fun showFor(link: String): Show? = feedUrl(link)?.let { dao.showByFeedKey(feedKey(it.toString())) }
+
+    /** Reads a show's feed and stores what it says, without subscribing. */
+    suspend fun open(link: String): Opened {
+        val url = feedUrl(link) ?: return Opened(null, SubscribeResult.InvalidLink)
+        return load(url, subscribe = false)
+    }
+
+    /**
+     * Stores an episode that the directory found, along with its show, and returns its id. Feeds often drop old
+     * episodes that the directory still knows, so one that is missing from its feed is stored as the directory has it.
+     */
+    suspend fun open(found: FoundEpisode): Long? {
+        suspend fun stored(showId: Long) = dao.findEpisode(showId, found.guid, found.audioUrl)
+        val known = showFor(found.feedUrl)?.id
+        known?.let { stored(it) }?.let { return it }
+        val showId = open(found.feedUrl).showId ?: known ?: return null
+        stored(showId)?.let { return it }
+        dao.mergeEpisodes(showId, listOf(found.toEpisode()))
+        return stored(showId)
+    }
+
+    /** Subscribes to all the listed shows straight away and returns the new ones. Their episodes come with [refresh]. */
+    suspend fun import(listed: List<ListedShow>): List<Show> = dao.addSubscriptions(
+        listed.map { Show(feedUrl = it.feedUrl, title = it.title, author = "", description = "", imageUrl = null) },
+    )
+
+    suspend fun refreshAll(): Int = refresh(dao.allShows())
+
+    /** Checks the shows for new episodes and returns how many couldn't be reached or read. */
+    suspend fun refresh(shows: List<Show>): Int = coroutineScope {
         val slots = Semaphore(6)
-        dao.allShows().map { show ->
+        shows.map { show ->
             async {
                 slots.withPermit {
                     try {
@@ -58,6 +101,17 @@ class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpCli
                 }
             }
         }.awaitAll().sum()
+    }
+
+    private suspend fun load(url: HttpUrl, subscribe: Boolean): Opened {
+        val feed = try {
+            fetch(url)
+        } catch (_: NotAFeedException) {
+            return Opened(null, SubscribeResult.NotAPodcast)
+        } catch (_: IOException) {
+            return Opened(null, SubscribeResult.Unreachable)
+        }
+        return Opened(dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes()), null)
     }
 
     private suspend fun fetch(url: HttpUrl): ParsedFeed = withContext(Dispatchers.IO) {
@@ -83,6 +137,9 @@ class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpCli
         )
     }
 }
+
+/** A feed's address without http or https, because the same feed is often listed both ways. */
+fun feedKey(feedUrl: String): String = feedUrl.substringAfter("://")
 
 /** Accepts what people paste: missing "https://", the old "feed:" prefix, stray spaces. */
 fun feedUrl(link: String): HttpUrl? {

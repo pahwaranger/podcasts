@@ -62,3 +62,14 @@ fun plainText(html: String): String {
     }
     return decoded.replace(Regex("\\s+"), " ").trim()
 }
+
+private val pictures = Regex("""<\s*(?:img|picture|source|iframe)\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+private val betweenParagraphs = Regex("""</p\s*>\s*<p\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/** Show notes ready to be displayed as HTML. Notes written as plain text keep their line breaks. */
+fun notesHtml(notes: String): String {
+    if (!tags.containsMatchIn(notes)) return notes.trim().replace("\n", "<br>")
+    // Android puts no space between paragraphs, so an empty line goes there instead.
+    return notes.replace(hidden, " ").replace(pictures, "").replace(betweenParagraphs, "<br><br>")
+}

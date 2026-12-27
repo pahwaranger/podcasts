@@ -1,13 +1,22 @@
 package io.github.pahwaranger.podcasts.ui
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -17,8 +26,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -34,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,26 +57,44 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.SubscribeResult
+import io.github.pahwaranger.podcasts.data.feedKey
 import kotlinx.coroutines.delay
 
+private const val EXPLORE = "explore"
+private const val SEARCH = "search"
+private const val SHOW = "show?feed={feed}"
+private const val EPISODE = "episode/{id}"
 private const val HOME = "home"
 private const val LIBRARY = "library"
 private const val SUBSCRIPTIONS = "subscriptions"
+private val TABS = listOf(HOME, EXPLORE, LIBRARY)
+
+private fun showRoute(feedUrl: String) = "show?feed=${Uri.encode(feedUrl)}"
+
+private fun episodeRoute(id: Long) = "episode/$id"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PodcastsRoot(model: PodcastsViewModel = viewModel(factory = PodcastsViewModel.Factory)) {
+fun PodcastsRoot(
+    model: PodcastsViewModel = viewModel(factory = PodcastsViewModel.Factory),
+    explore: ExploreViewModel = viewModel(factory = ExploreViewModel.Factory),
+) {
     val home by model.home.collectAsStateWithLifecycle()
     val shows by model.shows.collectAsStateWithLifecycle()
     val nowPlaying by model.nowPlaying.collectAsStateWithLifecycle()
     val refreshing by model.refreshing.collectAsStateWithLifecycle()
     val dialog by model.rssDialog.collectAsStateWithLifecycle()
+    val subscribed by model.subscribed.collectAsStateWithLifecycle()
+    val subscribing by model.subscribing.collectAsStateWithLifecycle()
+    val importOffer by model.importOffer.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -82,24 +113,66 @@ fun PodcastsRoot(model: PodcastsViewModel = viewModel(factory = PodcastsViewMode
     }
     LaunchedEffect(model) {
         model.messages.collect { message ->
-            snackbar.showSnackbar(
-                when (message) {
-                    is Message.Subscribed -> resources.getString(R.string.subscribed_to, message.title)
-                    is Message.AlreadySubscribed -> resources.getString(R.string.already_subscribed, message.title)
-                    is Message.RefreshFailed ->
-                        resources.getQuantityString(R.plurals.refresh_failed, message.shows, message.shows)
-                },
-            )
+            val text = when (message) {
+                is Message.Subscribed -> resources.getString(R.string.subscribed_to, message.title)
+                is Message.AlreadySubscribed -> resources.getString(R.string.already_subscribed, message.title)
+                is Message.RefreshFailed ->
+                    resources.getQuantityString(R.plurals.refresh_failed, message.shows, message.shows)
+                is Message.Unsubscribed -> resources.getString(R.string.unsubscribed_from, message.title)
+                Message.SubscribeFailed -> resources.getString(R.string.subscribe_failed)
+                Message.EpisodeUnavailable -> resources.getString(R.string.episode_failed)
+                is Message.Imported -> resources.getQuantityString(R.plurals.imported, message.shows, message.shows)
+                Message.NothingToImport -> resources.getString(R.string.import_nothing_new)
+                Message.NotASubscriptionList -> resources.getString(R.string.import_not_a_list)
+            }
+            if (message is Message.Unsubscribed) {
+                val undo = snackbar.showSnackbar(text, resources.getString(R.string.undo), duration = SnackbarDuration.Short)
+                if (undo == SnackbarResult.ActionPerformed) model.undoUnsubscribe(message.showId)
+            } else {
+                snackbar.showSnackbar(text)
+            }
         }
     }
 
+    val files = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.offerImport({ files.nameOf(uri) }) { files.openInputStream(uri) }
+    }
+    // Apps label OPML files in many ways, so every file is offered and the contents decide.
+    val chooseFile = { picker.launch(arrayOf("*/*")) }
+
     val entry by navigation.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    fun tab(target: String) = navigation.navigate(target) {
-        popUpTo(navigation.graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
+    // Show and episode pages open inside whichever tab you are in.
+    var tab by rememberSaveable { mutableStateOf(HOME) }
+    LaunchedEffect(route) { if (route in TABS) tab = route!! }
+    fun open(target: String) {
+        if (target == HOME) {
+            navigation.popBackStack(HOME, inclusive = false, saveState = tab != HOME)
+        } else if (target == tab) {
+            navigation.popBackStack(target, inclusive = false)
+        } else {
+            navigation.navigate(target) {
+                popUpTo(navigation.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        tab = target
     }
+    val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
+    val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
+    val playing = nowPlaying?.takeIf { it.playing }?.row?.episode
+    val found = FoundActions(
+        subscribed = subscribed,
+        subscribing = subscribing,
+        playing = playing,
+        now = minute,
+        onShow = openShow,
+        onSubscribe = model::toggleSubscription,
+        onEpisode = { model.withEpisode(it, openEpisode) },
+        onToggle = model::togglePlay,
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -110,16 +183,21 @@ fun PodcastsRoot(model: PodcastsViewModel = viewModel(factory = PodcastsViewMode
                     MiniPlayer(now, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    val onHome = route == null || route == HOME
                     NavigationBarItem(
-                        selected = onHome,
-                        onClick = { tab(HOME) },
-                        icon = { Icon(painterResource(if (onHome) R.drawable.ic_home_filled else R.drawable.ic_home), null) },
+                        selected = tab == HOME,
+                        onClick = { open(HOME) },
+                        icon = { Icon(painterResource(if (tab == HOME) R.drawable.ic_home_filled else R.drawable.ic_home), null) },
                         label = { Text(stringResource(R.string.home)) },
                     )
                     NavigationBarItem(
-                        selected = !onHome,
-                        onClick = { if (route == SUBSCRIPTIONS) navigation.popBackStack(LIBRARY, false) else tab(LIBRARY) },
+                        selected = tab == EXPLORE,
+                        onClick = { open(EXPLORE) },
+                        icon = { Icon(painterResource(R.drawable.ic_search), null) },
+                        label = { Text(stringResource(R.string.explore)) },
+                    )
+                    NavigationBarItem(
+                        selected = tab == LIBRARY,
+                        onClick = { open(LIBRARY) },
                         icon = { Icon(painterResource(R.drawable.ic_library), null) },
                         label = { Text(stringResource(R.string.library)) },
                     )
@@ -133,27 +211,80 @@ fun PodcastsRoot(model: PodcastsViewModel = viewModel(factory = PodcastsViewMode
                 composable(HOME) {
                     HomeScreen(
                         home = home,
-                        playingId = nowPlaying?.takeIf { it.playing }?.row?.episode?.id,
+                        playingId = playing?.id,
                         refreshing = refreshing,
                         now = minute,
                         onRefresh = model::refresh,
                         onToggle = model::togglePlay,
                         onMore = {
-                            tab(LIBRARY)
-                            navigation.navigate(SUBSCRIPTIONS) { launchSingleTop = true }
+                            open(LIBRARY)
+                            navigation.popBackStack(LIBRARY, inclusive = false)
+                            navigation.navigate(SUBSCRIPTIONS)
                         },
-                        onAdd = model::openRssDialog,
+                        onFind = { open(EXPLORE) },
+                        onImport = chooseFile,
+                        onShow = openShow,
+                        onEpisode = openEpisode,
                     )
                 }
                 composable(LIBRARY) { LibraryScreen { navigation.navigate(SUBSCRIPTIONS) } }
                 composable(SUBSCRIPTIONS) {
-                    SubscriptionsScreen(shows, onBack = { navigation.popBackStack() }, onAdd = model::openRssDialog)
+                    SubscriptionsScreen(
+                        shows,
+                        onBack = { navigation.popBackStack() },
+                        onAdd = model::openRssDialog,
+                        onFind = { open(EXPLORE) },
+                        onImport = chooseFile,
+                        onShow = openShow,
+                    )
+                }
+                composable(EXPLORE) {
+                    ExploreScreen(explore, found, onSearch = {
+                        explore.query.clearText()
+                        navigation.navigate(SEARCH) { launchSingleTop = true }
+                    })
+                }
+                composable(SEARCH) {
+                    SearchScreen(explore, found, onBack = { navigation.popBackStack() }, onAddByRss = model::openRssDialog)
+                }
+                composable(SHOW) { entry ->
+                    val feedUrl = entry.arguments?.getString("feed").orEmpty()
+                    val show: ShowViewModel = viewModel(factory = ShowViewModel.factory(feedUrl))
+                    val page by show.page.collectAsStateWithLifecycle()
+                    ShowScreen(
+                        page,
+                        playingId = playing?.id,
+                        subscribing = feedKey(feedUrl) in subscribing,
+                        now = minute,
+                        onBack = { navigation.popBackStack() },
+                        onRetry = show::load,
+                        onSubscribe = { model.toggleSubscription(feedUrl) },
+                        onToggle = model::togglePlay,
+                        onEpisode = openEpisode,
+                    )
+                }
+                composable(EPISODE, listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                    val id = entry.arguments!!.getLong("id")
+                    val episode: EpisodeViewModel = viewModel(factory = EpisodeViewModel.factory(id))
+                    val page by episode.page.collectAsStateWithLifecycle()
+                    val loaded = page as? Load.Done
+                    if (loaded != null && loaded.value == null) LaunchedEffect(Unit) { navigation.popBackStack() }
+                    EpisodeScreen(
+                        loaded?.value,
+                        playing = playing?.id == id,
+                        now = minute,
+                        onBack = { navigation.popBackStack() },
+                        onShow = openShow,
+                        onToggle = { model.togglePlay(id) },
+                    )
                 }
             }
         }
     }
 
     (dialog as? RssDialog.Open)?.let { AddByRss(it, onDismiss = model::closeRssDialog, onSubscribe = model::subscribe) }
+
+    importOffer?.let { ConfirmImport(it, onDismiss = model::declineImport, onImport = model::acceptImport) }
 
     val current = nowPlaying
     if (playerOpen && current != null) {
@@ -169,6 +300,8 @@ fun PodcastsRoot(model: PodcastsViewModel = viewModel(factory = PodcastsViewMode
                 onBack = model::skipBack,
                 onForward = model::skipForward,
                 onSeek = model::seekTo,
+                onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
+                onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
             )
         }
     }
@@ -208,3 +341,30 @@ private fun AddByRss(state: RssDialog.Open, onDismiss: () -> Unit, onSubscribe: 
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+@Composable
+private fun ConfirmImport(offer: ImportOffer, onDismiss: () -> Unit, onImport: () -> Unit) {
+    val count = offer.shows.size
+    val names = offer.shows.take(4).joinToString { it.title }
+    val from = offer.fileName?.let { stringResource(R.string.import_from, it) } ?: stringResource(R.string.import_from_file)
+    val list = if (count > 4) pluralStringResource(R.plurals.import_more, count - 4, names, count - 4) else "$names."
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 345.dp),
+        title = { Text(pluralStringResource(R.plurals.import_title, count, count), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Text(
+                "$from\n$list\n\n${stringResource(R.string.import_keep)}",
+                Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = { TextButton(onClick = onImport) { Text(stringResource(R.string.import_confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The name a person would know the file by, or null when its app doesn't say. */
+private fun ContentResolver.nameOf(uri: Uri): String? =
+    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { row ->
+        if (row.moveToFirst()) row.getString(0) else null
+    }

@@ -85,6 +85,8 @@ fun PlayerContent(
     onBack: () -> Unit,
     onForward: () -> Unit,
     onSeek: (Long) -> Unit,
+    onEpisode: () -> Unit,
+    onShow: () -> Unit,
 ) {
     val type = MaterialTheme.typography
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -101,12 +103,12 @@ fun PlayerContent(
         )
         Text(
             now.row.episode.title,
-            Modifier.padding(start = 36.dp, end = 36.dp, top = 24.dp),
+            Modifier.padding(top = 12.dp).clickable(onClick = onEpisode).padding(start = 36.dp, end = 36.dp, top = 12.dp),
             style = type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
         Text(
             if (now.failed) stringResource(R.string.cant_play) else now.row.showTitle,
-            Modifier.padding(start = 36.dp, end = 36.dp, top = 12.dp),
+            Modifier.clickable(onClick = onShow).padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 12.dp),
             style = type.bodyMedium, color = if (now.failed) MaterialTheme.colorScheme.error else muted,
             textAlign = TextAlign.Center,
         )
@@ -141,7 +143,7 @@ private fun Scrubber(now: NowPlaying, onSeek: (Long) -> Unit) {
     slider.value = fraction
     val colors = MaterialTheme.colorScheme
     val label = stringResource(R.string.position)
-    Column(Modifier.padding(start = 30.dp, end = 30.dp, top = 20.dp)) {
+    Column(Modifier.padding(start = 30.dp, end = 30.dp, top = 8.dp)) {
         Slider(
             state = slider,
             onValueChange = { dragged = it },

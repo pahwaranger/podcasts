@@ -11,9 +11,17 @@ import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.data.SubscribeResult
+import io.github.pahwaranger.podcasts.data.feedKey
+import io.github.pahwaranger.podcasts.directory.FoundEpisode
+import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.feed.NotASubscriptionListException
+import io.github.pahwaranger.podcasts.feed.SubscriptionList
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.SKIP_BACK_MS
 import io.github.pahwaranger.podcasts.playback.SKIP_FORWARD_MS
+import java.io.IOException
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,11 +29,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HomeState(val shows: List<HomeShow>, val episodes: List<EpisodeWithShow>)
 
@@ -51,7 +62,16 @@ sealed interface Message {
     data class Subscribed(val title: String) : Message
     data class AlreadySubscribed(val title: String) : Message
     data class RefreshFailed(val shows: Int) : Message
+    data class Unsubscribed(val showId: Long, val title: String) : Message
+    data object SubscribeFailed : Message
+    data object EpisodeUnavailable : Message
+    data class Imported(val shows: Int) : Message
+    data object NothingToImport : Message
+    data object NotASubscriptionList : Message
 }
+
+/** A subscription list that has been read and waits for a yes. */
+data class ImportOffer(val fileName: String?, val shows: List<ListedShow>)
 
 class PodcastsViewModel(
     dao: PodcastDao,
@@ -84,6 +104,14 @@ class PodcastsViewModel(
     val rssDialog = MutableStateFlow<RssDialog>(RssDialog.Hidden)
     val refreshing = MutableStateFlow(false)
 
+    /** The shows you subscribe to, as feed keys. */
+    val subscribed: StateFlow<Set<String>> = repository.subscribed.state(emptySet())
+
+    /** Feed keys of the shows being subscribed to right now. */
+    val subscribing = MutableStateFlow<Set<String>>(emptySet())
+
+    val importOffer = MutableStateFlow<ImportOffer?>(null)
+
     private val _messages = Channel<Message>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
@@ -102,6 +130,83 @@ class PodcastsViewModel(
                 is SubscribeResult.AlreadySubscribed -> done(Message.AlreadySubscribed(result.title))
                 else -> if (rssDialog.value is RssDialog.Open) rssDialog.value = RssDialog.Open(problem = result)
             }
+        }
+    }
+
+    /** Subscribes to a show, or unsubscribes with a chance to undo. */
+    fun toggleSubscription(feedUrl: String) {
+        val key = feedKey(feedUrl)
+        if (key in subscribing.value) return
+        subscribing.update { it + key }
+        viewModelScope.launch {
+            try {
+                val show = repository.showFor(feedUrl)
+                if (show?.subscribed == true) {
+                    repository.unsubscribe(show.id)
+                    _messages.send(Message.Unsubscribed(show.id, show.title))
+                } else when (val result = repository.subscribe(feedUrl)) {
+                    is SubscribeResult.Subscribed -> _messages.send(Message.Subscribed(result.title))
+                    is SubscribeResult.AlreadySubscribed -> _messages.send(Message.AlreadySubscribed(result.title))
+                    else -> _messages.send(Message.SubscribeFailed)
+                }
+            } finally {
+                subscribing.update { it - key }
+            }
+            // A show you once unsubscribed from has missed episodes since.
+            repository.showFor(feedUrl)?.takeIf { it.subscribed }?.let { repository.refresh(listOf(it)) }
+        }
+    }
+
+    fun undoUnsubscribe(showId: Long) {
+        viewModelScope.launch { repository.resubscribe(showId) }
+    }
+
+    /** Stores an episode from the directory, if it isn't yet, and hands its id to [action]. */
+    fun withEpisode(found: FoundEpisode, action: (Long) -> Unit) {
+        viewModelScope.launch {
+            val id = repository.open(found)
+            if (id == null) _messages.send(Message.EpisodeUnavailable) else action(id)
+        }
+    }
+
+    fun togglePlay(found: FoundEpisode) = withEpisode(found, ::togglePlay)
+
+    /** Reads the chosen file and asks before importing. [open] runs in the background. */
+    fun offerImport(fileName: () -> String?, open: () -> InputStream?) {
+        viewModelScope.launch {
+            val offer = withContext(Dispatchers.IO) {
+                try {
+                    open()?.use { ImportOffer(fileName(), SubscriptionList.parse(it)) }
+                } catch (_: NotASubscriptionListException) {
+                    null
+                } catch (_: IOException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
+                }
+            }
+            if (offer == null || offer.shows.isEmpty()) {
+                _messages.send(Message.NotASubscriptionList)
+                return@launch
+            }
+            val known = repository.subscribed.first()
+            val new = offer.shows.filter { feedKey(it.feedUrl) !in known }
+            if (new.isEmpty()) _messages.send(Message.NothingToImport) else importOffer.value = offer.copy(shows = new)
+        }
+    }
+
+    fun declineImport() { importOffer.value = null }
+
+    fun acceptImport() {
+        val offer = importOffer.value ?: return
+        importOffer.value = null
+        viewModelScope.launch {
+            // The shows are saved first. If loading is cut short, the next refresh picks up the rest.
+            val added = repository.import(offer.shows)
+            _messages.send(Message.Imported(added.size))
+            refreshing.value = true
+            val failed = try { repository.refresh(added) } finally { refreshing.value = false }
+            if (failed > 0) _messages.send(Message.RefreshFailed(failed))
         }
     }
 
