@@ -238,8 +238,8 @@ fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, 
 
 /** Marks a completed episode as unplayed. */
 @Composable
-fun DonePill(episode: Episode, onUnplayed: () -> Unit) =
-    Pill(stringResource(R.string.done), stringResource(R.string.done_action, episode.title), onClick = onUnplayed) {
+fun DonePill(episode: Episode, onUnplayed: () -> Unit, modifier: Modifier = Modifier) =
+    Pill(stringResource(R.string.done), stringResource(R.string.done_action, episode.title), modifier, onClick = onUnplayed) {
         Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
     }
 
