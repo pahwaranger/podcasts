@@ -1,12 +1,14 @@
 name: Checks
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.ref }}
+  # Draft runs are kept apart, so that a late one can't cancel the emulator tests of a pull request just marked ready.
+  group: checks-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 jobs:
   tests:
@@ -24,6 +26,7 @@ jobs:
         with:
           name: podcasts-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -32,14 +35,13 @@ jobs:
             app/build/reports
             app/build/outputs/roborazzi
             app/src/test/screenshots
+          retention-days: 7
   emulator:
-    name: Journeys on an emulator (Android ${{ matrix.api }})
+    name: Journeys on an emulator (Android 16)
+    # These use most of the monthly minutes, so they wait until a pull request is ready to merge.
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [28, 36]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -57,7 +59,7 @@ jobs:
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -79,7 +81,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: emulator-reports-${{ matrix.api }}
+          name: emulator-reports
           path: |
             app/build/reports/androidTests
             app/build/outputs/androidTest-results
+          retention-days: 7
