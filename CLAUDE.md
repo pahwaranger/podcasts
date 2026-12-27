@@ -5,7 +5,9 @@
   open the files one by one.
   - The pictures are in `app/src/test/screenshots`. "Before" is the same file on the base branch. Add new screens to the
     `README.md` there.
-  - If embedded pictures don't survive being posted, link to one page that shows every before and after instead.
+  - Embed the pictures in the description itself. A link to a page that shows them can come on top, but not instead.
+  - After saving a description, read it back. The connection that cloud threads use can turn pictures into text. If that
+    happens, ask the coordinator to have the description saved from the owner's Mac, where pictures are kept.
 - Open pull requests as drafts, and mark them ready only when the work is finished. GitHub tests nothing before a merge,
   so don't merge until these have passed on the commit to be merged, and say so in the pull request:
   - `./gradlew verifyRoborazziDebug lintDebug`, which runs on any machine with JDK 21.
