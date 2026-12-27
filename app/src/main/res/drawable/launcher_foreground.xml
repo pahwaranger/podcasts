@@ -1,23 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three uneven columns of bars and dots. The themed icon uses the same shapes in one colour. -->
+<!-- A speaker inside two sound rings. The themed icon uses the same shapes in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M38.5,40V52M54,51V73M69.5,73V73.01"
-        android:strokeColor="#05658D"
+        android:pathData="M37.74,70.26A23,23 0,1 1,70.26 70.26"
+        android:strokeColor="#2B6BE0"
         android:strokeLineCap="round"
-        android:strokeWidth="10.5" />
+        android:strokeWidth="5.5" />
     <path
-        android:pathData="M38.5,68V68.01M69.5,40V57"
-        android:strokeColor="#7CCBEF"
+        android:pathData="M44.81,63.19A13,13 0,1 1,63.19 63.19"
+        android:strokeColor="#E4513B"
         android:strokeLineCap="round"
-        android:strokeWidth="10.5" />
+        android:strokeWidth="5.5" />
     <path
-        android:pathData="M54,35V35.01"
-        android:strokeColor="#FF7A5C"
+        android:pathData="M54,65V77"
+        android:strokeColor="#2F9E58"
         android:strokeLineCap="round"
-        android:strokeWidth="10.5" />
+        android:strokeWidth="5.5" />
+    <path
+        android:pathData="M54,54V54.01"
+        android:strokeColor="#F7B52C"
+        android:strokeLineCap="round"
+        android:strokeWidth="11.5" />
 </vector>
