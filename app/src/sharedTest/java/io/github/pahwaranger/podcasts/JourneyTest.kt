@@ -90,7 +90,7 @@ class JourneyTest {
         see("Vienna")
         see("1 day ago")
 
-        tap(hasText("More"))
+        tap(hasText("See all"))
         see("Night Trains")
     }
 
@@ -202,7 +202,7 @@ class JourneyTest {
         see("Beans")
         // A show whose feed is down is kept, and you are told.
         see("Couldn’t update 1 show")
-        tap(hasText("More"))
+        tap(hasText("See all"))
         see("Gone Quiet")
 
         tap(hasContentDescription("More options"))
@@ -361,7 +361,7 @@ class JourneyTest {
 
     @Test fun journey10_unsubscribeFromTheList() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
-        tap(hasText("More"))
+        tap(hasText("See all"))
         tap(hasContentDescription("Options for Night Trains"))
         tap(hasText("Unsubscribe"))
         see("Unsubscribed from Night Trains")
@@ -421,7 +421,7 @@ class JourneyTest {
         val link = feeds.host("Night Trains", SampleEpisode("Lisbon", 3))
         subscribe(link)
         see("Lisbon")
-        tap(hasText("More"))
+        tap(hasText("See all"))
         tap(hasContentDescription("Add by RSS link"))
         enter(link)
         see("You already subscribe to Night Trains")
@@ -741,7 +741,7 @@ class JourneyTest {
         enter(link)
         waitFor("the dialog to close") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }
         tap(hasText("Home"))
-        see("More")
+        see("See all")
     }
 
     private fun openLinkBox() {

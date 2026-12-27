@@ -112,7 +112,7 @@ private fun Carousel(shows: List<HomeShow>, compact: Boolean, onMore: () -> Unit
                 Modifier.weight(1f).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             )
-            TextButton(onClick = onMore) { Text(stringResource(R.string.more)) }
+            TextButton(onClick = onMore) { Text(stringResource(R.string.see_all)) }
         }
         LazyRow(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = if (compact) 12.dp else 18.dp),

@@ -87,9 +87,9 @@ class ScreenshotTest {
 
     @Test fun homeLargeText() { subscribe(); shoot("home-large-text", waitFor = "Subscriptions", fontScale = 1.5f) }
 
-    @Test fun subscriptions() { subscribe(); shoot("subscriptions", waitFor = "Subscriptions") { click("More") } }
+    @Test fun subscriptions() { subscribe(); shoot("subscriptions", waitFor = "Subscriptions") { click("See all") } }
 
-    @Test fun addByRss() { subscribe(); shoot("add-by-rss", waitFor = "Subscriptions") { click("More"); press("Add by RSS link") } }
+    @Test fun addByRss() { subscribe(); shoot("add-by-rss", waitFor = "Subscriptions") { click("See all"); press("Add by RSS link") } }
 
     @Test fun explore() { subscribe("tides"); shoot("explore") { openExplore() } }
 
@@ -211,7 +211,7 @@ class ScreenshotTest {
 
     @Test fun showMenu() {
         subscribe()
-        shoot("show-menu", waitFor = "Subscriptions") { click("More"); press("Options for Tides"); await("Mark all as played") }
+        shoot("show-menu", waitFor = "Subscriptions") { click("See all"); press("Options for Tides"); await("Mark all as played") }
     }
 
     @Test fun speed() { subscribe(); shoot("speed", waitFor = "Subscriptions") { openSpeed() } }
