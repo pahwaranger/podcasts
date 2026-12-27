@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Podcasts</string>
+    <string name="home">Home</string>
+    <string name="library">Library</string>
+    <string name="subscriptions">Subscriptions</string>
+    <string name="more">More</string>
+    <string name="back">Back</string>
+    <string name="empty_title">Your new episodes go here</string>
+    <string name="empty_body">Subscribe to a show with its RSS link to get started.</string>
+    <string name="caught_up_title">You’re all caught up</string>
+    <string name="caught_up_body">New episodes from your shows will appear here.</string>
+    <string name="add_by_rss">Add by RSS link</string>
+    <string name="rss_title">Subscribe to a podcast by RSS feed</string>
+    <string name="rss_field">RSS link</string>
+    <string name="cancel">Cancel</string>
+    <string name="subscribe">Subscribe</string>
+    <string name="error_invalid">Enter a full link, such as https://example.com/feed.xml</string>
+    <string name="error_not_podcast">That link isn’t a podcast feed. Check that it’s the RSS link.</string>
+    <string name="error_unreachable">Couldn’t reach that link. Check it and your connection, then try again.</string>
+    <string name="subscribed_to">Subscribed to %1$s</string>
+    <string name="already_subscribed">You already subscribe to %1$s</string>
+    <plurals name="refresh_failed">
+        <item quantity="one">Couldn’t update %1$d show</item>
+        <item quantity="other">Couldn’t update %1$d shows</item>
+    </plurals>
+    <string name="play">Play</string>
+    <string name="playing">Playing</string>
+    <string name="play_episode">Play %1$s</string>
+    <string name="pause_episode">Pause %1$s</string>
+    <string name="pause">Pause</string>
+    <string name="time_left">%1$s left</string>
+    <string name="open_player">Open player</string>
+    <string name="skip_back">Back 10 seconds</string>
+    <string name="skip_forward">Forward 30 seconds</string>
+    <string name="position">Position</string>
+    <string name="has_new">%1$s, new episodes</string>
+    <string name="cant_play">Couldn’t play this episode. Check your connection, then try again.</string>
+    <plurals name="hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="just_now">Just now</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d hr</string>
+    <string name="hours_minutes">%1$d hr %2$d min</string>
+</resources>

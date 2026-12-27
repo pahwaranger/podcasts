@@ -1,0 +1,38 @@
+package io.github.pahwaranger.podcasts.ui
+
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TimesTest {
+    private val now = Instant.parse("2026-03-10T12:00:00Z").toEpochMilli()
+
+    private fun age(published: String) =
+        ageOf(Instant.parse(published).toEpochMilli(), now, ZoneId.of("America/Los_Angeles"), Locale.US)
+
+    @Test fun `ages move from minutes to hours to days to dates`() {
+        assertEquals(Age.Now, age("2026-03-10T11:59:30Z"))
+        assertEquals(Age.Minutes(59), age("2026-03-10T11:00:01Z"))
+        assertEquals(Age.Hours(1), age("2026-03-10T11:00:00Z"))
+        assertEquals(Age.Hours(23), age("2026-03-09T12:00:01Z"))
+        assertEquals(Age.Days(1), age("2026-03-09T12:00:00Z"))
+        assertEquals(Age.Days(6), age("2026-03-03T12:00:01Z"))
+        assertEquals(Age.On("Mar 3"), age("2026-03-03T12:00:00Z"))
+    }
+
+    @Test fun `older dates use your own time zone, and the year when it isn't this one`() =
+        assertEquals(Age.On("Dec 31, 2025"), age("2026-01-01T05:00:00Z"))
+
+    @Test fun `an episode dated in the future is new, and one without a date has no age`() {
+        assertEquals(Age.Now, age("2026-03-11T00:00:00Z"))
+        assertEquals(null, ageOf(0, now, ZoneId.of("UTC"), Locale.US))
+    }
+
+    @Test fun `lengths round to minutes and never show zero`() =
+        assertEquals(listOf(1, 1, 2, 70), listOf(5_000L, 89_000L, 90_000L, 4_200_000L).map(::minutesOf))
+
+    @Test fun `clock adds hours only when needed`() =
+        assertEquals(listOf("0:00", "0:07", "17:20", "1:02:03"), listOf(-5L, 7_900L, 1_040_000L, 3_723_000L).map(::clock))
+}

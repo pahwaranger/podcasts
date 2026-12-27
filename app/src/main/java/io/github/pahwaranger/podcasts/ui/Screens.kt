@@ -1,0 +1,163 @@
+package io.github.pahwaranger.podcasts.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.Show
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    home: HomeState?,
+    playingId: Long?,
+    refreshing: Boolean,
+    now: Long,
+    onRefresh: () -> Unit,
+    onToggle: (Long) -> Unit,
+    onMore: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        MainBar()
+        if (home == null) return@Column
+        if (home.shows.isEmpty()) {
+            Empty(
+                stringResource(R.string.empty_title), stringResource(R.string.empty_body),
+                stringResource(R.string.add_by_rss), onAdd,
+            )
+            return@Column
+        }
+        PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
+                item(key = "shows") { Carousel(home.shows, onMore) }
+                items(home.episodes, key = { it.episode.id }) { row ->
+                    EpisodeCard(row, playingId == row.episode.id, now) { onToggle(row.episode.id) }
+                }
+                if (home.episodes.isEmpty()) {
+                    item(key = "caught-up") {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Empty(stringResource(R.string.caught_up_title), stringResource(R.string.caught_up_body))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.subscriptions),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            TextButton(onClick = onMore) { Text(stringResource(R.string.more)) }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(shows, key = { it.show.id }) { (show, hasNew) ->
+                val label = if (hasNew) stringResource(R.string.has_new, show.title) else show.title
+                Box(Modifier.semantics { contentDescription = label }) {
+                    Artwork(show.imageUrl, 84.dp)
+                    if (hasNew) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).size(17.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape).padding(3.dp)
+                                .background(MaterialTheme.colorScheme.error, CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryScreen(onSubscriptions: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        MainBar()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onSubscriptions).padding(horizontal = 17.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(painterResource(R.drawable.ic_subscriptions), null, tint = tint)
+            Text(stringResource(R.string.subscriptions), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = tint)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+fun SubscriptionsScreen(shows: List<Show>?, onBack: () -> Unit, onAdd: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        BackBar(stringResource(R.string.subscriptions), onBack) {
+            IconAction(R.drawable.ic_add_link, stringResource(R.string.add_by_rss), onClick = onAdd)
+        }
+        if (shows == null) return@Column
+        if (shows.isEmpty()) {
+            Empty(
+                stringResource(R.string.empty_title), stringResource(R.string.empty_body),
+                stringResource(R.string.add_by_rss), onAdd,
+            )
+            return@Column
+        }
+        LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 11.dp)) {
+            items(shows, key = { it.id }) { show ->
+                Column(Modifier.height(189.dp).padding(horizontal = 11.dp)) {
+                    Artwork(show.imageUrl, 114.dp)
+                    Text(
+                        show.title,
+                        Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

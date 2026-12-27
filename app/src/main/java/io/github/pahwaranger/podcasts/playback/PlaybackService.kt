@@ -1,0 +1,158 @@
+package io.github.pahwaranger.podcasts.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
+import io.github.pahwaranger.podcasts.MainActivity
+import io.github.pahwaranger.podcasts.PodcastsApp
+import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+
+/** Keeps audio going with the app closed, and drives the notification, lock screen and headphone buttons. */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val app get() = application as PodcastsApp
+    private var session: MediaSession? = null
+    private var saving: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val speech = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .build()
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(speech, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(SKIP_BACK_MS)
+            .setSeekForwardIncrementMs(SKIP_FORWARD_MS)
+            .build()
+        player.addListener(Progress(player))
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        session = MediaSession.Builder(this, player).setSessionActivity(openApp).setCallback(Resume()).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    override fun onDestroy() {
+        session?.run {
+            save(player)
+            player.release()
+            release()
+        }
+        session = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    /** Saves on the app's own scope, so a save that has begun outlives this service. */
+    private fun save(player: Player) {
+        val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        if (player.playbackState == Player.STATE_ENDED) return
+        val position = player.currentPosition
+        val duration = player.duration.takeIf { it != C.TIME_UNSET }
+        app.scope.launch { app.progress.record(id, position, duration) }
+    }
+
+    private inner class Progress(private val player: Player) : Player.Listener {
+        private var finished: Long? = null
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            saving?.cancel()
+            if (isPlaying) {
+                saving = scope.launch {
+                    while (true) {
+                        save(player)
+                        delay(5_000)
+                    }
+                }
+            } else {
+                save(player)
+            }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) save(player)
+            // Starting another episode leaves this one: keep the place it had reached.
+            val left = oldPosition.mediaItem?.mediaId?.toLongOrNull()
+            if (reason == Player.DISCONTINUITY_REASON_REMOVE && left != null && left != finished) {
+                app.scope.launch { app.progress.record(left, oldPosition.positionMs, null) }
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState != Player.STATE_ENDED) {
+                if (playbackState == Player.STATE_READY) finished = null
+                return
+            }
+            val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+            finished = id
+            saving?.cancel()
+            app.scope.launch { app.progress.finish(id) }
+        }
+    }
+
+    private inner class Resume : MediaSession.Callback {
+        /** Screens ask for an episode by id. The audio address and saved place are looked up here. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
+            val id = mediaItems.firstOrNull()?.mediaId?.toLongOrNull()
+            val found = id?.let { app.dao.episode(it).first() }
+            startAt(requireNotNull(found) { "No such episode" })
+        }
+
+        /** Play pressed on headphones or the system's media card after the app was closed. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
+        ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
+            startAt(requireNotNull(app.dao.lastPlayed().first()) { "Nothing to resume" })
+        }
+
+        private fun startAt(row: EpisodeWithShow) =
+            MediaItemsWithStartPosition(listOf(row.toMediaItem()), 0, row.episode.positionMs)
+    }
+}
+
+private fun EpisodeWithShow.toMediaItem() = MediaItem.Builder()
+    .setMediaId(episode.id.toString())
+    .setUri(episode.audioUrl)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(episode.title)
+            .setArtist(showTitle)
+            .setArtworkUri(showImageUrl?.toUri())
+            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .build(),
+    )
+    .build()
