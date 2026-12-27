@@ -1,6 +1,7 @@
 package io.github.pahwaranger.podcasts
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.room.Room
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
@@ -10,9 +11,11 @@ import io.github.pahwaranger.podcasts.download.DownloadJobs
 import io.github.pahwaranger.podcasts.download.Downloads
 import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
+import io.github.pahwaranger.podcasts.feed.SignIn
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
+import io.github.pahwaranger.podcasts.playback.SleepTimer
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +34,7 @@ open class PodcastsApp : Application() {
     }
     val dao by lazy { database.podcasts() }
     val progress by lazy { ProgressRecorder(dao) }
-    private val http by lazy { OkHttpClient() }
+    private val http by lazy { OkHttpClient.Builder().addInterceptor(SignIn).build() }
     val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
     protected open val downloadJobs: DownloadJobs by lazy { WorkDownloadJobs(this) }
 
@@ -44,6 +47,8 @@ open class PodcastsApp : Application() {
     val directory by lazy { PodcastDirectory(http, directoryUrl.toHttpUrl()) }
     val recentSearches by lazy { RecentSearches(getSharedPreferences("searches", MODE_PRIVATE)) }
     open val playback: Playback by lazy { ServicePlayback(this, scope, progress) }
+
+    val sleepTimer by lazy { SleepTimer(playback, scope, SystemClock::elapsedRealtime) }
 
     override fun onCreate() {
         super.onCreate()

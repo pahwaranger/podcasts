@@ -28,12 +28,30 @@ fun ageOf(publishedAt: Long, now: Long, zone: ZoneId, locale: Locale): Age? {
         passed < HOUR -> Age.Minutes((passed / MINUTE).toInt())
         passed < DAY -> Age.Hours((passed / HOUR).toInt())
         passed < WEEK -> Age.Days((passed / DAY).toInt())
-        else -> {
-            val then = Instant.ofEpochMilli(publishedAt).atZone(zone)
-            val sameYear = then.year == Instant.ofEpochMilli(now).atZone(zone).year
-            Age.On(then.format(DateTimeFormatter.ofPattern(if (sameYear) "MMM d" else "MMM d, yyyy", locale)))
-        }
+        else -> Age.On(dateOf(publishedAt, now, zone, locale))
     }
+}
+
+sealed interface Day {
+    data object Today : Day
+    data object Yesterday : Day
+    data class On(val date: String) : Day
+}
+
+fun dayOf(at: Long, now: Long, zone: ZoneId, locale: Locale): Day {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return when (Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) {
+        today -> Day.Today
+        today.minusDays(1) -> Day.Yesterday
+        else -> Day.On(dateOf(at, now, zone, locale))
+    }
+}
+
+/** Leaves the year out when it is this one. */
+private fun dateOf(at: Long, now: Long, zone: ZoneId, locale: Locale): String {
+    val then = Instant.ofEpochMilli(at).atZone(zone)
+    val sameYear = then.year == Instant.ofEpochMilli(now).atZone(zone).year
+    return then.format(DateTimeFormatter.ofPattern(if (sameYear) "MMM d" else "MMM d, yyyy", locale))
 }
 
 /** Whole minutes, rounded, but never "0 min". */

@@ -53,6 +53,16 @@ class ServicePlayback(
         }
     }
 
+    override fun unload(episodeId: Long) {
+        if (state.value.episodeId != episodeId) return
+        withPlayer { player ->
+            if (player.currentMediaItem?.mediaId == episodeId.toString()) {
+                player.stop()
+                player.clearMediaItems()
+            }
+        }
+    }
+
     private fun withPlayer(action: (Player) -> Unit) {
         scope.launch { action(connect()) }
     }

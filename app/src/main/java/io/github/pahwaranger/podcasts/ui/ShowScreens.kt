@@ -57,9 +57,12 @@ fun ShowScreen(
     onRetry: () -> Unit,
     onSubscribe: () -> Unit,
     onEpisode: (Long) -> Unit,
+    onMenu: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        BackBar("", onBack)
+        BackBar("", onBack) {
+            if (page is Load.Done) IconAction(R.drawable.ic_more_vert, stringResource(R.string.more_options)) { onMenu(page.value.show.id) }
+        }
         when (page) {
             Load.Loading -> Loading()
             Load.Failed -> Failed(stringResource(R.string.show_failed), onRetry)

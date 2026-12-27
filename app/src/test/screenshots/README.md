@@ -18,6 +18,14 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Library](library.png) | ![Queue](queue.png) | ![Queue, dragging](queue-dragging.png) | ![Downloads](downloads.png) |
 
+| Playback speed | Sleep timer | Player, choices made | Episode menu |
+| --- | --- | --- | --- |
+| ![Playback speed](speed.png) | ![Sleep timer](sleep-timer.png) | ![Player, choices made](player-in-use.png) | ![Episode menu](episode-menu.png) |
+
+| History | Empty history | Show menu |
+| --- | --- | --- |
+| ![History](history.png) | ![Empty history](history-empty.png) | ![Show menu](show-menu.png) |
+
 | Downloads menu | Settings | Auto Downloading | Empty queue |
 | --- | --- | --- | --- |
 | ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
@@ -33,3 +41,7 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Queue, dark | Downloads, dark | Queue, large text |
 | --- | --- | --- |
 | ![Queue, dark](queue-dark.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) |
+
+| Playback speed, dark | Episode menu, dark | History, dark | Playback speed, large text |
+| --- | --- | --- | --- |
+| ![Playback speed, dark](speed-dark.png) | ![Episode menu, dark](episode-menu-dark.png) | ![History, dark](history-dark.png) | ![Playback speed, large text](speed-large-text.png) |

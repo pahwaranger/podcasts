@@ -10,6 +10,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okio.Buffer
 import org.json.JSONArray
@@ -35,6 +36,7 @@ class SampleFeeds : ExternalResource() {
                 val path = request.url.encodedPath
                 val feed = feeds[path]
                 return when {
+                    path.startsWith("/private/") && request.headers["Authorization"] != SIGN_IN -> MockResponse(code = 401)
                     feed != null -> MockResponse(body = feed)
                     path == "/search" -> MockResponse(body = search(request.url))
                     path == "/lookup" -> MockResponse(body = results(listed.map(::show) + listed.map { found(it, it.episodes.first()) }))
@@ -54,12 +56,17 @@ class SampleFeeds : ExternalResource() {
     fun link(path: String) = server.url(path).toString()
 
     /** Puts a show online, or replaces what its feed says. Returns the link to subscribe with. */
-    fun host(name: String, vararg episodes: SampleEpisode): String {
-        val path = pathOf(name)
+    fun host(name: String, vararg episodes: SampleEpisode): String = hostAt(pathOf(name), "/", name, episodes)
+
+    /** A paid show, whose feed and audio both want a name and password. */
+    fun hostPrivate(name: String, vararg episodes: SampleEpisode): String =
+        hostAt("/private" + pathOf(name), "/private/", name, episodes)
+
+    private fun hostAt(path: String, audio: String, name: String, episodes: Array<out SampleEpisode>): String {
         feeds[path] = """<?xml version="1.0" encoding="UTF-8"?>
             <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
             <title>$name</title><itunes:author>$name team</itunes:author><description>About $name</description>
-            ${episodes.joinToString("") { item(it) }}</channel></rss>"""
+            ${episodes.joinToString("") { item(it, audio) }}</channel></rss>"""
         return link(path)
     }
 
@@ -99,17 +106,17 @@ class SampleFeeds : ExternalResource() {
 
     private fun pathOf(name: String) = "/" + name.lowercase().replace(' ', '-') + ".xml"
 
-    private fun audioLink(episode: SampleEpisode) = link("/" + episode.title.replace(' ', '-') + ".wav")
+    private fun audioLink(episode: SampleEpisode, folder: String = "/") = link(folder + episode.title.replace(' ', '-') + ".wav")
 
     /** A few minutes past the hour, because the app's own clock moves once a minute. */
     private fun published(episode: SampleEpisode) =
         Instant.now().minus(episode.hoursAgo * 60 + 5, ChronoUnit.MINUTES).atOffset(ZoneOffset.UTC)
 
-    private fun item(episode: SampleEpisode): String {
+    private fun item(episode: SampleEpisode, folder: String): String {
         return """<item><title>${episode.title}</title><guid>${episode.title}</guid><description>${episode.notes}</description>
             <pubDate>${published(episode).format(DateTimeFormatter.RFC_1123_DATE_TIME)}</pubDate>
             <itunes:duration>$AUDIO_SECONDS</itunes:duration>
-            <enclosure url="${audioLink(episode)}" type="audio/wav" length="${wav.size}"/></item>"""
+            <enclosure url="${audioLink(episode, folder)}" type="audio/wav" length="${wav.size}"/></item>"""
     }
 
     /** Serves parts of the file on request, as real podcast hosts do, so skipping ahead works. */
@@ -128,6 +135,7 @@ class SampleFeeds : ExternalResource() {
 
     companion object {
         const val AUDIO_SECONDS = 600
+        private val SIGN_IN = Credentials.basic("amy", "s3cret")
         private const val RATE = 8_000
 
         /** Ten minutes of silence: 8-bit mono PCM after the standard 44-byte header. */

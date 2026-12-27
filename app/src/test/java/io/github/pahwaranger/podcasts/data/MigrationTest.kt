@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -52,6 +53,28 @@ class MigrationTest {
         database.close()
     }
 
+    @Test fun `version 3 keeps its queue, downloads and played episodes`() = runTest {
+        createVersion(3) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description, subscribed, autoDownload) VALUES (5, 'https://a.com/f', 'Tides', '', '', 1, 1)")
+            for (id in 8..9) {
+                execSQL(
+                    "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, positionMs, played, lastPlayedAt) " +
+                        "VALUES ($id, 5, 'g$id', 'Keeper $id', '', '', '', 1, 42000, ${id - 8}, 7)",
+                )
+            }
+            execSQL("INSERT INTO queue VALUES (8, 1)")
+            execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, failures) VALUES (8, 'DONE', 0, 1, 0)")
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val dao = database.podcasts()
+        assertEquals(listOf(true), dao.allShows().map { it.autoDownload })
+        assertEquals(listOf("Keeper 8"), dao.queue().first().map { it.episode.title })
+        assertEquals(listOf(8L), dao.downloads().first().map { it.download.episodeId })
+        assertEquals(PlayedState(9, 42_000, played = true, playedAt = null), dao.playedState(9))
+        assertEquals(2, dao.history(0).first().size)
+        database.close()
+    }
+
     /** Builds the database as that version of the app did, from the schema saved with it. */
     private fun createVersion(version: Int, fill: SQLiteDatabase.() -> Unit) {
         val schema = JSONObject(File("schemas/${PodcastDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")
@@ -62,7 +85,7 @@ class MigrationTest {
                 val table = tables.getJSONObject(i)
                 fun run(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", table.getString("tableName")))
                 run(table.getString("createSql"))
-                val indices = table.getJSONArray("indices")
+                val indices = table.optJSONArray("indices") ?: JSONArray()
                 for (j in 0 until indices.length()) run(indices.getJSONObject(j).getString("createSql"))
             }
             val setup = schema.getJSONArray("setupQueries")

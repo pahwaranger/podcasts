@@ -51,7 +51,12 @@ data class Episode(
     val played: Boolean = false,
     /** When it was last listened to, or null if never. */
     val lastPlayedAt: Long? = null,
+    /** When it was finished or marked as played, or null if it isn't played. */
+    val playedAt: Long? = null,
 )
+
+/** Everything that marking an episode as played changes, so that it can be undone. */
+data class PlayedState(val id: Long, val positionMs: Long, val played: Boolean, val playedAt: Long?)
 
 data class EpisodeWithShow(
     @Embedded val episode: Episode,
@@ -105,7 +110,7 @@ interface PodcastDao {
     /** Everything a show has published, newest first. Leaves the full notes out, because lists don't show them. */
     @Query(
         "SELECT id, showId, guid, title, '' AS notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, " +
-            "lastPlayedAt FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
+            "lastPlayedAt, playedAt FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
     )
     fun catalogue(showId: Long): Flow<List<Episode>>
 
@@ -115,10 +120,10 @@ interface PodcastDao {
     @Query("UPDATE shows SET subscribed = :subscribed WHERE id = :id")
     suspend fun setSubscribed(id: Long, subscribed: Boolean)
 
-    /** Forgets shows you only looked at. Any you listened to, queued or downloaded from stay. */
+    /** Forgets shows you only looked at. Any you listened to, marked, queued or downloaded from stay. */
     @Query(
         "DELETE FROM shows WHERE NOT subscribed AND NOT EXISTS " +
-            "(SELECT 1 FROM episodes e WHERE e.showId = shows.id AND (e.lastPlayedAt IS NOT NULL " +
+            "(SELECT 1 FROM episodes e WHERE e.showId = shows.id AND (e.lastPlayedAt IS NOT NULL OR e.played " +
             "OR e.id IN (SELECT episodeId FROM queue) OR e.id IN (SELECT episodeId FROM downloads)))",
     )
     suspend fun forgetPreviews()
@@ -143,17 +148,24 @@ interface PodcastDao {
     )
     fun lastPlayed(): Flow<EpisodeWithShow?>
 
+    /** What you listened to after [since], the latest first. */
+    @Query(
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+            "WHERE e.lastPlayedAt > :since ORDER BY e.lastPlayedAt DESC, e.id LIMIT 500",
+    )
+    fun history(since: Long): Flow<List<EpisodeWithShow>>
+
     @Query("SELECT * FROM episodes WHERE showId = :showId")
     suspend fun episodesOf(showId: Long): List<Episode>
 
-    @Query("UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, played = 0 WHERE id = :id")
+    @Query("UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, played = 0, playedAt = NULL WHERE id = :id")
     suspend fun saveProgress(id: Long, positionMs: Long, now: Long)
 
     /** The player knows the real length, which feeds often get wrong or leave out. */
     @Query("UPDATE episodes SET durationMs = :durationMs WHERE id = :id")
     suspend fun saveDuration(id: Long, durationMs: Long)
 
-    @Query("UPDATE episodes SET played = 1, positionMs = 0, lastPlayedAt = :now WHERE id = :id")
+    @Query("UPDATE episodes SET played = 1, positionMs = 0, lastPlayedAt = :now, playedAt = :now WHERE id = :id")
     suspend fun markFinished(id: Long, now: Long)
 
     @Transaction
@@ -161,6 +173,20 @@ interface PodcastDao {
         markFinished(id, now)
         removeFromQueue(listOf(id))
     }
+
+    @Query("SELECT id, positionMs, played, playedAt FROM episodes WHERE id = :id")
+    suspend fun playedState(id: Long): PlayedState?
+
+    @Query("SELECT id, positionMs, played, playedAt FROM episodes WHERE showId = :showId AND NOT played")
+    suspend fun unplayedOf(showId: Long): List<PlayedState>
+
+    @Query("UPDATE episodes SET positionMs = :positionMs, played = :played, playedAt = :playedAt WHERE id = :id")
+    suspend fun setPlayedState(id: Long, positionMs: Long, played: Boolean, playedAt: Long?)
+
+    /** Leaves [Episode.lastPlayedAt] alone, because marking an episode isn't listening to it. */
+    @Transaction
+    suspend fun setPlayedStates(states: List<PlayedState>) =
+        states.forEach { setPlayedState(it.id, it.positionMs, it.played, it.playedAt) }
 
     /** What plays next, in order. */
     @Query(
@@ -295,8 +321,8 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 3,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+    version = 4,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao

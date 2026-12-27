@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.download
 
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.Settings
@@ -7,6 +8,8 @@ import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.PlayedState
+import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Show
 import java.io.File
@@ -33,7 +36,10 @@ import org.junit.runner.RunWith
 class DownloadsTest {
     @get:Rule val folder = TemporaryFolder()
     private val app = ApplicationProvider.getApplicationContext<TestApp>()
-    private val dao = app.dao
+
+    /** Not the app's own, whose downloads carry on by themselves when it starts and would take this server's answers. */
+    private val database = Room.inMemoryDatabaseBuilder(app, PodcastDatabase::class.java).build()
+    private val dao = database.podcasts()
     private val server = MockWebServer()
     private val jobs = Jobs()
     private var now = 1_000 * DAY
@@ -51,7 +57,10 @@ class DownloadsTest {
 
     @Before fun start() = server.start()
 
-    @After fun stop() = server.close()
+    @After fun stop() {
+        server.close()
+        database.close()
+    }
 
     private suspend fun store(vararg titles: String): List<Long> {
         val episodes = titles.map { Episode(0, 0, it, it, "", "", server.url("/$it.mp3").toString(), 1, null) }
@@ -248,6 +257,18 @@ class DownloadsTest {
         app.settings.keepUnfinishedDays.set(30)
         downloads.tidy()
         assertEquals(setOf(queued), left())
+    }
+
+    @Test fun `marking an old download as played gives it the full time too`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        now += 5 * DAY
+        dao.setPlayedStates(listOf(PlayedState(id, 0, played = true, playedAt = now)))
+        downloads.tidy()
+        assertEquals(1, dao.downloads().first().size)
+        now += DAY + 1
+        downloads.tidy()
+        assertEquals(0, dao.downloads().first().size)
     }
 
     @Test fun `an old episode downloaded again gets its full time`() = runTest {

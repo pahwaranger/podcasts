@@ -153,7 +153,7 @@ fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: 
                 }
             }
             EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
-            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, top = 9.dp))
+            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }
@@ -170,7 +170,7 @@ fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: ()
                 }
                 EpisodeText(episode)
             }
-            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, top = 9.dp))
+            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }
@@ -252,6 +252,14 @@ fun lengthLabel(ms: Long): String {
         total % 60 == 0 -> stringResource(R.string.hours, total / 60)
         else -> stringResource(R.string.hours_minutes, total / 60, total % 60)
     }
+}
+
+/** The calendar day of something in the past. */
+@Composable
+fun dayLabel(at: Long, now: Long): String = when (val day = dayOf(at, now, ZoneId.systemDefault(), LocalConfiguration.current.locales[0])) {
+    Day.Today -> stringResource(R.string.today)
+    Day.Yesterday -> stringResource(R.string.yesterday)
+    is Day.On -> day.date
 }
 
 @Composable

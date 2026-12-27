@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,51 +90,70 @@ fun PlayerContent(
     onEpisode: () -> Unit,
     onShow: () -> Unit,
     onQueue: () -> Unit,
+    controls: PlayerControls,
 ) {
+    var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
     val type = MaterialTheme.typography
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 40.dp).testTag("player"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AsyncImage(
+        if (panel == null) AsyncImage(
             model = now.row.showImageUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.padding(horizontal = 41.dp).widthIn(max = 329.dp).fillMaxWidth().aspectRatio(1f)
                 .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
-        Text(
-            now.row.episode.title,
-            Modifier.padding(top = 12.dp).clickable(onClick = onEpisode).padding(start = 36.dp, end = 36.dp, top = 12.dp),
-            style = type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-        )
-        Text(
-            if (now.failed) stringResource(R.string.cant_play) else now.row.showTitle,
-            Modifier.clickable(onClick = onShow).padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 12.dp),
-            style = type.bodyMedium, color = if (now.failed) MaterialTheme.colorScheme.error else muted,
-            textAlign = TextAlign.Center,
-        )
-        Scrubber(now, onSeek)
-        Row(
-            Modifier.padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-        ) {
-            IconButton(onQueue) { Icon(painterResource(R.drawable.ic_playlist_play), stringResource(R.string.queue), Modifier.size(26.dp)) }
-            IconButton(onBack) { Icon(painterResource(R.drawable.ic_replay_10), stringResource(R.string.skip_back), Modifier.size(32.dp)) }
-            FilledIconButton(onToggle, Modifier.size(54.dp)) {
-                Icon(
-                    painterResource(if (now.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled),
-                    stringResource(if (now.playing) R.string.pause else R.string.play),
-                    Modifier.size(34.dp),
-                )
+        Behind(panel != null, onClick = { panel = null }) {
+            Text(
+                now.row.episode.title,
+                Modifier.padding(top = 12.dp).clickable(onClick = onEpisode).padding(start = 36.dp, end = 36.dp, top = 12.dp),
+                style = type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
+            Text(
+                if (now.failed) stringResource(R.string.cant_play) else now.row.showTitle,
+                Modifier.clickable(onClick = onShow).padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 12.dp),
+                style = type.bodyMedium, color = if (now.failed) MaterialTheme.colorScheme.error else muted,
+                textAlign = TextAlign.Center,
+            )
+            Scrubber(now, onSeek)
+            Row(
+                Modifier.padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                IconButton(onQueue) { Icon(painterResource(R.drawable.ic_playlist_play), stringResource(R.string.queue), Modifier.size(26.dp)) }
+                val (back, forward) = controls.skipBack to controls.skipForward
+                IconButton(onBack) { Icon(painterResource(skipBackIcon(back)), stringResource(R.string.skip_back_by, back), Modifier.size(32.dp)) }
+                FilledIconButton(onToggle, Modifier.size(54.dp)) {
+                    Icon(
+                        painterResource(if (now.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled),
+                        stringResource(if (now.playing) R.string.pause else R.string.play),
+                        Modifier.size(34.dp),
+                    )
+                }
+                IconButton(onForward) {
+                    val icon = if (forward == 10) R.drawable.ic_forward_10 else R.drawable.ic_forward_30
+                    Icon(painterResource(icon), stringResource(R.string.skip_forward_by, forward), Modifier.size(32.dp))
+                }
+                // Keeps the play button in the middle.
+                Spacer(Modifier.size(48.dp))
             }
-            IconButton(onForward) { Icon(painterResource(R.drawable.ic_forward_30), stringResource(R.string.skip_forward), Modifier.size(32.dp)) }
-            // Keeps the play button in the middle.
-            Spacer(Modifier.size(48.dp))
+        }
+        when (panel) {
+            null -> ControlsRow(controls, onOpen = { panel = it })
+            PlayerPanel.SPEED -> SpeedPanel(controls, onClose = { panel = null })
+            PlayerPanel.SLEEP -> SleepPanel(controls, onClose = { panel = null })
         }
     }
+}
+
+private fun skipBackIcon(seconds: Int) = when (seconds) {
+    5 -> R.drawable.ic_replay_5
+    30 -> R.drawable.ic_replay_30
+    else -> R.drawable.ic_replay_10
 }
 
 /** While a finger is down the bar follows it. Audio moves only on release. */

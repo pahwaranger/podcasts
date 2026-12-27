@@ -6,6 +6,7 @@ import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotAFeedException
 import io.github.pahwaranger.podcasts.feed.ParsedFeed
 import io.github.pahwaranger.podcasts.feed.plainText
+import io.github.pahwaranger.podcasts.feed.signInTo
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,6 +27,9 @@ sealed interface SubscribeResult {
     data class AlreadySubscribed(val title: String) : SubscribeResult
     data object InvalidLink : SubscribeResult
     data object NotAPodcast : SubscribeResult
+
+    /** A private feed that wants a name and password, or that turned them down. */
+    data object NeedsSignIn : SubscribeResult
     data object Unreachable : SubscribeResult
 }
 
@@ -95,8 +99,9 @@ class PodcastRepository(
             async {
                 slots.withPermit {
                     try {
-                        val feed = fetch(show.feedUrl.toHttpUrlOrNull() ?: return@withPermit 1)
-                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes())
+                        val url = show.feedUrl.toHttpUrlOrNull() ?: return@withPermit 1
+                        val feed = fetch(url)
+                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url))
                         if (new.isNotEmpty()) onNewEpisodes(show.id, new)
                         0
                     } catch (_: NotAFeedException) {
@@ -114,16 +119,19 @@ class PodcastRepository(
             fetch(url)
         } catch (_: NotAFeedException) {
             return Opened(null, SubscribeResult.NotAPodcast)
+        } catch (_: NeedsSignInException) {
+            return Opened(null, SubscribeResult.NeedsSignIn)
         } catch (_: IOException) {
             return Opened(null, SubscribeResult.Unreachable)
         }
-        val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes())
+        val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes(url))
         if (stored.newEpisodes.isNotEmpty()) onNewEpisodes(stored.id, stored.newEpisodes)
         return Opened(stored.id, null)
     }
 
     private suspend fun fetch(url: HttpUrl): ParsedFeed = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (response.code == 401) throw NeedsSignInException()
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             FeedParser.parse(response.body.byteStream())
         }
@@ -132,19 +140,21 @@ class PodcastRepository(
     private fun ParsedFeed.toShow(feedUrl: String) =
         Show(feedUrl = feedUrl, title = title, author = author, description = description, imageUrl = imageUrl)
 
-    private fun ParsedFeed.toEpisodes() = episodes.map {
+    private fun ParsedFeed.toEpisodes(feedUrl: HttpUrl) = episodes.map {
         Episode(
             showId = 0,
             guid = it.guid,
             title = it.title,
             notes = it.notes,
             summary = plainText(it.notes).take(300),
-            audioUrl = it.audioUrl,
+            audioUrl = feedUrl.signInTo(it.audioUrl),
             publishedAt = it.publishedAt,
             durationMs = it.durationMs,
         )
     }
 }
+
+private class NeedsSignInException : IOException("HTTP 401")
 
 /** A feed's address without http or https, because the same feed is often listed both ways. */
 fun feedKey(feedUrl: String): String = feedUrl.substringAfter("://")

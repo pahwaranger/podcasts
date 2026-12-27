@@ -37,6 +37,15 @@ class SubscriptionListTest {
 
     @Test fun `an empty list is still a list`() = assertEquals(emptyList<ListedShow>(), parse("<opml><body/></opml>"))
 
+    @Test fun `what is written can be read back`() {
+        val shows = listOf(
+            ListedShow("https://a.com/f?a=1&b=2", "Q&A <\"live\"> – café"), ListedShow("https://amy:p%40ss@b.com/feed", "Members' feed"),
+        )
+        assertEquals(shows, parse(SubscriptionList.write(shows)))
+        assertEquals(listOf(ListedShow("https://a.com/", "Bell")), parse(SubscriptionList.write(listOf(ListedShow("https://a.com/", "Be\u0007ll")))))
+        assertEquals(emptyList<ListedShow>(), parse(SubscriptionList.write(emptyList())))
+    }
+
     @Test fun `rejects other files`() {
         for (text in listOf("", "hello", "<html><body/></html>", "<opml><body>")) {
             assertThrows(text, NotASubscriptionListException::class.java) { parse(text) }

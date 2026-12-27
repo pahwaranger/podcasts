@@ -95,7 +95,7 @@ class Downloads(
         val expired = dao.downloads().first().filter { (row, download) ->
             val episode = row.episode
             val days = (if (episode.played) settings.keepCompletedDays else settings.keepUnfinishedDays).value
-            val touched = maxOf(download.finishedAt ?: 0, episode.lastPlayedAt ?: 0)
+            val touched = maxOf(download.finishedAt ?: 0, episode.lastPlayedAt ?: 0, episode.playedAt ?: 0)
             download.state == DownloadState.DONE && episode.id !in queued &&
                 days != Settings.FOREVER && now() - touched > days * DAY_MS
         }

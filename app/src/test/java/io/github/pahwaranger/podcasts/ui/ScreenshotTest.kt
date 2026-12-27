@@ -147,6 +147,67 @@ class ScreenshotTest {
         shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading") }
     }
 
+    @Test fun history() { subscribe(); shoot("history", waitFor = "Subscriptions") { openHistory() } }
+
+    @Test fun historyDark() { subscribe(); shoot("history-dark", dark = true, waitFor = "Subscriptions") { openHistory() } }
+
+    @Test fun historyEmpty() { subscribe("press"); shoot("history-empty", waitFor = "Subscriptions") { click("Library"); click("History") } }
+
+    @Test fun episodeMenu() { subscribe(); shoot("episode-menu", waitFor = "Subscriptions") { openEpisodeMenu() } }
+
+    @Test fun episodeMenuDark() { subscribe(); shoot("episode-menu-dark", dark = true, waitFor = "Subscriptions") { openEpisodeMenu() } }
+
+    @Test fun showMenu() {
+        subscribe()
+        shoot("show-menu", waitFor = "Subscriptions") { click("More"); press("Options for Tides"); await("Mark all as played") }
+    }
+
+    @Test fun speed() { subscribe(); shoot("speed", waitFor = "Subscriptions") { openSpeed() } }
+
+    @Test fun speedDark() { subscribe(); shoot("speed-dark", dark = true, waitFor = "Subscriptions") { openSpeed() } }
+
+    @Test fun speedLargeText() { subscribe(); shoot("speed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openSpeed() } }
+
+    @Test fun sleepTimer() {
+        subscribe()
+        shoot("sleep-timer", waitFor = "Subscriptions") { openPlayer(); press("Sleep timer"); await("End of episode") }
+    }
+
+    @Test fun playerControlsInUse() {
+        subscribe()
+        app.settings.speed.set(1.5f)
+        app.settings.skipBackSeconds.set(5)
+        app.settings.skipForwardSeconds.set(10)
+        app.sleepTimer.startUntilEndOfEpisode()
+        shoot("player-in-use", waitFor = "Subscriptions") { openPlayer("Forward 10 seconds") }
+    }
+
+    private fun openSpeed() {
+        app.settings.speed.set(1.5f)
+        app.settings.trimSilence.set(true)
+        openPlayer()
+        press("Playback speed, 1.5x")
+        await("Trim silence")
+    }
+
+    private fun openEpisodeMenu() {
+        press("Options for The lighthouse keeper’s last winter")
+        await("Mark as played")
+    }
+
+    private fun openHistory() {
+        runBlocking {
+            val day = 24 * 3_600_000L
+            val now = System.currentTimeMillis()
+            app.dao.saveProgress(id("Why your bread"), 9 * 60_000, now - day)
+            // A date that doesn't move, so the picture stays the same.
+            app.dao.finishEpisode(id("Who owns"), Instant.parse("2025-01-09T12:00:00Z").toEpochMilli())
+        }
+        click("Library")
+        click("History")
+        await("Yesterday")
+    }
+
     private fun id(title: String) = runBlocking { app.dao.newEpisodes().first().first { it.episode.title.startsWith(title) }.episode.id }
 
     private fun autoDownload(vararg names: String) = runBlocking {
@@ -187,7 +248,7 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)
@@ -293,10 +354,10 @@ class ScreenshotTest {
             "<itunes:duration>${minutes * 60}</itunes:duration><enclosure url=\"https://example.com/$minutes.mp3\" type=\"audio/mpeg\"/></item>"
     }
 
-    private fun openPlayer() {
+    private fun openPlayer(shows: String = "Forward 30 seconds") {
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("mini-player")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("The lighthouse keeper’s last winter"))[1].performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Forward 30 seconds")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription(shows)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun subscribe(vararg only: String) = runBlocking {

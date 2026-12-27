@@ -78,6 +78,7 @@ private const val LIBRARY = "library"
 private const val SUBSCRIPTIONS = "subscriptions"
 private const val QUEUE = "queue"
 private const val DOWNLOADS = "downloads"
+private const val HISTORY = "history"
 private const val SETTINGS = "settings"
 private const val AUTO_DOWNLOADING = "auto-downloading"
 private val TABS = listOf(HOME, EXPLORE, LIBRARY)
@@ -110,6 +111,8 @@ fun PodcastsRoot(
             value = System.currentTimeMillis()
         }
     }
+    var episodeMenu by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showMenu by rememberSaveable { mutableStateOf<Long?>(null) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val navigation = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
@@ -139,9 +142,20 @@ fun PodcastsRoot(
                 is Message.RemovedDownloads ->
                     resources.getQuantityString(R.plurals.downloads_removed, message.downloads.size, message.downloads.size)
                 Message.NothingToRemove -> resources.getString(R.string.nothing_to_remove)
+                is Message.Marked -> resources.getString(
+                    when {
+                        message.wholeShow -> R.string.marked_all_played
+                        message.played -> R.string.marked_played
+                        else -> R.string.marked_unplayed
+                    },
+                )
+                is Message.HistoryCleared -> resources.getString(R.string.history_cleared)
+                is Message.Exported -> resources.getQuantityString(R.plurals.exported, message.shows, message.shows)
+                Message.ExportFailed -> resources.getString(R.string.export_failed)
             }
             val undoable = message is Message.Unsubscribed || message is Message.AddedToQueue ||
-                message is Message.RemovedFromQueue || message is Message.RemovedDownloads
+                message is Message.RemovedFromQueue || message is Message.RemovedDownloads ||
+                message is Message.HistoryCleared || (message is Message.Marked && message.before.isNotEmpty())
             var undone = false
             try {
                 val undo = if (undoable) resources.getString(R.string.undo) else null
@@ -159,6 +173,11 @@ fun PodcastsRoot(
     }
     // Apps label OPML files in many ways, so every file is offered and the contents decide.
     val chooseFile = { picker.launch(arrayOf("*/*")) }
+
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        // "t" empties a file that is being replaced.
+        if (uri != null) model.export { files.openOutputStream(uri, "wt") }
+    }
 
     val entry by navigation.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -196,6 +215,7 @@ fun PodcastsRoot(
         onToggle = model::togglePlay,
         onQueue = model::toggleQueue,
         onDownload = model::toggleDownload,
+        onMenu = { episodeMenu = it },
     )
     val found = FoundActions(
         subscribed = subscribed,
@@ -268,6 +288,7 @@ fun PodcastsRoot(
                         onSubscriptions = { navigation.navigate(SUBSCRIPTIONS) },
                         onQueue = { navigation.navigate(QUEUE) },
                         onDownloads = { navigation.navigate(DOWNLOADS) },
+                        onHistory = { navigation.navigate(HISTORY) },
                     )
                 }
                 composable(QUEUE) {
@@ -289,11 +310,23 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                     )
                 }
+                composable(HISTORY) {
+                    val history by model.history.collectAsStateWithLifecycle()
+                    HistoryScreen(
+                        history, episodes, minute,
+                        onBack = { navigation.popBackStack() },
+                        onClear = model::clearHistory,
+                        onSettings = openSettings,
+                        onEpisode = openEpisode,
+                    )
+                }
                 composable(SETTINGS) {
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
                         onBack = { navigation.popBackStack() },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
+                        onImport = chooseFile,
+                        onExport = { saver.launch("podcasts.opml") },
                     )
                 }
                 composable(AUTO_DOWNLOADING) {
@@ -311,7 +344,9 @@ fun PodcastsRoot(
                         onAdd = model::openRssDialog,
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,
+                        onSettings = openSettings,
                         onShow = openShow,
+                        onMenu = { showMenu = it },
                     )
                 }
                 composable(EXPLORE) {
@@ -336,6 +371,7 @@ fun PodcastsRoot(
                         onRetry = show::load,
                         onSubscribe = { model.toggleSubscription(feedUrl) },
                         onEpisode = openEpisode,
+                        onMenu = { showMenu = it },
                     )
                 }
                 composable(EPISODE, listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -377,9 +413,61 @@ fun PodcastsRoot(
                 onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
                 onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
                 onQueue = { playerOpen = false; openInLibrary(QUEUE) },
+                controls = playerControls(model, onMore = { episodeMenu = current.row.episode.id }),
             )
         }
     }
+
+    // After the player, to open on top of it.
+    episodeMenu?.let { id ->
+        val row by remember(id) { model.episode(id) }.collectAsStateWithLifecycle(null)
+        fun leaveFor(open: () -> Unit) { episodeMenu = null; playerOpen = false; open() }
+        row?.let {
+            EpisodeMenu(
+                it,
+                onDismiss = { episodeMenu = null },
+                onPlayed = { played ->
+                    episodeMenu = null
+                    // Marking what is in the player takes it out.
+                    if (played) playerOpen = false
+                    model.markPlayed(id, played)
+                },
+                onNotes = if (route == EPISODE && !playerOpen) null else ({ leaveFor { openEpisode(id) } }),
+                onShow = if (route == SHOW && !playerOpen) null else ({ leaveFor { openShow(it.showFeedUrl) } }),
+            )
+        }
+    }
+    showMenu?.let { id ->
+        val show by remember(id) { model.show(id) }.collectAsStateWithLifecycle(null)
+        show?.let {
+            ShowMenu(
+                it,
+                onDismiss = { showMenu = null },
+                onSubscribe = { showMenu = null; model.toggleSubscription(it.feedUrl) },
+                onAllPlayed = { showMenu = null; model.markAllPlayed(id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun playerControls(model: PodcastsViewModel, onMore: () -> Unit): PlayerControls {
+    val settings = model.settings
+    val timer = model.sleepTimer
+    val skipBack by settings.skipBackSeconds.flow.collectAsStateWithLifecycle()
+    val skipForward by settings.skipForwardSeconds.flow.collectAsStateWithLifecycle()
+    val speed by settings.speed.flow.collectAsStateWithLifecycle()
+    val trimSilence by settings.trimSilence.flow.collectAsStateWithLifecycle()
+    val sleep by timer.state.collectAsStateWithLifecycle()
+    return PlayerControls(
+        skipBack, skipForward, speed, trimSilence, sleep, timer.clock,
+        onSpeed = settings.speed::set,
+        onTrimSilence = settings.trimSilence::set,
+        onSleepAfter = timer::start,
+        onSleepAtEnd = timer::startUntilEndOfEpisode,
+        onSleepOff = timer::cancel,
+        onMore = onMore,
+    )
 }
 
 @Composable
@@ -391,6 +479,7 @@ private fun AddByRss(state: RssDialog.Open, onDismiss: () -> Unit, onSubscribe: 
     val problem = when (state.problem) {
         SubscribeResult.InvalidLink -> stringResource(R.string.error_invalid)
         SubscribeResult.NotAPodcast -> stringResource(R.string.error_not_podcast)
+        SubscribeResult.NeedsSignIn -> stringResource(R.string.error_sign_in)
         SubscribeResult.Unreachable -> stringResource(R.string.error_unreachable)
         else -> null
     }

@@ -267,6 +267,38 @@ fun DownloadsScreen(
     }
 }
 
+/** What you listened to, under the day you last did. */
+@Composable
+fun HistoryScreen(
+    history: List<EpisodeWithShow>?,
+    actions: EpisodeActions,
+    now: Long,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    onSettings: () -> Unit,
+    onEpisode: (Long) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        BackBar(stringResource(R.string.history), onBack) {
+            MoreMenu { close ->
+                if (!history.isNullOrEmpty()) MenuItem(R.drawable.ic_delete, stringResource(R.string.clear_history)) { close(); onClear() }
+                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
+            }
+        }
+        if (history == null) return@Column
+        if (history.isEmpty()) {
+            Empty(stringResource(R.string.history_empty_title), stringResource(R.string.history_empty_body))
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("history")) {
+            items(history, key = { it.episode.id }) { row ->
+                val id = row.episode.id
+                CompactCard(row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) }, Modifier.animateItem())
+            }
+        }
+    }
+}
+
 /** Says why an episode isn't here yet, or null when there is nothing to explain. */
 @Composable
 private fun downloadLabel(download: Download, loading: Boolean): String? = when (download.state) {
@@ -302,7 +334,7 @@ private fun CompactCard(
                         Text(row.episode.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                EpisodeButtons(row.episode, status, Modifier.padding(start = start, top = 8.dp))
+                EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -310,7 +342,7 @@ private fun CompactCard(
 }
 
 @Composable
-private fun MoreMenu(items: @Composable (close: () -> Unit) -> Unit) {
+fun MoreMenu(items: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(R.drawable.ic_more_vert, stringResource(R.string.more_options)) { open = true }
@@ -319,7 +351,7 @@ private fun MoreMenu(items: @Composable (close: () -> Unit) -> Unit) {
 }
 
 @Composable
-private fun MenuItem(@DrawableRes icon: Int, label: String, onClick: () -> Unit) = DropdownMenuItem(
+fun MenuItem(@DrawableRes icon: Int, label: String, onClick: () -> Unit) = DropdownMenuItem(
     text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
     onClick = onClick,
     leadingIcon = { Icon(painterResource(icon), null) },

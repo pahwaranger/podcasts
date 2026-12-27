@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +35,7 @@ class EpisodeActions(
     val onToggle: (Long) -> Unit,
     val onQueue: (Long) -> Unit,
     val onDownload: (Long) -> Unit,
+    val onMenu: (Long) -> Unit,
 ) {
     fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
 
@@ -45,6 +48,7 @@ class EpisodeActions(
         onToggle = { withId(onToggle) },
         onQueue = { withId(onQueue) },
         onDownload = { withId(onDownload) },
+        onMenu = { withId(onMenu) },
     )
 }
 
@@ -56,12 +60,13 @@ class EpisodeStatus(
     val onToggle: () -> Unit,
     val onQueue: () -> Unit,
     val onDownload: () -> Unit,
+    val onMenu: () -> Unit,
 )
 
-/** Play, queue and download. */
+/** Play, queue and download, then a menu at the far end. */
 @Composable
 fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PlayPill(episode, status.playing, Modifier.padding(end = 4.dp), status.onToggle)
         SmallButton(
             if (status.queued) R.drawable.ic_check_circle_filled else R.drawable.ic_playlist_add,
@@ -70,6 +75,10 @@ fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier =
             status.onQueue,
         )
         DownloadButton(episode, status)
+        Spacer(Modifier.weight(1f))
+        SmallButton(
+            R.drawable.ic_more_vert, stringResource(R.string.options_for, episode.title), MaterialTheme.colorScheme.primary, status.onMenu,
+        )
     }
 }
 

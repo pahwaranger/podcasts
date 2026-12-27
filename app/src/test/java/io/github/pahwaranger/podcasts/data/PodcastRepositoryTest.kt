@@ -41,6 +41,15 @@ class PodcastRepositoryTest {
         assertEquals(emptyList<Show>(), dao.allShows())
     }
 
+    @Test fun `a private feed signs in with its link, and says so when it can't`() = runTest {
+        val link = feeds.hostPrivate("Members Only", SampleEpisode("A", 1))
+        assertEquals(SubscribeResult.NeedsSignIn, repository.subscribe(link))
+        assertEquals(SubscribeResult.NeedsSignIn, repository.subscribe(link.replace("://", "://amy:wrong@")))
+        assertEquals(SubscribeResult.Subscribed("Members Only"), repository.subscribe(link.replace("://", "://amy:s3cret@")))
+        assertEquals(0, repository.refreshAll())
+        assertEquals(true, home().single().episode.audioUrl.contains("://amy:s3cret@"))
+    }
+
     @Test fun `refreshing adds and corrects episodes but keeps your place`() = runTest {
         repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9), SampleEpisode("B", 8)))
         val (b, a) = home().map { it.episode.id }

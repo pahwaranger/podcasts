@@ -2,9 +2,6 @@ package io.github.pahwaranger.podcasts.playback
 
 import kotlinx.coroutines.flow.StateFlow
 
-const val SKIP_BACK_MS = 10_000L
-const val SKIP_FORWARD_MS = 30_000L
-
 data class PlaybackState(
     /** The episode loaded in the player, or null when nothing has been played since the app started. */
     val episodeId: Long? = null,
@@ -26,4 +23,7 @@ interface Playback {
 
     /** Moves within an episode. If it isn't loaded, its saved place changes and nothing starts playing. */
     fun seekTo(episodeId: Long, positionMs: Long)
+
+    /** Takes the episode out of the player, if it is the one loaded. */
+    fun unload(episodeId: Long)
 }

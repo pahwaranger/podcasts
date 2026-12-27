@@ -12,18 +12,22 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** The app as the tests on simulated Android run it: nothing on disk, and no sound. */
 class TestApp : PodcastsApp() {
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
-    override val playback: Playback by lazy { SilentPlayback(dao, progress, settings) }
+    override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }
     override val downloadJobs = PromptDownloads { downloads.fetch(it) }
 
     override fun onTerminate() {
+        playback.stop()
         database.close()
         super.onTerminate()
     }
@@ -45,9 +49,10 @@ class PromptDownloads(private val fetch: suspend (Long) -> Boolean) : DownloadJo
     override fun checkRegularly(check: RegularCheck) { this.check = check }
 }
 
-/** Counts time ten times faster than real. Saves your place and plays the queue the way the real player does. */
+/** Counts time ten times faster than real, times the chosen speed. Runs past silence, which is all there is. Saves your place and plays the queue the way the real player does. */
 class SilentPlayback(
     private val dao: PodcastDao, private val progress: ProgressRecorder, private val settings: Settings,
+    private val sleeps: () -> Boolean,
 ) : Playback {
     override val state = MutableStateFlow(PlaybackState())
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
@@ -55,6 +60,7 @@ class SilentPlayback(
 
     override fun play(episodeId: Long) {
         scope.launch {
+            progress.open(episodeId)
             if (state.value.episodeId != episodeId) {
                 save()
                 val episode = dao.episode(episodeId).first()!!.episode
@@ -65,7 +71,7 @@ class SilentPlayback(
             ticking = scope.launch {
                 while (true) {
                     delay(50)
-                    state.value = state.value.run { copy(positionMs = positionMs + 500) }
+                    state.value = state.value.run { copy(positionMs = positionMs + step()) }
                     if (state.value.run { positionMs >= (durationMs ?: Long.MAX_VALUE) }) break
                 }
                 finish()
@@ -73,9 +79,12 @@ class SilentPlayback(
         }
     }
 
+    private fun step() = if (settings.trimSilence.value) 120_000 else (500 * settings.speed.value).toLong()
+
     private suspend fun finish() {
         progress.finish(state.value.episodeId!!)
         state.value = PlaybackState()
+        if (sleeps()) return
         val next = dao.queue().first().firstOrNull()
         if (next != null && settings.playNext.value) play(next.episode.id)
     }
@@ -98,6 +107,17 @@ class SilentPlayback(
             }
         }
     }
+
+    override fun unload(episodeId: Long) {
+        scope.launch {
+            if (state.value.episodeId != episodeId) return@launch
+            ticking?.cancel()
+            state.value = PlaybackState()
+        }
+    }
+
+    /** Leaves nothing running that would still want the database. */
+    fun stop() = runBlocking { scope.coroutineContext.job.cancelAndJoin() }
 
     private suspend fun save() {
         val now = state.value

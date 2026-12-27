@@ -40,10 +40,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
-fun SettingsScreen(settings: Settings, shows: List<Show>, onBack: () -> Unit, onAutoDownloading: () -> Unit) {
+fun SettingsScreen(
+    settings: Settings, shows: List<Show>, onBack: () -> Unit, onAutoDownloading: () -> Unit, onImport: () -> Unit, onExport: () -> Unit,
+) {
     val auto by settings.autoDownload.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
@@ -57,11 +60,22 @@ fun SettingsScreen(settings: Settings, shows: List<Show>, onBack: () -> Unit, on
                 else stringResource(R.string.off),
                 Modifier.clickable(onClick = onAutoDownloading),
             )
-            DaysRow(stringResource(R.string.remove_completed), settings.keepCompletedDays, listOf(1, 7, Settings.FOREVER))
-            DaysRow(stringResource(R.string.remove_unfinished), settings.keepUnfinishedDays, listOf(30, 90, Settings.FOREVER))
+            ChoiceRow(R.string.remove_completed, settings.keepCompletedDays, listOf(1, 7, Settings.FOREVER)) { daysLabel(it) }
+            ChoiceRow(R.string.remove_unfinished, settings.keepUnfinishedDays, listOf(30, 90, Settings.FOREVER)) { daysLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Section(R.string.playback)
+            ChoiceRow(R.string.skip_back, settings.skipBackSeconds, listOf(5, 10, 30)) { secondsLabel(it) }
+            ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }
             SwitchRow(stringResource(R.string.play_next), playNext, settings.playNext::set, stringResource(R.string.play_next_body))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Section(R.string.your_subscriptions)
+            SettingRow(stringResource(R.string.import_subscriptions), stringResource(R.string.import_body), Modifier.clickable(onClick = onImport))
+            if (shows.isNotEmpty()) {
+                SettingRow(stringResource(R.string.export_subscriptions), stringResource(R.string.export_body), Modifier.clickable(onClick = onExport))
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Section(R.string.appearance)
+            ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
         }
     }
 }
@@ -128,12 +142,13 @@ private fun SwitchRow(
     title, detail, Modifier.toggleable(on, enabled, Role.Switch, onValueChange = onChange), before,
 ) { Switch(on, onCheckedChange = null, enabled = enabled) }
 
-/** A length of time, chosen from a few. */
+/** One of a few choices, picked from a list. */
 @Composable
-private fun DaysRow(title: String, setting: Setting<Int>, choices: List<Int>) {
-    val days by setting.flow.collectAsStateWithLifecycle()
+private fun <T> ChoiceRow(name: Int, setting: Setting<T>, choices: List<T>, label: @Composable (T) -> String) {
+    val title = stringResource(name)
+    val chosen by setting.flow.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
-    SettingRow(title, daysLabel(days), Modifier.clickable { choosing = true })
+    SettingRow(title, label(chosen), Modifier.clickable { choosing = true })
     if (!choosing) return
     AlertDialog(
         onDismissRequest = { choosing = false },
@@ -142,15 +157,15 @@ private fun DaysRow(title: String, setting: Setting<Int>, choices: List<Int>) {
             Column {
                 choices.forEach { choice ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(choice == days, role = Role.RadioButton) {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(choice == chosen, role = Role.RadioButton) {
                             setting.set(choice)
                             choosing = false
                         },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        RadioButton(choice == days, onClick = null)
-                        Text(daysLabel(choice), style = MaterialTheme.typography.bodyLarge)
+                        RadioButton(choice == chosen, onClick = null)
+                        Text(label(choice), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
@@ -158,6 +173,18 @@ private fun DaysRow(title: String, setting: Setting<Int>, choices: List<Int>) {
         confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+@Composable
+private fun secondsLabel(seconds: Int) = stringResource(R.string.seconds, seconds)
+
+@Composable
+private fun themeLabel(theme: Theme) = stringResource(
+    when (theme) {
+        Theme.SYSTEM -> R.string.theme_system
+        Theme.LIGHT -> R.string.theme_light
+        Theme.DARK -> R.string.theme_dark
+    },
+)
 
 @Composable
 private fun daysLabel(days: Int) = when (days) {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -129,13 +131,16 @@ private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit, onShow: (String)
 }
 
 @Composable
-fun LibraryScreen(onSettings: () -> Unit, onSubscriptions: () -> Unit, onQueue: () -> Unit, onDownloads: () -> Unit) {
+fun LibraryScreen(
+    onSettings: () -> Unit, onSubscriptions: () -> Unit, onQueue: () -> Unit, onDownloads: () -> Unit, onHistory: () -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         MainBar(onSettings)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LibraryRow(R.drawable.ic_subscriptions, stringResource(R.string.subscriptions), onSubscriptions)
         LibraryRow(R.drawable.ic_playlist_add, stringResource(R.string.queue), onQueue)
         LibraryRow(R.drawable.ic_arrow_circle_down, stringResource(R.string.downloads), onDownloads)
+        LibraryRow(R.drawable.ic_history, stringResource(R.string.history), onHistory)
     }
 }
 
@@ -161,12 +166,17 @@ fun SubscriptionsScreen(
     onAdd: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
+    onSettings: () -> Unit,
     onShow: (feedUrl: String) -> Unit,
+    onMenu: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.subscriptions), onBack) {
-            IconAction(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions), onClick = onImport)
             IconAction(R.drawable.ic_add_link, stringResource(R.string.add_by_rss), onClick = onAdd)
+            MoreMenu { close ->
+                MenuItem(R.drawable.ic_upload_file, stringResource(R.string.import_subscriptions)) { close(); onImport() }
+                MenuItem(R.drawable.ic_settings, stringResource(R.string.settings)) { close(); onSettings() }
+            }
         }
         if (shows == null) return@Column
         if (shows.isEmpty()) {
@@ -176,7 +186,10 @@ fun SubscriptionsScreen(
         LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 11.dp)) {
             items(shows, key = { it.id }) { show ->
                 Column(Modifier.height(189.dp).clickable { onShow(show.feedUrl) }.padding(horizontal = 11.dp)) {
-                    Artwork(show.imageUrl, 114.dp)
+                    Box {
+                        Artwork(show.imageUrl, 114.dp)
+                        TileMenu(show.title, Modifier.align(Alignment.TopEnd)) { onMenu(show.id) }
+                    }
                     Text(
                         show.title,
                         Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
@@ -187,5 +200,13 @@ fun SubscriptionsScreen(
                 }
             }
         }
+    }
+}
+
+/** Dots on a dark disc, so they show on any cover. The disc is 28 dp wide, inside a 48 dp touch area. */
+@Composable
+private fun TileMenu(title: String, modifier: Modifier, onClick: () -> Unit) = IconButton(onClick, modifier.offset(7.dp, (-7).dp)) {
+    Box(Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.options_for, title), Modifier.size(20.dp), Color.White)
     }
 }

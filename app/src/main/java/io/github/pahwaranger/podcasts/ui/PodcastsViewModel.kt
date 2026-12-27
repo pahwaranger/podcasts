@@ -13,6 +13,7 @@ import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.data.Queued
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.data.SubscribeResult
@@ -23,13 +24,15 @@ import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotASubscriptionListException
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
 import io.github.pahwaranger.podcasts.playback.Playback
-import io.github.pahwaranger.podcasts.playback.SKIP_BACK_MS
-import io.github.pahwaranger.podcasts.playback.SKIP_FORWARD_MS
+import io.github.pahwaranger.podcasts.playback.ProgressRecorder
+import io.github.pahwaranger.podcasts.playback.SleepTimer
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +81,12 @@ sealed interface Message {
     data class RemovedFromQueue(val episodes: List<Queued>) : Message
     data class RemovedDownloads(val downloads: List<Download>) : Message
     data object NothingToRemove : Message
+
+    /** Holds how the episodes and the queue were [before]. */
+    data class Marked(val played: Boolean, val before: List<PlayedState>, val queued: List<Queued>, val wholeShow: Boolean) : Message
+    data class HistoryCleared(val before: Long) : Message
+    data class Exported(val shows: Int) : Message
+    data object ExportFailed : Message
 }
 
 /** Which downloads to remove at once. */
@@ -92,6 +101,8 @@ class PodcastsViewModel(
     private val playback: Playback,
     private val downloads: Downloads,
     val settings: Settings,
+    private val progress: ProgressRecorder,
+    val sleepTimer: SleepTimer,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
@@ -131,6 +142,10 @@ class PodcastsViewModel(
     val queue: StateFlow<List<EpisodeWithShow>?> = dao.queue().state(null)
 
     val downloaded: StateFlow<List<DownloadRow>?> = dao.downloads().state(null)
+
+    /** What you listened to, the latest first. Null until the first read finishes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val history: StateFlow<List<EpisodeWithShow>?> = settings.historyClearedAt.flow.flatMapLatest(dao::history).state(null)
 
     /** How far along each download that is loading is, from 0 to 1. */
     val downloadProgress: StateFlow<Map<Long, Float>> = downloads.progress
@@ -188,6 +203,12 @@ class PodcastsViewModel(
                 is Message.AddedToQueue -> dao.removeFromQueue(listOf(message.episodeId))
                 is Message.RemovedFromQueue -> dao.restoreToQueue(message.episodes)
                 is Message.RemovedDownloads -> downloads.restore(message.downloads)
+                is Message.Marked -> {
+                    message.before.forEach { progress.open(it.id) }
+                    dao.setPlayedStates(message.before)
+                    dao.restoreToQueue(message.queued)
+                }
+                is Message.HistoryCleared -> settings.historyClearedAt.set(message.before)
                 else -> Unit
             }
         }
@@ -250,6 +271,44 @@ class PodcastsViewModel(
         }
     }
 
+    fun episode(id: Long): Flow<EpisodeWithShow?> = dao.episode(id)
+
+    fun show(id: Long): Flow<Show?> = dao.show(id)
+
+    fun markPlayed(episodeId: Long, played: Boolean) {
+        viewModelScope.launch { mark(listOfNotNull(dao.playedState(episodeId)), played, wholeShow = false) }
+    }
+
+    fun markAllPlayed(showId: Long) {
+        viewModelScope.launch { mark(dao.unplayedOf(showId), played = true, wholeShow = true) }
+    }
+
+    /** Either way the episodes start from the beginning next time. A played one also leaves the queue and the player. */
+    private suspend fun mark(stored: List<PlayedState>, played: Boolean, wholeShow: Boolean) {
+        val loaded = playback.state.value
+        val before = stored.map { if (it.id == loaded.episodeId) it.copy(positionMs = loaded.positionMs) else it }
+        val ids = before.mapTo(mutableSetOf()) { it.id }
+        var queued = emptyList<Queued>()
+        if (played) {
+            if (loaded.episodeId in ids) {
+                progress.close(loaded.episodeId!!)
+                playback.unload(loaded.episodeId)
+            }
+            queued = dao.queueNow().filter { it.episodeId in ids }
+            dao.removeFromQueue(queued.map { it.episodeId })
+        } else {
+            ids.forEach(progress::open)
+        }
+        dao.setPlayedStates(before.map { PlayedState(it.id, 0, played, if (played) now() else null) })
+        _messages.send(Message.Marked(played, before, queued, wholeShow))
+    }
+
+    fun clearHistory() {
+        val before = settings.historyClearedAt.value
+        settings.historyClearedAt.set(now())
+        viewModelScope.launch { _messages.send(Message.HistoryCleared(before)) }
+    }
+
     fun setAutoDownload(showId: Long, on: Boolean) {
         viewModelScope.launch { dao.setAutoDownload(showId, on) }
     }
@@ -288,6 +347,23 @@ class PodcastsViewModel(
             val known = repository.subscribed.first()
             val new = offer.shows.filter { feedKey(it.feedUrl) !in known }
             if (new.isEmpty()) _messages.send(Message.NothingToImport) else importOffer.value = offer.copy(shows = new)
+        }
+    }
+
+    /** Writes the subscriptions to the file that [open] opens in the background. */
+    fun export(open: () -> OutputStream?) {
+        viewModelScope.launch {
+            val listed = dao.shows().first().map { ListedShow(it.feedUrl, it.title) }
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    open()?.use { it.write(SubscriptionList.write(listed).toByteArray()) } != null
+                } catch (_: IOException) {
+                    false
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
+            _messages.send(if (saved) Message.Exported(listed.size) else Message.ExportFailed)
         }
     }
 
@@ -331,13 +407,13 @@ class PodcastsViewModel(
         if (state.episodeId == episodeId && state.playing) playback.pause() else playback.play(episodeId)
     }
 
-    fun skipBack() = skip(-SKIP_BACK_MS)
+    fun skipBack() = skip(-settings.skipBackSeconds.value)
 
-    fun skipForward() = skip(SKIP_FORWARD_MS)
+    fun skipForward() = skip(settings.skipForwardSeconds.value)
 
-    private fun skip(by: Long) {
+    private fun skip(seconds: Int) {
         val current = nowPlaying.value ?: return
-        seekTo(current.positionMs + by)
+        seekTo(current.positionMs + seconds * 1_000L)
     }
 
     fun seekTo(positionMs: Long) {
@@ -346,14 +422,16 @@ class PodcastsViewModel(
         playback.seekTo(current.row.episode.id, target)
     }
 
-    private fun <T> kotlinx.coroutines.flow.Flow<T>.state(initial: T) =
+    private fun <T> Flow<T>.state(initial: T) =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
     companion object {
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as PodcastsApp
-                PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings)
+                PodcastsViewModel(
+                    app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer,
+                )
             }
         }
     }

@@ -16,7 +16,7 @@ data class ListedShow(val feedUrl: String, val title: String)
 
 class NotASubscriptionListException(cause: Throwable? = null) : Exception("Not an OPML file", cause)
 
-/** Reads OPML, the file that podcast apps export subscriptions to. */
+/** Reads and writes OPML, the file that podcast apps export subscriptions to. */
 object SubscriptionList {
     private const val MAX_BYTES = 10 * 1024 * 1024
     private val bareAmpersand = Regex("&(?!(?:#\\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);)")
@@ -37,6 +37,21 @@ object SubscriptionList {
             }
         }
     }
+
+    /** A file with these shows that [parse] and other podcast apps can read. */
+    fun write(shows: List<ListedShow>): String = buildString {
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n")
+        append("  <head><title>Podcast subscriptions</title></head>\n  <body>\n")
+        for (show in shows) {
+            val title = escape(show.title)
+            append("    <outline type=\"rss\" text=\"$title\" title=\"$title\" xmlUrl=\"${escape(show.feedUrl)}\"/>\n")
+        }
+        append("  </body>\n</opml>\n")
+    }
+
+    /** Leaves out control characters, which XML can't hold. */
+    private fun escape(text: String) = text.filter { it >= ' ' && it != '\uFFFE' && it != '\uFFFF' }
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private fun read(source: InputSource): List<ListedShow> {
         val handler = Handler()

@@ -6,8 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +22,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -34,6 +35,8 @@ import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.feed.SubscriptionList
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -196,7 +199,8 @@ class JourneyTest {
         tap(hasText("More"))
         see("Gone Quiet")
 
-        tap(hasContentDescription("Import subscriptions"))
+        tap(hasContentDescription("More options"))
+        tap(hasText("Import subscriptions"))
         see("You already subscribe to every show in that file")
     }
 
@@ -204,6 +208,112 @@ class JourneyTest {
         choosing("Shopping: beans, bread")
         tap(hasText("Import subscriptions"))
         see("That file isn’t a subscription list", substring = true)
+    }
+
+    @Test fun journey8_takeYourShowsToAnotherApp() {
+        val trains = feeds.host("Night Trains", SampleEpisode("Lisbon", 3))
+        subscribe(trains)
+        val file = File(ApplicationProvider.getApplicationContext<PodcastsApp>().cacheDir, "export.opml")
+        file.writeText("Something much longer than the list, which has to be gone afterwards. ".repeat(50))
+        intending(hasAction(Intent.ACTION_CREATE_DOCUMENT))
+            .respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(file))))
+        tap(hasContentDescription("Settings"))
+        compose.onNode(hasText("Export subscriptions")).performScrollTo()
+        tap(hasText("Export subscriptions"))
+        see("Exported 1 show")
+        assertEquals(listOf(ListedShow(trains, "Night Trains")), file.inputStream().use(SubscriptionList::parse))
+    }
+
+    @Test fun journey9_aPaidShowWithAPassword() {
+        val link = feeds.hostPrivate("Members Only", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30))
+        openLinkBox()
+        enter(link)
+        see("This feed needs a sign-in", substring = true)
+        enter(link.replace("://", "://amy:s3cret@"))
+        see("Subscribed to Members Only")
+        tap(hasText("Home"))
+
+        // Both streaming and downloading sign in too.
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to move") { elapsed() >= 2 }
+        tap(inPlayer("Pause"))
+        app.close()
+        launch()
+        tap(hasContentDescription("Download Vienna"))
+        see(hasContentDescription("Remove download of Vienna"))
+    }
+
+    @Test fun journey10_markEpisodesAsPlayed() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
+        tap(hasContentDescription("Add Vienna to queue"))
+        tap(hasContentDescription("Options for Vienna"))
+        tap(hasText("Mark as played"))
+        see("Marked as played")
+        waitFor("Vienna to go") { compose.onAllNodesWithText("Vienna").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Undo"))
+        see(hasContentDescription("Remove Vienna from queue"))
+
+        // Marking what is playing stops it, and it stays marked.
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to move") { elapsed() >= 2 }
+        tap(inPlayer("More options"))
+        tap(hasText("Mark as played"))
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
+
+        tap(hasContentDescription("Night Trains", substring = true))
+        see("Night Trains team")
+        see(hasContentDescription("Play Lisbon, Played"))
+        tap(hasContentDescription("Options for Lisbon"))
+        tap(hasText("Mark as unplayed"))
+        see(hasContentDescription("Play Lisbon, 10 min"))
+        tap(hasContentDescription("More options"))
+        tap(hasText("Mark all as played"))
+        see(hasContentDescription("Play Lisbon, Played"))
+        see(hasContentDescription("Play Vienna, Played"))
+        tap(hasText("Home"))
+        see("You’re all caught up")
+    }
+
+    @Test fun journey10_unsubscribeFromTheList() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
+        tap(hasText("More"))
+        tap(hasContentDescription("Options for Night Trains"))
+        tap(hasText("Unsubscribe"))
+        see("Unsubscribed from Night Trains")
+        see("Your new episodes go here")
+        tap(hasText("Undo"))
+        see("Night Trains")
+    }
+
+    @Test fun journey10_lookBackAtHistory() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        for (title in listOf("Vienna", "Lisbon")) {
+            tap(hasContentDescription("Play $title", substring = true))
+            see(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
+        }
+        tap(hasContentDescription("Pause Lisbon", substring = true))
+        see(hasContentDescription("Play Lisbon", substring = true))
+
+        // The first tap opens the page that was left open there.
+        tap(hasText("Library"))
+        see(hasContentDescription("Add by RSS link"))
+        tap(hasText("Library"))
+        tap(hasText("History"))
+        waitFor("both, the last one first") {
+            val rows = compose.onAllNodes(hasContentDescription("Options for", substring = true)).fetchSemanticsNodes()
+            rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first() } ==
+                listOf("Options for Lisbon", "Options for Vienna")
+        }
+        see("Today")
+        tap(hasContentDescription("More options"))
+        tap(hasText("Clear history"))
+        see("No history yet")
+        // Your place survives.
+        see(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(hasText("Undo"))
+        see(hasContentDescription("Options for Vienna"))
     }
 
     @Test fun journey9_aBadLinkSaysWhatIsWrong() {
@@ -275,6 +385,82 @@ class JourneyTest {
         waitFor("the audio to carry on") { elapsed() in stopped - 8..stopped + 60 }
         tap(inPlayer("Pause"))
         see(inPlayer("Play"))
+    }
+
+    @Test fun journey3_changeTheSpeedAndTheSkips() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
+        tap(hasContentDescription("Settings"))
+        tap(hasText("Skip back"))
+        tap(hasText("5 seconds"))
+        tap(hasText("Skip forward"))
+        tap(hasText("10 seconds"))
+        tap(hasContentDescription("Back"))
+
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        see(inPlayer("Back 5 seconds"))
+        see(inPlayer("Forward 10 seconds"))
+        tap(inPlayer("Playback speed, 1.0x"))
+        tap(hasText("2.0"))
+        tap(hasText("Close"))
+        see(inPlayer("Playback speed, 2.0x"))
+        // At the old speed this would take longer than the wait.
+        waitFor("the audio to move") { elapsed() >= 1 }
+        val before = elapsed()
+        waitFor("20 seconds to pass in 15") { elapsed() >= before + 20 }
+        tap(inPlayer("Pause"))
+
+        // The choice outlives the app, and the dial opens where it was left.
+        app.close()
+        launch()
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Playback speed, 2.0x"))
+        compose.onNode(hasContentDescription("Playback speed")).performSemanticsAction(SemanticsActions.SetProgress) { turn -> turn(7f) }
+        tap(hasText("Close"))
+        see(inPlayer("Playback speed, 1.2x"))
+    }
+
+    @Test fun journey3_trimSilence() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to move") { elapsed() >= 1 }
+        tap(inPlayer("Pause"))
+        see(inPlayer("Play"))
+        val before = elapsed()
+        tap(inPlayer("Playback speed, 1.0x"))
+        tap(hasText("Trim silence"))
+        tap(hasText("Close"))
+        tap(inPlayer("Play"))
+        // The sample is all silence. How fast it goes by depends on the phone, and a fast one is soon at the end.
+        waitFor("a minute to pass in 15 seconds") {
+            compose.onAllNodesWithText("You’re all caught up").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodes(hasTestTag("elapsed")).fetchSemanticsNodes().any { seconds(it) >= before + 60 }
+        }
+    }
+
+    @Test fun journey3_fallAsleep() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        tap(hasContentDescription("Add Vienna to queue"))
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Sleep timer"))
+        tap(hasText("Start"))
+        see(inPlayer("Sleep timer, 30 min"))
+        tap(inPlayer("Sleep timer, 30 min"))
+        tap(hasText("Turn off"))
+        see(inPlayer("Sleep timer"))
+
+        tap(inPlayer("Sleep timer"))
+        tap(hasText("End of episode"))
+        see(inPlayer("Sleep timer, End"))
+        skipToTheEndOf("Lisbon")
+        // The queue waits for you, and the timer has done its job.
+        waitFor("the timer to clear") {
+            compose.onAllNodes(hasContentDescription("Sleep timer, End")).fetchSemanticsNodes().isEmpty()
+        }
+        see(hasContentDescription("Play Vienna", substring = true))
+        compose.onAllNodes(hasContentDescription("Pause", substring = true)).assertCountEquals(0)
     }
 
     @Test fun journey4_lineUpWhatPlaysNext() {
@@ -439,10 +625,11 @@ class JourneyTest {
     /** What the player's clock says, in seconds. */
     private fun elapsed(): Int {
         see(hasTestTag("elapsed"))
-        val text = compose.onNode(hasTestTag("elapsed")).fetchSemanticsNode().config
-            .getOrNull(SemanticsProperties.Text)!!.single().text
-        return text.split(":").fold(0) { total, part -> total * 60 + part.toInt() }
+        return seconds(compose.onNode(hasTestTag("elapsed")).fetchSemanticsNode())
     }
+
+    private fun seconds(clock: SemanticsNode) = clock.config[SemanticsProperties.Text].single().text
+        .split(":").fold(0) { total, part -> total * 60 + part.toInt() }
 
     private fun see(text: String, substring: Boolean = false) = see(hasText(text, substring = substring))
 

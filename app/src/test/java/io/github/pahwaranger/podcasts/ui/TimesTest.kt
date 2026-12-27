@@ -30,6 +30,14 @@ class TimesTest {
         assertEquals(null, ageOf(0, now, ZoneId.of("UTC"), Locale.US))
     }
 
+    @Test fun `history goes by your calendar, not by hours`() {
+        fun day(at: String) = dayOf(Instant.parse(at).toEpochMilli(), now, ZoneId.of("America/Los_Angeles"), Locale.US)
+        assertEquals(Day.Today, day("2026-03-10T07:00:00Z"))
+        assertEquals(Day.Yesterday, day("2026-03-10T06:59:00Z"))
+        assertEquals(Day.On("Mar 8"), day("2026-03-09T06:59:00Z"))
+        assertEquals(Day.On("Dec 31, 2025"), day("2026-01-01T05:00:00Z"))
+    }
+
     @Test fun `lengths round to minutes and never show zero`() =
         assertEquals(listOf(1, 1, 2, 70), listOf(5_000L, 89_000L, 90_000L, 4_200_000L).map(::minutesOf))
 
