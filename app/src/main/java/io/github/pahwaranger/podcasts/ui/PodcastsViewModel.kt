@@ -6,13 +6,19 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.pahwaranger.podcasts.PodcastsApp
+import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.data.Download
+import io.github.pahwaranger.podcasts.data.DownloadRow
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.data.Queued
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
 import io.github.pahwaranger.podcasts.directory.FoundEpisode
+import io.github.pahwaranger.podcasts.download.Downloads
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotASubscriptionListException
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
@@ -68,15 +74,24 @@ sealed interface Message {
     data class Imported(val shows: Int) : Message
     data object NothingToImport : Message
     data object NotASubscriptionList : Message
+    data class AddedToQueue(val episodeId: Long) : Message
+    data class RemovedFromQueue(val episodes: List<Queued>) : Message
+    data class RemovedDownloads(val downloads: List<Download>) : Message
+    data object NothingToRemove : Message
 }
+
+/** Which downloads to remove at once. */
+enum class RemoveDownloads { ALL, OLD, PLAYED }
 
 /** A subscription list that has been read and waits for a yes. */
 data class ImportOffer(val fileName: String?, val shows: List<ListedShow>)
 
 class PodcastsViewModel(
-    dao: PodcastDao,
+    private val dao: PodcastDao,
     private val repository: PodcastRepository,
     private val playback: Playback,
+    private val downloads: Downloads,
+    val settings: Settings,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
@@ -111,6 +126,14 @@ class PodcastsViewModel(
     val subscribing = MutableStateFlow<Set<String>>(emptySet())
 
     val importOffer = MutableStateFlow<ImportOffer?>(null)
+
+    /** What plays next. Null until the first read finishes, like [downloaded]. */
+    val queue: StateFlow<List<EpisodeWithShow>?> = dao.queue().state(null)
+
+    val downloaded: StateFlow<List<DownloadRow>?> = dao.downloads().state(null)
+
+    /** How far along each download that is loading is, from 0 to 1. */
+    val downloadProgress: StateFlow<Map<Long, Float>> = downloads.progress
 
     private val _messages = Channel<Message>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -157,8 +180,83 @@ class PodcastsViewModel(
         }
     }
 
-    fun undoUnsubscribe(showId: Long) {
-        viewModelScope.launch { repository.resubscribe(showId) }
+    /** Takes back what the message says, for messages that offer it. */
+    fun undo(message: Message) {
+        viewModelScope.launch {
+            when (message) {
+                is Message.Unsubscribed -> repository.resubscribe(message.showId)
+                is Message.AddedToQueue -> dao.removeFromQueue(listOf(message.episodeId))
+                is Message.RemovedFromQueue -> dao.restoreToQueue(message.episodes)
+                is Message.RemovedDownloads -> downloads.restore(message.downloads)
+                else -> Unit
+            }
+        }
+    }
+
+    /** The message went away without an undo. */
+    fun dismissed(message: Message) {
+        if (message is Message.RemovedDownloads) viewModelScope.launch { downloads.discard(message.downloads) }
+    }
+
+    fun toggleQueue(episodeId: Long) {
+        viewModelScope.launch {
+            val queued = dao.queueNow().filter { it.episodeId == episodeId }
+            if (queued.isEmpty()) {
+                dao.addToQueue(episodeId)
+                _messages.send(Message.AddedToQueue(episodeId))
+            } else {
+                dao.removeFromQueue(listOf(episodeId))
+                _messages.send(Message.RemovedFromQueue(queued))
+            }
+        }
+    }
+
+    fun clearQueue() {
+        viewModelScope.launch {
+            val queued = dao.queueNow()
+            if (queued.isEmpty()) return@launch
+            dao.removeFromQueue(queued.map { it.episodeId })
+            _messages.send(Message.RemovedFromQueue(queued))
+        }
+    }
+
+    fun reorderQueue(episodeIds: List<Long>) {
+        viewModelScope.launch { dao.reorderQueue(episodeIds) }
+    }
+
+    /** Downloads an episode, cancels it if it is on its way, or removes it with a chance to undo. */
+    fun toggleDownload(episodeId: Long) {
+        viewModelScope.launch {
+            when (dao.downloadsOf(listOf(episodeId)).firstOrNull()?.state) {
+                DownloadState.WAITING -> downloads.remove(listOf(episodeId))
+                DownloadState.DONE -> _messages.send(Message.RemovedDownloads(downloads.remove(listOf(episodeId))))
+                null, DownloadState.FAILED, DownloadState.NO_SPACE -> downloads.add(listOf(episodeId))
+            }
+        }
+    }
+
+    fun removeDownloads(which: RemoveDownloads) {
+        viewModelScope.launch {
+            val ids = dao.downloads().first().filter { (row, _) ->
+                when (which) {
+                    RemoveDownloads.ALL -> true
+                    RemoveDownloads.OLD -> now() - row.episode.publishedAt >= WEEK
+                    RemoveDownloads.PLAYED -> row.episode.played
+                }
+            }.map { it.download.episodeId }
+            val removed = downloads.remove(ids)
+            if (ids.isEmpty()) _messages.send(Message.NothingToRemove)
+            if (removed.isNotEmpty()) _messages.send(Message.RemovedDownloads(removed))
+        }
+    }
+
+    fun setAutoDownload(showId: Long, on: Boolean) {
+        viewModelScope.launch { dao.setAutoDownload(showId, on) }
+    }
+
+    fun setWifiOnly(on: Boolean) {
+        settings.wifiOnly.set(on)
+        if (!on) viewModelScope.launch { downloads.allowMobileData() }
     }
 
     /** Stores an episode from the directory, if it isn't yet, and hands its id to [action]. */
@@ -168,8 +266,6 @@ class PodcastsViewModel(
             if (id == null) _messages.send(Message.EpisodeUnavailable) else action(id)
         }
     }
-
-    fun togglePlay(found: FoundEpisode) = withEpisode(found, ::togglePlay)
 
     /** Reads the chosen file and asks before importing. [open] runs in the background. */
     fun offerImport(fileName: () -> String?, open: () -> InputStream?) {
@@ -257,7 +353,7 @@ class PodcastsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as PodcastsApp
-                PodcastsViewModel(app.dao, app.repository, app.playback)
+                PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings)
             }
         }
     }

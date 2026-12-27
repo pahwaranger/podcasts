@@ -9,6 +9,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
@@ -25,6 +26,8 @@ data class Show(
     val imageUrl: String?,
     /** False for a show you have only looked at. It is stored so that its episodes can be opened and played. */
     @ColumnInfo(defaultValue = "1") val subscribed: Boolean = true,
+    /** Whether to download its new episodes as they come out. */
+    @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
 )
 
 @Entity(
@@ -57,6 +60,32 @@ data class EpisodeWithShow(
     val showFeedUrl: String,
 )
 
+/** An episode's place in the queue. The lowest position plays first. */
+@Entity(
+    tableName = "queue",
+    foreignKeys = [ForeignKey(Episode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Queued(@PrimaryKey val episodeId: Long, val position: Long)
+
+enum class DownloadState { WAITING, DONE, FAILED, NO_SPACE }
+
+@Entity(
+    tableName = "downloads",
+    foreignKeys = [ForeignKey(Episode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Download(
+    @PrimaryKey val episodeId: Long,
+    val state: DownloadState = DownloadState.WAITING,
+    /** True for a download that must not use up mobile data. */
+    val wifiOnly: Boolean = false,
+    val addedAt: Long,
+    val finishedAt: Long? = null,
+    /** Tries in a row that got nowhere. */
+    val failures: Int = 0,
+)
+
+data class DownloadRow(@Embedded val row: EpisodeWithShow, @Embedded(prefix = "download_") val download: Download)
+
 @Dao
 interface PodcastDao {
     /** The shows you subscribe to. */
@@ -86,10 +115,11 @@ interface PodcastDao {
     @Query("UPDATE shows SET subscribed = :subscribed WHERE id = :id")
     suspend fun setSubscribed(id: Long, subscribed: Boolean)
 
-    /** Forgets shows you only looked at. Any you listened to stay, so you can carry on with them. */
+    /** Forgets shows you only looked at. Any you listened to, queued or downloaded from stay. */
     @Query(
         "DELETE FROM shows WHERE NOT subscribed AND NOT EXISTS " +
-            "(SELECT 1 FROM episodes e WHERE e.showId = shows.id AND e.lastPlayedAt IS NOT NULL)",
+            "(SELECT 1 FROM episodes e WHERE e.showId = shows.id AND (e.lastPlayedAt IS NOT NULL " +
+            "OR e.id IN (SELECT episodeId FROM queue) OR e.id IN (SELECT episodeId FROM downloads)))",
     )
     suspend fun forgetPreviews()
 
@@ -126,13 +156,79 @@ interface PodcastDao {
     @Query("UPDATE episodes SET played = 1, positionMs = 0, lastPlayedAt = :now WHERE id = :id")
     suspend fun markFinished(id: Long, now: Long)
 
+    @Transaction
+    suspend fun finishEpisode(id: Long, now: Long) {
+        markFinished(id, now)
+        removeFromQueue(listOf(id))
+    }
+
+    /** What plays next, in order. */
+    @Query(
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM queue q " +
+            "JOIN episodes e ON e.id = q.episodeId JOIN shows s ON s.id = e.showId ORDER BY q.position, e.id",
+    )
+    fun queue(): Flow<List<EpisodeWithShow>>
+
+    @Query("SELECT * FROM queue")
+    suspend fun queueNow(): List<Queued>
+
+    /** Adds to the end, unless it is queued already. */
+    @Query("INSERT OR IGNORE INTO queue (episodeId, position) SELECT :id, IFNULL(MAX(position), 0) + 1 FROM queue")
+    suspend fun addToQueue(id: Long)
+
+    @Query("DELETE FROM queue WHERE episodeId IN (:ids)")
+    suspend fun removeFromQueue(ids: List<Long>)
+
+    /** Puts episodes back where they were. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun restoreToQueue(queued: List<Queued>)
+
+    @Query("UPDATE queue SET position = :position WHERE episodeId = :id")
+    suspend fun setQueuePosition(id: Long, position: Long)
+
+    /** Anything queued since [ids] was read stays at the end. */
+    @Transaction
+    suspend fun reorderQueue(ids: List<Long>) = ids.forEachIndexed { i, id -> setQueuePosition(id, i.toLong()) }
+
+    /** Downloads in any state, the last one asked for first. */
+    @Query(
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl, " +
+            "d.episodeId AS download_episodeId, d.state AS download_state, d.wifiOnly AS download_wifiOnly, " +
+            "d.addedAt AS download_addedAt, d.finishedAt AS download_finishedAt, d.failures AS download_failures " +
+            "FROM downloads d JOIN episodes e ON e.id = d.episodeId JOIN shows s ON s.id = e.showId " +
+            "ORDER BY d.addedAt DESC, e.publishedAt DESC, e.id",
+    )
+    fun downloads(): Flow<List<DownloadRow>>
+
+    @Query("SELECT * FROM downloads WHERE episodeId IN (:ids)")
+    suspend fun downloadsOf(ids: List<Long>): List<Download>
+
+    @Query("SELECT * FROM downloads WHERE state = 'WAITING'")
+    suspend fun waitingDownloads(): List<Download>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveDownloads(downloads: List<Download>)
+
+    @Query("DELETE FROM downloads WHERE episodeId IN (:ids)")
+    suspend fun deleteDownloads(ids: List<Long>)
+
+    /** Returns 0 if the download was cancelled in the meantime. */
+    @Query("UPDATE downloads SET state = :state, finishedAt = :now, failures = :failures WHERE episodeId = :id")
+    suspend fun updateDownload(id: Long, state: DownloadState, now: Long?, failures: Int = 0): Int
+
+    @Query("UPDATE downloads SET wifiOnly = 0 WHERE state = 'WAITING'")
+    suspend fun allowDownloadsOnMobileData()
+
+    @Query("UPDATE shows SET autoDownload = :on WHERE id = :id")
+    suspend fun setAutoDownload(id: Long, on: Boolean)
+
     @Insert suspend fun insertShow(show: Show): Long
 
     /** Leaves [Show.subscribed] alone, since you may have changed it while the feed was loading. */
     @Query("UPDATE shows SET title = :title, author = :author, description = :description, imageUrl = :imageUrl WHERE id = :id")
     suspend fun updateShow(id: Long, title: String, author: String, description: String, imageUrl: String?)
 
-    @Insert suspend fun insertEpisodes(episodes: List<Episode>)
+    @Insert suspend fun insertEpisodes(episodes: List<Episode>): List<Long>
 
     @Query(
         "UPDATE episodes SET title = :title, notes = :notes, summary = :summary, audioUrl = :audioUrl, " +
@@ -142,31 +238,38 @@ interface PodcastDao {
         id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long,
     )
 
-    /** Adds what is new and corrects what changed, without touching where you are in an episode. */
+    /**
+     * Adds what is new and corrects what changed, without touching where you are in an episode.
+     *
+     * Returns the ids of episodes that came out since the last time, newest first. That leaves out a show's first
+     * episodes, and old ones that a feed lists again under another name.
+     */
     @Transaction
-    suspend fun mergeEpisodes(showId: Long, incoming: List<Episode>) {
+    suspend fun mergeEpisodes(showId: Long, incoming: List<Episode>): List<Long> {
         val known = episodesOf(showId).associateBy { it.guid }
-        insertEpisodes(incoming.filter { it.guid !in known }.map { it.copy(showId = showId) })
+        val latest = known.values.maxOfOrNull { it.publishedAt } ?: Long.MAX_VALUE
+        val added = incoming.filter { it.guid !in known }.map { it.copy(showId = showId) }
+        val ids = insertEpisodes(added)
         for (new in incoming) {
             val old = known[new.guid] ?: continue
             val changed = old.title != new.title || old.notes != new.notes ||
                 old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt
             if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt)
         }
+        return added.zip(ids).filter { (episode, _) -> episode.publishedAt > latest }
+            .sortedByDescending { (episode, _) -> episode.publishedAt }.map { (_, id) -> id }
     }
 
-    /** Adds a show, or updates the one that already has this feed. Never unsubscribes. Returns its id. */
+    /** Adds a show, or updates the one that already has this feed. Never unsubscribes. */
     @Transaction
-    suspend fun addShow(show: Show, episodes: List<Episode>): Long {
+    suspend fun addShow(show: Show, episodes: List<Episode>): StoredShow {
         val known = showByFeedKey(feedKey(show.feedUrl))
-        val id = known?.id ?: insertShow(show)
-        if (known != null) {
-            refreshShow(show.copy(id = id), episodes)
-            if (show.subscribed) setSubscribed(id, true)
-        } else {
-            mergeEpisodes(id, episodes)
+        if (known == null) {
+            val id = insertShow(show)
+            return StoredShow(id, mergeEpisodes(id, episodes))
         }
-        return id
+        if (show.subscribed) setSubscribed(known.id, true)
+        return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes))
     }
 
     /** Subscribes to every show in the list at once, and returns the ones that are new. */
@@ -181,13 +284,20 @@ interface PodcastDao {
     }
 
     @Transaction
-    suspend fun refreshShow(show: Show, episodes: List<Episode>) {
+    suspend fun refreshShow(show: Show, episodes: List<Episode>): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        mergeEpisodes(show.id, episodes)
+        return mergeEpisodes(show.id, episodes)
     }
 }
 
-@Database(entities = [Show::class, Episode::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
+/** A show's id, and its episodes that came out since it was last checked. */
+data class StoredShow(val id: Long, val newEpisodes: List<Long>)
+
+@Database(
+    entities = [Show::class, Episode::class, Queued::class, Download::class],
+    version = 3,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+)
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
 }

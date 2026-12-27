@@ -32,7 +32,12 @@ sealed interface SubscribeResult {
 /** The stored show, or what went wrong. */
 data class Opened(val showId: Long?, val problem: SubscribeResult?)
 
-class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpClient) {
+class PodcastRepository(
+    private val dao: PodcastDao,
+    private val http: OkHttpClient,
+    /** Told about episodes that came out since a show was last checked, newest first. */
+    private val onNewEpisodes: suspend (showId: Long, episodes: List<Long>) -> Unit = { _, _ -> },
+) {
     /** The shows you subscribe to, as [feedKey]s, so that lists from elsewhere can mark them. */
     val subscribed: Flow<Set<String>> = dao.shows().map { shows -> shows.mapTo(mutableSetOf()) { feedKey(it.feedUrl) } }
 
@@ -91,7 +96,8 @@ class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpCli
                 slots.withPermit {
                     try {
                         val feed = fetch(show.feedUrl.toHttpUrlOrNull() ?: return@withPermit 1)
-                        dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes())
+                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes())
+                        if (new.isNotEmpty()) onNewEpisodes(show.id, new)
                         0
                     } catch (_: NotAFeedException) {
                         1
@@ -111,7 +117,9 @@ class PodcastRepository(private val dao: PodcastDao, private val http: OkHttpCli
         } catch (_: IOException) {
             return Opened(null, SubscribeResult.Unreachable)
         }
-        return Opened(dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes()), null)
+        val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes())
+        if (stored.newEpisodes.isNotEmpty()) onNewEpisodes(stored.id, stored.newEpisodes)
+        return Opened(stored.id, null)
     }
 
     private suspend fun fetch(url: HttpUrl): ParsedFeed = withContext(Dispatchers.IO) {

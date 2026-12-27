@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.hasContentDescription
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ColorImage
@@ -19,12 +22,15 @@ import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.data.Download
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -107,13 +113,81 @@ class ScreenshotTest {
 
     @Test fun playerDark() { subscribe(); shoot("player-dark", dark = true, waitFor = "Subscriptions") { openPlayer() } }
 
+    @Test fun library() { subscribe(); shoot("library", waitFor = "Subscriptions") { click("Library"); await("Downloads") } }
+
+    @Test fun queue() { subscribe(); shoot("queue", waitFor = "Subscriptions") { openQueue() } }
+
+    @Test fun queueDark() { subscribe(); shoot("queue-dark", dark = true, waitFor = "Subscriptions") { openQueue() } }
+
+    @Test fun queueLargeText() { subscribe(); shoot("queue-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openQueue() } }
+
+    @Test fun queueMidDrag() {
+        subscribe()
+        shoot("queue-dragging", waitFor = "Subscriptions") {
+            openQueue()
+            compose.onNode(hasContentDescription("Reorder Why your bread costs more")).performTouchInput {
+                down(center)
+                repeat(10) { moveBy(Offset(0f, 9.dp.toPx())) }
+            }
+        }
+    }
+
+    @Test fun queueEmpty() { subscribe(); shoot("queue-empty", waitFor = "Subscriptions") { click("Library"); click("Queue") } }
+
+    @Test fun downloads() { subscribe(); shoot("downloads", waitFor = "Subscriptions") { openDownloads() } }
+
+    @Test fun downloadsDark() { subscribe(); shoot("downloads-dark", dark = true, waitFor = "Subscriptions") { openDownloads() } }
+
+    @Test fun downloadsMenu() { subscribe(); shoot("downloads-menu", waitFor = "Subscriptions") { openDownloads(); press("More options") } }
+
+    @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings") } }
+
+    @Test fun autoDownloading() {
+        subscribe()
+        shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading") }
+    }
+
+    private fun id(title: String) = runBlocking { app.dao.newEpisodes().first().first { it.episode.title.startsWith(title) }.episode.id }
+
+    private fun autoDownload(vararg names: String) = runBlocking {
+        app.dao.allShows().filter { show -> names.any { titles[it] == show.title } }.forEach { app.dao.setAutoDownload(it.id, true) }
+    }
+
+    private fun openQueue() {
+        runBlocking {
+            listOf("The lighthouse", "Why your bread", "A very long").forEach { app.dao.addToQueue(id(it)) }
+            app.dao.saveDownloads(listOf(Download(id("Why your bread"), DownloadState.DONE, addedAt = 1)))
+        }
+        click("Library")
+        click("Queue")
+        await("Why your bread costs more")
+    }
+
+    /** One of each kind: loading, held back, failed, and here. */
+    private fun openDownloads() {
+        val loading = id("The lighthouse")
+        runBlocking {
+            app.dao.saveDownloads(
+                listOf(
+                    Download(loading, addedAt = 4), Download(id("A very long"), wifiOnly = true, addedAt = 3),
+                    Download(id("Who owns"), DownloadState.FAILED, addedAt = 2), Download(id("Why your bread"), DownloadState.DONE, addedAt = 1),
+                ),
+            )
+            app.dao.addToQueue(id("Why your bread"))
+        }
+        app.downloads.progress.value = mapOf(loading to 0.45f)
+        click("Library")
+        click("Downloads")
+        await("Couldn’t download")
+    }
+
     @OptIn(ExperimentalRoborazziApi::class)
     private fun shoot(
         name: String, dark: Boolean = false, waitFor: String = "Home", fontScale: Float = 1f,
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)

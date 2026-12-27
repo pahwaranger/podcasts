@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,6 +88,7 @@ fun PlayerContent(
     onSeek: (Long) -> Unit,
     onEpisode: () -> Unit,
     onShow: () -> Unit,
+    onQueue: () -> Unit,
 ) {
     val type = MaterialTheme.typography
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -118,6 +120,7 @@ fun PlayerContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
+            IconButton(onQueue) { Icon(painterResource(R.drawable.ic_playlist_play), stringResource(R.string.queue), Modifier.size(26.dp)) }
             IconButton(onBack) { Icon(painterResource(R.drawable.ic_replay_10), stringResource(R.string.skip_back), Modifier.size(32.dp)) }
             FilledIconButton(onToggle, Modifier.size(54.dp)) {
                 Icon(
@@ -127,6 +130,8 @@ fun PlayerContent(
                 )
             }
             IconButton(onForward) { Icon(painterResource(R.drawable.ic_forward_30), stringResource(R.string.skip_forward), Modifier.size(32.dp)) }
+            // Keeps the play button in the middle.
+            Spacer(Modifier.size(48.dp))
         }
     }
 }

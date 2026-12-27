@@ -37,6 +37,9 @@ data class FoundEpisode(
         audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs,
     )
 
+    /** The directory and the feed can disagree on the audio address, when either adds tracking to it. */
+    fun isSameAs(episode: Episode) = episode.guid == guid || episode.audioUrl == audioUrl
+
     fun toRow() = EpisodeWithShow(toEpisode(), showTitle, showImageUrl, feedUrl)
 }
 

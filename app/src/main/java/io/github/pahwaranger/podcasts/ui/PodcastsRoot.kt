@@ -67,6 +67,7 @@ import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 private const val EXPLORE = "explore"
 private const val SEARCH = "search"
@@ -75,6 +76,10 @@ private const val EPISODE = "episode/{id}"
 private const val HOME = "home"
 private const val LIBRARY = "library"
 private const val SUBSCRIPTIONS = "subscriptions"
+private const val QUEUE = "queue"
+private const val DOWNLOADS = "downloads"
+private const val SETTINGS = "settings"
+private const val AUTO_DOWNLOADING = "auto-downloading"
 private val TABS = listOf(HOME, EXPLORE, LIBRARY)
 
 private fun showRoute(feedUrl: String) = "show?feed=${Uri.encode(feedUrl)}"
@@ -95,6 +100,9 @@ fun PodcastsRoot(
     val subscribed by model.subscribed.collectAsStateWithLifecycle()
     val subscribing by model.subscribing.collectAsStateWithLifecycle()
     val importOffer by model.importOffer.collectAsStateWithLifecycle()
+    val queue by model.queue.collectAsStateWithLifecycle()
+    val downloaded by model.downloaded.collectAsStateWithLifecycle()
+    val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -112,7 +120,7 @@ fun PodcastsRoot(
         onStopOrDispose {}
     }
     LaunchedEffect(model) {
-        model.messages.collect { message ->
+        model.messages.collectLatest { message ->
             val text = when (message) {
                 is Message.Subscribed -> resources.getString(R.string.subscribed_to, message.title)
                 is Message.AlreadySubscribed -> resources.getString(R.string.already_subscribed, message.title)
@@ -124,12 +132,23 @@ fun PodcastsRoot(
                 is Message.Imported -> resources.getQuantityString(R.plurals.imported, message.shows, message.shows)
                 Message.NothingToImport -> resources.getString(R.string.import_nothing_new)
                 Message.NotASubscriptionList -> resources.getString(R.string.import_not_a_list)
+                is Message.AddedToQueue -> resources.getString(R.string.added_to_queue)
+                is Message.RemovedFromQueue -> resources.getString(
+                    if (message.episodes.size == 1) R.string.removed_from_queue else R.string.queue_cleared,
+                )
+                is Message.RemovedDownloads ->
+                    resources.getQuantityString(R.plurals.downloads_removed, message.downloads.size, message.downloads.size)
+                Message.NothingToRemove -> resources.getString(R.string.nothing_to_remove)
             }
-            if (message is Message.Unsubscribed) {
-                val undo = snackbar.showSnackbar(text, resources.getString(R.string.undo), duration = SnackbarDuration.Short)
-                if (undo == SnackbarResult.ActionPerformed) model.undoUnsubscribe(message.showId)
-            } else {
-                snackbar.showSnackbar(text)
+            val undoable = message is Message.Unsubscribed || message is Message.AddedToQueue ||
+                message is Message.RemovedFromQueue || message is Message.RemovedDownloads
+            var undone = false
+            try {
+                val undo = if (undoable) resources.getString(R.string.undo) else null
+                undone = snackbar.showSnackbar(text, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+            } finally {
+                // The next message replaces this one, which counts as no.
+                if (undone) model.undo(message) else model.dismissed(message)
             }
         }
     }
@@ -162,16 +181,36 @@ fun PodcastsRoot(
     }
     val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
+    val openSettings = { navigation.navigate(SETTINGS) { launchSingleTop = true } }
+    fun openInLibrary(page: String) {
+        open(LIBRARY)
+        navigation.popBackStack(LIBRARY, inclusive = false)
+        navigation.navigate(page)
+    }
     val playing = nowPlaying?.takeIf { it.playing }?.row?.episode
+    val episodes = EpisodeActions(
+        playingId = playing?.id,
+        queued = remember(queue) { queue.orEmpty().mapTo(mutableSetOf()) { it.episode.id } },
+        downloads = remember(downloaded) { downloaded.orEmpty().associate { it.download.episodeId to it.download } },
+        progress = downloadProgress,
+        onToggle = model::togglePlay,
+        onQueue = model::toggleQueue,
+        onDownload = model::toggleDownload,
+    )
     val found = FoundActions(
         subscribed = subscribed,
         subscribing = subscribing,
-        playing = playing,
+        stored = { found ->
+            playing?.takeIf(found::isSameAs)
+                ?: queue?.firstOrNull { found.isSameAs(it.episode) }?.episode
+                ?: downloaded?.firstOrNull { found.isSameAs(it.row.episode) }?.row?.episode
+        },
+        episodes = episodes,
         now = minute,
         onShow = openShow,
         onSubscribe = model::toggleSubscription,
-        onEpisode = { model.withEpisode(it, openEpisode) },
-        onToggle = model::togglePlay,
+        withEpisode = model::withEpisode,
+        onOpen = openEpisode,
     )
 
     Scaffold(
@@ -211,23 +250,60 @@ fun PodcastsRoot(
                 composable(HOME) {
                     HomeScreen(
                         home = home,
-                        playingId = playing?.id,
+                        actions = episodes,
                         refreshing = refreshing,
                         now = minute,
                         onRefresh = model::refresh,
-                        onToggle = model::togglePlay,
-                        onMore = {
-                            open(LIBRARY)
-                            navigation.popBackStack(LIBRARY, inclusive = false)
-                            navigation.navigate(SUBSCRIPTIONS)
-                        },
+                        onSettings = openSettings,
+                        onMore = { openInLibrary(SUBSCRIPTIONS) },
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,
                         onShow = openShow,
                         onEpisode = openEpisode,
                     )
                 }
-                composable(LIBRARY) { LibraryScreen { navigation.navigate(SUBSCRIPTIONS) } }
+                composable(LIBRARY) {
+                    LibraryScreen(
+                        openSettings,
+                        onSubscriptions = { navigation.navigate(SUBSCRIPTIONS) },
+                        onQueue = { navigation.navigate(QUEUE) },
+                        onDownloads = { navigation.navigate(DOWNLOADS) },
+                    )
+                }
+                composable(QUEUE) {
+                    QueueScreen(
+                        queue, episodes, minute,
+                        onBack = { navigation.popBackStack() },
+                        onReorder = model::reorderQueue,
+                        onClear = model::clearQueue,
+                        onSettings = openSettings,
+                        onEpisode = openEpisode,
+                    )
+                }
+                composable(DOWNLOADS) {
+                    DownloadsScreen(
+                        downloaded, episodes, minute,
+                        onBack = { navigation.popBackStack() },
+                        onRemove = model::removeDownloads,
+                        onSettings = openSettings,
+                        onEpisode = openEpisode,
+                    )
+                }
+                composable(SETTINGS) {
+                    SettingsScreen(
+                        model.settings, shows.orEmpty(),
+                        onBack = { navigation.popBackStack() },
+                        onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
+                    )
+                }
+                composable(AUTO_DOWNLOADING) {
+                    AutoDownloadingScreen(
+                        model.settings, shows.orEmpty(),
+                        onBack = { navigation.popBackStack() },
+                        onWifiOnly = model::setWifiOnly,
+                        onShow = model::setAutoDownload,
+                    )
+                }
                 composable(SUBSCRIPTIONS) {
                     SubscriptionsScreen(
                         shows,
@@ -239,7 +315,7 @@ fun PodcastsRoot(
                     )
                 }
                 composable(EXPLORE) {
-                    ExploreScreen(explore, found, onSearch = {
+                    ExploreScreen(explore, found, openSettings, onSearch = {
                         explore.query.clearText()
                         navigation.navigate(SEARCH) { launchSingleTop = true }
                     })
@@ -253,13 +329,12 @@ fun PodcastsRoot(
                     val page by show.page.collectAsStateWithLifecycle()
                     ShowScreen(
                         page,
-                        playingId = playing?.id,
+                        actions = episodes,
                         subscribing = feedKey(feedUrl) in subscribing,
                         now = minute,
                         onBack = { navigation.popBackStack() },
                         onRetry = show::load,
                         onSubscribe = { model.toggleSubscription(feedUrl) },
-                        onToggle = model::togglePlay,
                         onEpisode = openEpisode,
                     )
                 }
@@ -271,11 +346,10 @@ fun PodcastsRoot(
                     if (loaded != null && loaded.value == null) LaunchedEffect(Unit) { navigation.popBackStack() }
                     EpisodeScreen(
                         loaded?.value,
-                        playing = playing?.id == id,
+                        episodes,
                         now = minute,
                         onBack = { navigation.popBackStack() },
                         onShow = openShow,
-                        onToggle = { model.togglePlay(id) },
                     )
                 }
             }
@@ -302,6 +376,7 @@ fun PodcastsRoot(
                 onSeek = model::seekTo,
                 onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
                 onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
+                onQueue = { playerOpen = false; openInLibrary(QUEUE) },
             )
         }
     }

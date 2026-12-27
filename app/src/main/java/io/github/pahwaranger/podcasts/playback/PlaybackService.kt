@@ -3,11 +3,13 @@ package io.github.pahwaranger.podcasts.playback
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -36,8 +38,12 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var saving: Job? = null
 
+    /** Kept at hand, so the next episode starts before the phone can fall asleep. */
+    private var queue: List<EpisodeWithShow> = emptyList()
+
     override fun onCreate() {
         super.onCreate()
+        scope.launch { app.dao.queue().collect { queue = it } }
         val speech = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
@@ -115,6 +121,25 @@ class PlaybackService : MediaSessionService() {
             finished = id
             saving?.cancel()
             app.scope.launch { app.progress.finish(id) }
+            if (!app.settings.playNext.value) return
+            val next = queue.firstOrNull { it.episode.id != id } ?: return
+            // The player still means to play, so it carries straight on.
+            player.setMediaItem(next.toMediaItem(), next.episode.positionMs)
+            player.prepare()
+        }
+
+        /** Streams the rest when a download is removed while it plays. */
+        override fun onPlayerError(error: PlaybackException) {
+            val item = player.currentMediaItem ?: return
+            val file = item.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.toFile() ?: return
+            if (file.exists()) return
+            val position = player.currentPosition
+            scope.launch {
+                val row = app.dao.episode(item.mediaId.toLong()).first() ?: return@launch
+                if (player.currentMediaItem?.mediaId != item.mediaId) return@launch
+                player.setMediaItem(row.toMediaItem(), position)
+                player.prepare()
+            }
         }
     }
 
@@ -142,17 +167,18 @@ class PlaybackService : MediaSessionService() {
         private fun startAt(row: EpisodeWithShow) =
             MediaItemsWithStartPosition(listOf(row.toMediaItem()), 0, row.episode.positionMs)
     }
-}
 
-private fun EpisodeWithShow.toMediaItem() = MediaItem.Builder()
-    .setMediaId(episode.id.toString())
-    .setUri(episode.audioUrl)
-    .setMediaMetadata(
-        MediaMetadata.Builder()
-            .setTitle(episode.title)
-            .setArtist(showTitle)
-            .setArtworkUri(showImageUrl?.toUri())
-            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-            .build(),
-    )
-    .build()
+    /** Plays the download if there is one, and otherwise streams. */
+    private fun EpisodeWithShow.toMediaItem() = MediaItem.Builder()
+        .setMediaId(episode.id.toString())
+        .setUri(app.downloads.file(episode.id)?.toUri() ?: episode.audioUrl.toUri())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(episode.title)
+                .setArtist(showTitle)
+                .setArtworkUri(showImageUrl?.toUri())
+                .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                .build(),
+        )
+        .build()
+}

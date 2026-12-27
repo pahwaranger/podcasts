@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,9 +23,11 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.Intents
@@ -271,6 +275,128 @@ class JourneyTest {
         waitFor("the audio to carry on") { elapsed() in stopped - 8..stopped + 60 }
         tap(inPlayer("Pause"))
         see(inPlayer("Play"))
+    }
+
+    @Test fun journey4_lineUpWhatPlaysNext() {
+        feeds.list("Slow Cooking", SampleEpisode("Beans", 20))
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
+        tap(hasContentDescription("Add Vienna to queue"))
+        see("Added to queue")
+        // From the show's page, and from a show that you don't subscribe to.
+        tap(hasContentDescription("Night Trains", substring = true))
+        see("Night Trains team")
+        compose.onNode(hasTestTag("show")).performScrollToNode(hasContentDescription("Add Oslo to queue"))
+        tap(hasContentDescription("Add Oslo to queue"))
+        tap(hasText("Explore"))
+        see("Popular & trending")
+        compose.onNode(hasTestTag("explore")).performScrollToNode(hasContentDescription("Add Beans to queue"))
+        tap(hasContentDescription("Add Beans to queue"))
+        see(hasContentDescription("Remove Beans from queue"))
+
+        // Library opens where it was left, and a second tap goes to its front page.
+        tap(hasText("Library"))
+        see(hasContentDescription("Add by RSS link"))
+        tap(hasText("Library"))
+        tap(hasText("Queue"))
+        waitForOrder("Vienna", "Oslo", "Beans")
+        compose.onNode(hasContentDescription("Reorder Beans")).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -13.dp.toPx())) }
+            up()
+        }
+        waitForOrder("Beans", "Vienna", "Oslo")
+        tap(hasContentDescription("Remove Vienna from queue"))
+        see("Removed from queue")
+        waitForOrder("Beans", "Oslo")
+        tap(hasText("Undo"))
+        waitForOrder("Beans", "Vienna", "Oslo")
+
+        // An episode from outside the queue ends, and the queue takes over.
+        tap(hasText("Home"))
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        skipToTheEndOf("Lisbon")
+        see(hasText("Beans") and hasAnyAncestor(hasTestTag("player")))
+        see(inPlayer("Pause"))
+        skipToTheEndOf("Beans")
+        see(hasText("Vienna") and hasAnyAncestor(hasTestTag("player")))
+        tap(inPlayer("Pause"))
+        tap(inPlayer("Queue"))
+        waitForOrder("Vienna", "Oslo")
+
+        tap(hasContentDescription("More options"))
+        tap(hasText("Clear queue"))
+        see("Nothing queued")
+        tap(hasText("Undo"))
+        waitForOrder("Vienna", "Oslo")
+    }
+
+    @Test fun journey5_listenOffline() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        tap(hasContentDescription("Download Lisbon"))
+        see(hasContentDescription("Remove download of Lisbon"))
+        feeds.audioOffline = true
+
+        // Close the app completely and come back without a connection.
+        app.close()
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Downloads"))
+        see("Lisbon")
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        see(hasContentDescription("Pause Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to move") { elapsed() >= 2 }
+        tap(inPlayer("Pause"))
+        see(inPlayer("Play"))
+        app.close()
+        launch()
+
+        tap(hasContentDescription("Remove download of Lisbon"))
+        see("Removed 1 download")
+        see(hasContentDescription("Download Lisbon"))
+        tap(hasText("Undo"))
+        see(hasContentDescription("Remove download of Lisbon"))
+        tap(hasText("Library"))
+        tap(hasText("Downloads"))
+        tap(hasContentDescription("More options"))
+        tap(hasText("Remove all"))
+        see("No downloads")
+    }
+
+    @Test fun journey5_newEpisodesDownloadThemselves() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30)))
+        tap(hasContentDescription("Settings"))
+        see("After 24 hours")
+        tap(hasText("Auto Downloading"))
+        tap(hasText("Only on Wi-Fi", substring = true))
+        tap(hasText("Night Trains"))
+        tap(hasContentDescription("Back"))
+        see("On for 1 of 1 podcast")
+        tap(hasContentDescription("Back"))
+        see(hasContentDescription("Download Lisbon"))
+
+        feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Lisbon", 30))
+        compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
+        see(hasContentDescription("Remove download of Oslo"))
+        see(hasContentDescription("Download Lisbon"))
+    }
+
+    /** Opens the player if need be, and drags the bar to just before the end. */
+    private fun skipToTheEndOf(title: String) {
+        see(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
+        if (compose.onAllNodes(hasTestTag("player")).fetchSemanticsNodes().isEmpty()) {
+            tap(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
+        }
+        see(hasText(title) and hasAnyAncestor(hasTestTag("player")))
+        waitFor("the audio to move") { elapsed() >= 1 }
+        compose.onNode(hasContentDescription("Position")).performSemanticsAction(SemanticsActions.SetProgress) { seek -> seek(0.997f) }
+    }
+
+    /** The queue shows exactly these, top to bottom. */
+    private fun waitForOrder(vararg titles: String) = waitFor("the queue to be ${titles.toList()}") {
+        val handles = compose.onAllNodes(hasContentDescription("Reorder", substring = true)).fetchSemanticsNodes()
+        handles.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first() } ==
+            titles.map { "Reorder $it" }
     }
 
     private fun subscribe(link: String) {

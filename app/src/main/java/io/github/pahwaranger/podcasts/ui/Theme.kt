@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -41,6 +42,10 @@ private val PlainDark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF2B3135), surfaceContainerHighest = Color(0xFF363C41),
     outline = Color(0xFF8A9298), outlineVariant = Color(0xFF3B4247), error = Color(0xFFFFB4AB),
 )
+
+/** Green for what is done: queued, or on the phone. */
+val doneColor: Color
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF6FD787) else Color(0xFF1F8E3E)
 
 private val GoogleSans = FontFamily(
     Font(R.font.google_sans_regular, FontWeight.Normal),

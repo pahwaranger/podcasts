@@ -6,12 +6,19 @@ import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.directory.PodcastDirectory
 import io.github.pahwaranger.podcasts.directory.RecentSearches
+import io.github.pahwaranger.podcasts.download.DownloadJobs
+import io.github.pahwaranger.podcasts.download.Downloads
+import io.github.pahwaranger.podcasts.download.RegularCheck
+import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -25,7 +32,12 @@ open class PodcastsApp : Application() {
     val dao by lazy { database.podcasts() }
     val progress by lazy { ProgressRecorder(dao) }
     private val http by lazy { OkHttpClient() }
-    val repository by lazy { PodcastRepository(dao, http) }
+    val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+    protected open val downloadJobs: DownloadJobs by lazy { WorkDownloadJobs(this) }
+
+    /** Kept out of backups, which are too small for audio. */
+    val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs) }
+    val repository by lazy { PodcastRepository(dao, http, downloads::addNew) }
 
     /** Tests point this at a server of their own before the directory is first used. */
     internal var directoryUrl = "https://itunes.apple.com/"
@@ -35,6 +47,14 @@ open class PodcastsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { dao.forgetPreviews() }
+        scope.launch {
+            downloads.resume()
+            dao.forgetPreviews()
+        }
+        scope.launch {
+            combine(settings.autoDownload.flow, settings.wifiOnly.flow, dao.shows()) { on, wifiOnly, shows ->
+                if (on && shows.any { it.autoDownload }) RegularCheck.On(wifiOnly) else RegularCheck.Off
+            }.distinctUntilChanged().collect(downloadJobs::checkRegularly)
+        }
     }
 }

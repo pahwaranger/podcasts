@@ -70,7 +70,7 @@ fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainBar() = CenterAlignedTopAppBar(
+fun MainBar(onSettings: () -> Unit) = CenterAlignedTopAppBar(
     title = {
         Text(
             stringResource(R.string.app_name),
@@ -78,6 +78,7 @@ fun MainBar() = CenterAlignedTopAppBar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     },
+    actions = { IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onClick = onSettings) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,9 +134,7 @@ fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.s
 
 /** One episode in a feed: who and when, the title, two lines of notes, and the play button. */
 @Composable
-fun EpisodeCard(
-    row: EpisodeWithShow, playing: Boolean, now: Long, onToggle: () -> Unit, onShow: () -> Unit, onOpen: () -> Unit,
-) {
+fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit) {
     val episode = row.episode
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -154,14 +153,14 @@ fun EpisodeCard(
                 }
             }
             EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
-            PlayPill(episode, playing, Modifier.padding(start = 16.dp, top = 9.dp), onToggle)
+            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, top = 9.dp))
         }
     }
 }
 
 /** One episode on its own show's page, where naming the show again would be noise. */
 @Composable
-fun CatalogueCard(episode: Episode, playing: Boolean, now: Long, onToggle: () -> Unit, onOpen: () -> Unit) {
+fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.padding(bottom = 10.dp)) {
@@ -171,7 +170,7 @@ fun CatalogueCard(episode: Episode, playing: Boolean, now: Long, onToggle: () ->
                 }
                 EpisodeText(episode)
             }
-            PlayPill(episode, playing, Modifier.padding(start = 16.dp, top = 9.dp), onToggle)
+            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, top = 9.dp))
         }
     }
 }

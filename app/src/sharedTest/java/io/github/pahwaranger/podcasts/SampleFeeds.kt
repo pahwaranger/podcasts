@@ -24,6 +24,9 @@ class SampleFeeds : ExternalResource() {
     private val feeds = ConcurrentHashMap<String, String>()
     private val listed = CopyOnWriteArrayList<Listing>()
 
+    /** Makes every episode impossible to stream or download, as if the connection had gone. */
+    @Volatile var audioOffline = false
+
     private class Listing(val name: String, val episodes: List<SampleEpisode>)
 
     override fun before() {
@@ -36,6 +39,7 @@ class SampleFeeds : ExternalResource() {
                     path == "/search" -> MockResponse(body = search(request.url))
                     path == "/lookup" -> MockResponse(body = results(listed.map(::show) + listed.map { found(it, it.episodes.first()) }))
                     "/rss/toppodcasts/" in path -> MockResponse(body = chart())
+                    path.endsWith(".wav") && audioOffline -> MockResponse(code = 503)
                     path.endsWith(".wav") -> audio(request.headers["Range"])
                     path == "/page" -> MockResponse(body = "<html><body>Just a web page</body></html>")
                     else -> MockResponse(code = 404)
@@ -116,6 +120,7 @@ class SampleFeeds : ExternalResource() {
             .code(if (range == null) 200 else 206)
             .addHeader("Content-Type", "audio/wav")
             .addHeader("Accept-Ranges", "bytes")
+            .addHeader("ETag", "\"silence\"")
             .body(Buffer().write(wav, start, end - start + 1))
         if (range != null) response.addHeader("Content-Range", "bytes $start-$end/${wav.size}")
         return response.build()

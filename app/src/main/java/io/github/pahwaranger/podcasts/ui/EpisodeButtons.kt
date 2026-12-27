@@ -1,0 +1,100 @@
+package io.github.pahwaranger.podcasts.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.Download
+import io.github.pahwaranger.podcasts.data.DownloadState
+import io.github.pahwaranger.podcasts.data.Episode
+
+/** What the buttons under any episode show and do, wherever it is listed. */
+class EpisodeActions(
+    val playingId: Long?,
+    val queued: Set<Long>,
+    val downloads: Map<Long, Download>,
+    val progress: Map<Long, Float>,
+    val onToggle: (Long) -> Unit,
+    val onQueue: (Long) -> Unit,
+    val onDownload: (Long) -> Unit,
+) {
+    fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
+
+    /** For an episode that may not be stored yet. [withId] finds its id once a button is pressed. */
+    fun status(id: Long?, withId: ((Long) -> Unit) -> Unit) = EpisodeStatus(
+        playing = id != null && id == playingId,
+        queued = id in queued,
+        download = downloads[id],
+        progress = progress[id],
+        onToggle = { withId(onToggle) },
+        onQueue = { withId(onQueue) },
+        onDownload = { withId(onDownload) },
+    )
+}
+
+class EpisodeStatus(
+    val playing: Boolean,
+    val queued: Boolean,
+    val download: Download?,
+    val progress: Float?,
+    val onToggle: () -> Unit,
+    val onQueue: () -> Unit,
+    val onDownload: () -> Unit,
+)
+
+/** Play, queue and download. */
+@Composable
+fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        PlayPill(episode, status.playing, Modifier.padding(end = 4.dp), status.onToggle)
+        SmallButton(
+            if (status.queued) R.drawable.ic_check_circle_filled else R.drawable.ic_playlist_add,
+            stringResource(if (status.queued) R.string.remove_from_queue else R.string.add_to_queue, episode.title),
+            if (status.queued) doneColor else MaterialTheme.colorScheme.primary,
+            status.onQueue,
+        )
+        DownloadButton(episode, status)
+    }
+}
+
+@Composable
+private fun DownloadButton(episode: Episode, status: EpisodeStatus) {
+    val title = episode.title
+    val blue = MaterialTheme.colorScheme.primary
+    when (status.download?.state) {
+        null -> SmallButton(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_episode, title), blue, status.onDownload)
+        DownloadState.DONE ->
+            SmallButton(R.drawable.ic_arrow_circle_down_filled, stringResource(R.string.remove_download, title), doneColor, status.onDownload)
+        DownloadState.FAILED, DownloadState.NO_SPACE ->
+            SmallButton(R.drawable.ic_error, stringResource(R.string.retry_download, title), MaterialTheme.colorScheme.error, status.onDownload)
+        DownloadState.WAITING -> {
+            val label = stringResource(R.string.cancel_download, title)
+            IconButton(status.onDownload, Modifier.semantics { contentDescription = label }) {
+                CircularProgressIndicator(
+                    progress = { status.progress ?: 0f }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, gapSize = 0.dp,
+                )
+                Box(Modifier.size(6.dp).background(blue))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallButton(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit) =
+    IconButton(onClick) { Icon(painterResource(icon), label, tint = tint) }

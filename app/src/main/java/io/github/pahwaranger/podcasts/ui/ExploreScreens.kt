@@ -63,21 +63,24 @@ import io.github.pahwaranger.podcasts.directory.FoundShow
 class FoundActions(
     val subscribed: Set<String>,
     val subscribing: Set<String>,
-    val playing: Episode?,
+    /** The stored episode that a found one is, if it is playing, queued or downloaded. */
+    val stored: (FoundEpisode) -> Episode?,
+    val episodes: EpisodeActions,
     val now: Long,
     val onShow: (feedUrl: String) -> Unit,
     val onSubscribe: (feedUrl: String) -> Unit,
-    val onEpisode: (FoundEpisode) -> Unit,
-    val onToggle: (FoundEpisode) -> Unit,
+    /** Stores the episode if need be, then does something with its id. */
+    val withEpisode: (FoundEpisode, (Long) -> Unit) -> Unit,
+    val onOpen: (Long) -> Unit,
 )
 
 @Composable
-fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit) {
+fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSettings: () -> Unit, onSearch: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadPopular() }
     Column(Modifier.fillMaxSize()) {
-        MainBar()
-        LazyColumn(Modifier.fillMaxSize()) {
+        MainBar(onSettings)
+        LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
             item {
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 Row(
@@ -114,11 +117,11 @@ fun SearchScreen(model: ExploreViewModel, actions: FoundActions, onBack: () -> U
     // Coming back from a show, the results matter more than the keyboard.
     LaunchedEffect(Unit) { if (model.query.text.isEmpty()) focus.requestFocus() }
     val kept = FoundActions(
-        actions.subscribed, actions.subscribing, actions.playing, actions.now,
+        actions.subscribed, actions.subscribing, actions.stored, actions.episodes, actions.now,
         onShow = { model.keepSearch(); actions.onShow(it) },
         onSubscribe = { model.keepSearch(); actions.onSubscribe(it) },
-        onEpisode = { model.keepSearch(); actions.onEpisode(it) },
-        onToggle = { model.keepSearch(); actions.onToggle(it) },
+        withEpisode = { found, action -> model.keepSearch(); actions.withEpisode(found, action) },
+        onOpen = actions.onOpen,
     )
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -261,12 +264,9 @@ private fun SubscribeDot(show: FoundShow, actions: FoundActions) {
 
 @Composable
 private fun FoundCard(found: FoundEpisode, actions: FoundActions) = EpisodeCard(
-    remember(found) { found.toRow() }, found.isSameAs(actions.playing), actions.now,
-    onToggle = { actions.onToggle(found) },
+    remember(found) { found.toRow() },
+    actions.episodes.status(actions.stored(found)?.id) { action -> actions.withEpisode(found, action) },
+    actions.now,
     onShow = { actions.onShow(found.feedUrl) },
-    onOpen = { actions.onEpisode(found) },
+    onOpen = { actions.withEpisode(found, actions.onOpen) },
 )
-
-/** The directory and the feed can disagree on the audio address, when either adds tracking to it. */
-private fun FoundEpisode.isSameAs(episode: Episode?) =
-    episode != null && (episode.guid == guid || episode.audioUrl == audioUrl)

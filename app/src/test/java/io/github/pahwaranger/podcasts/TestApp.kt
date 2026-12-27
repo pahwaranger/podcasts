@@ -3,9 +3,12 @@ package io.github.pahwaranger.podcasts
 import androidx.room.Room
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
+import io.github.pahwaranger.podcasts.download.DownloadJobs
+import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,7 +20,8 @@ import kotlinx.coroutines.launch
 /** The app as the tests on simulated Android run it: nothing on disk, and no sound. */
 class TestApp : PodcastsApp() {
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
-    override val playback: Playback by lazy { SilentPlayback(dao, progress) }
+    override val playback: Playback by lazy { SilentPlayback(dao, progress, settings) }
+    override val downloadJobs = PromptDownloads { downloads.fetch(it) }
 
     override fun onTerminate() {
         database.close()
@@ -25,8 +29,26 @@ class TestApp : PodcastsApp() {
     }
 }
 
-/** Counts time ten times faster than real, and saves your place the way the real player does. */
-class SilentPlayback(private val dao: PodcastDao, private val progress: ProgressRecorder) : Playback {
+/** Downloads straight away, as if there were always a connection. */
+class PromptDownloads(private val fetch: suspend (Long) -> Boolean) : DownloadJobs {
+    private val scope = CoroutineScope(Dispatchers.IO)
+    private val running = ConcurrentHashMap<Long, Job>()
+    var check: RegularCheck = RegularCheck.Off
+        private set
+
+    override fun start(episodeId: Long, wifiOnly: Boolean, restart: Boolean) {
+        running.put(episodeId, scope.launch { while (!fetch(episodeId)) delay(100) })?.cancel()
+    }
+
+    override fun cancel(episodeId: Long) { running.remove(episodeId)?.cancel() }
+
+    override fun checkRegularly(check: RegularCheck) { this.check = check }
+}
+
+/** Counts time ten times faster than real. Saves your place and plays the queue the way the real player does. */
+class SilentPlayback(
+    private val dao: PodcastDao, private val progress: ProgressRecorder, private val settings: Settings,
+) : Playback {
     override val state = MutableStateFlow(PlaybackState())
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
     private var ticking: Job? = null
@@ -44,9 +66,18 @@ class SilentPlayback(private val dao: PodcastDao, private val progress: Progress
                 while (true) {
                     delay(50)
                     state.value = state.value.run { copy(positionMs = positionMs + 500) }
+                    if (state.value.run { positionMs >= (durationMs ?: Long.MAX_VALUE) }) break
                 }
+                finish()
             }
         }
+    }
+
+    private suspend fun finish() {
+        progress.finish(state.value.episodeId!!)
+        state.value = PlaybackState()
+        val next = dao.queue().first().firstOrNull()
+        if (next != null && settings.playNext.value) play(next.episode.id)
     }
 
     override fun pause() {

@@ -50,13 +50,12 @@ import io.github.pahwaranger.podcasts.feed.notesHtml
 @Composable
 fun ShowScreen(
     page: Load<ShowPage>,
-    playingId: Long?,
+    actions: EpisodeActions,
     subscribing: Boolean,
     now: Long,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onSubscribe: () -> Unit,
-    onToggle: (Long) -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -67,10 +66,7 @@ fun ShowScreen(
             is Load.Done -> LazyColumn(Modifier.fillMaxSize().testTag("show")) {
                 item(key = "about") { AboutShow(page.value.show, subscribing, onSubscribe) }
                 items(page.value.episodes, key = { it.id }) { episode ->
-                    CatalogueCard(
-                        episode, playingId == episode.id, now,
-                        onToggle = { onToggle(episode.id) }, onOpen = { onEpisode(episode.id) },
-                    )
+                    CatalogueCard(episode, actions.status(episode.id), now, onOpen = { onEpisode(episode.id) })
                 }
                 if (page.value.episodes.isEmpty()) item(key = "none") { Empty(stringResource(R.string.no_episodes), "") }
             }
@@ -115,9 +111,7 @@ private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit)
 }
 
 @Composable
-fun EpisodeScreen(
-    page: EpisodePage?, playing: Boolean, now: Long, onBack: () -> Unit, onShow: (String) -> Unit, onToggle: () -> Unit,
-) {
+fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onShow: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("", onBack)
         if (page == null) return@Column
@@ -143,7 +137,7 @@ fun EpisodeScreen(
                     episode.title, Modifier.padding(top = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                PlayPill(episode, playing, Modifier.padding(top = 9.dp), onToggle)
+                EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
                 Notes(episode.notes)
             }
         }

@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +47,11 @@ import io.github.pahwaranger.podcasts.data.Show
 @Composable
 fun HomeScreen(
     home: HomeState?,
-    playingId: Long?,
+    actions: EpisodeActions,
     refreshing: Boolean,
     now: Long,
     onRefresh: () -> Unit,
-    onToggle: (Long) -> Unit,
+    onSettings: () -> Unit,
     onMore: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
@@ -58,7 +59,7 @@ fun HomeScreen(
     onEpisode: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        MainBar()
+        MainBar(onSettings)
         if (home == null) return@Column
         if (home.shows.isEmpty()) {
             NoSubscriptions(onFind, onImport)
@@ -69,8 +70,7 @@ fun HomeScreen(
                 item(key = "shows") { Carousel(home.shows, onMore, onShow) }
                 items(home.episodes, key = { it.episode.id }) { row ->
                     EpisodeCard(
-                        row, playingId == row.episode.id, now,
-                        onToggle = { onToggle(row.episode.id) },
+                        row, actions.status(row.episode.id), now,
                         onShow = { onShow(row.showFeedUrl) },
                         onOpen = { onEpisode(row.episode.id) },
                     )
@@ -129,22 +129,29 @@ private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit, onShow: (String)
 }
 
 @Composable
-fun LibraryScreen(onSubscriptions: () -> Unit) {
+fun LibraryScreen(onSettings: () -> Unit, onSubscriptions: () -> Unit, onQueue: () -> Unit, onDownloads: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        MainBar()
+        MainBar(onSettings)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onSubscriptions).padding(horizontal = 17.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            val tint = MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(painterResource(R.drawable.ic_subscriptions), null, tint = tint)
-            Text(stringResource(R.string.subscriptions), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = tint)
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LibraryRow(R.drawable.ic_subscriptions, stringResource(R.string.subscriptions), onSubscriptions)
+        LibraryRow(R.drawable.ic_playlist_add, stringResource(R.string.queue), onQueue)
+        LibraryRow(R.drawable.ic_arrow_circle_down, stringResource(R.string.downloads), onDownloads)
     }
+}
+
+@Composable
+private fun LibraryRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onClick).padding(horizontal = 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        val tint = MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(painterResource(icon), null, tint = tint)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = tint)
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

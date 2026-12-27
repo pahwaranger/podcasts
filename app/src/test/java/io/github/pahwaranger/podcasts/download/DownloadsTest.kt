@@ -1,0 +1,280 @@
+package io.github.pahwaranger.podcasts.download
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.data.Download
+import io.github.pahwaranger.podcasts.data.DownloadState
+import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.data.Show
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DownloadsTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val app = ApplicationProvider.getApplicationContext<TestApp>()
+    private val dao = app.dao
+    private val server = MockWebServer()
+    private val jobs = Jobs()
+    private var now = 1_000 * DAY
+    private val downloads by lazy { Downloads(dao, OkHttpClient(), folder.root, app.settings, jobs) { now } }
+    private val audio = ByteArray(500_000) { (it % 251).toByte() }
+
+    /** Notes what was asked for, and leaves the fetching to each test. */
+    private class Jobs : DownloadJobs {
+        val started = mutableListOf<Pair<Long, Boolean>>()
+        val cancelled = mutableListOf<Long>()
+        override fun start(episodeId: Long, wifiOnly: Boolean, restart: Boolean) { started += episodeId to wifiOnly }
+        override fun cancel(episodeId: Long) { cancelled += episodeId }
+        override fun checkRegularly(check: RegularCheck) = Unit
+    }
+
+    @Before fun start() = server.start()
+
+    @After fun stop() = server.close()
+
+    private suspend fun store(vararg titles: String): List<Long> {
+        val episodes = titles.map { Episode(0, 0, it, it, "", "", server.url("/$it.mp3").toString(), 1, null) }
+        val show = Show(feedUrl = "https://a.com/f", title = "Tides", author = "", description = "", imageUrl = null)
+        return dao.episodesOf(dao.addShow(show, episodes).id).map { it.id }
+    }
+
+    private suspend fun state(id: Long) = dao.downloadsOf(listOf(id)).firstOrNull()?.state
+
+    private fun part(from: Int = 0, version: String? = "\"v1\"") = MockResponse.Builder()
+        .code(if (from == 0) 200 else 206)
+        .body(Buffer().write(audio, from, audio.size - from))
+        .apply {
+            if (version != null) addHeader("ETag", version)
+            if (from > 0) addHeader("Content-Range", "bytes $from-${audio.size - 1}/${audio.size}")
+        }
+
+    private fun cutShort(version: String? = "\"v1\"") = part(version = version).onResponseBody(SocketEffect.CloseSocket()).build()
+
+    private suspend fun finish(id: Long) {
+        server.enqueue(part().build())
+        downloads.add(listOf(id))
+        assertTrue(downloads.fetch(id))
+    }
+
+    @Test fun `a download ends up on the phone, whole`() = runTest {
+        val (id) = store("a")
+        assertNull(downloads.file(id))
+        finish(id)
+        assertArrayEquals(audio, downloads.file(id)!!.readBytes())
+        assertEquals(DownloadState.DONE, state(id))
+        assertEquals(listOf("$id"), folder.root.list()!!.toList())
+        assertEquals(emptyMap<Long, Float>(), downloads.progress.value)
+    }
+
+    @Test fun `a broken download carries on where it stopped`() = runTest {
+        val (id) = store("a")
+        downloads.add(listOf(id))
+        server.enqueue(cutShort())
+        assertFalse(downloads.fetch(id))
+        assertNull("Half an episode must not look finished", downloads.file(id))
+        assertEquals(DownloadState.WAITING, state(id))
+        val have = File(folder.root, "$id.part").length().toInt()
+        assertTrue("Kept $have bytes", have > 0)
+
+        server.enqueue(part(from = have).build())
+        assertTrue(downloads.fetch(id))
+        server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals("bytes=$have-", second.headers["Range"])
+        assertEquals("\"v1\"", second.headers["If-Range"])
+        assertArrayEquals(audio, downloads.file(id)!!.readBytes())
+    }
+
+    @Test fun `a broken download starts over when the audio has changed`() = runTest {
+        val (id) = store("a")
+        downloads.add(listOf(id))
+        server.enqueue(cutShort())
+        downloads.fetch(id)
+        // The server sends the whole new copy, not the rest of the old one.
+        server.enqueue(part(version = "\"v2\"").build())
+        assertTrue(downloads.fetch(id))
+        assertArrayEquals(audio, downloads.file(id)!!.readBytes())
+    }
+
+    @Test fun `a server that can't carry on gets five tries`() = runTest {
+        val (id) = store("a")
+        downloads.add(listOf(id))
+        repeat(Downloads.MOST_FAILURES) { server.enqueue(cutShort(version = null)) }
+        assertEquals(listOf(false, false, false, false, true), List(Downloads.MOST_FAILURES) { downloads.fetch(id) })
+        assertEquals(DownloadState.FAILED, state(id))
+    }
+
+    @Test fun `missing audio and web pages fail at once, and can be tried again`() = runTest {
+        val (id) = store("a")
+        downloads.add(listOf(id))
+        server.enqueue(MockResponse(code = 404))
+        assertTrue(downloads.fetch(id))
+        assertEquals(DownloadState.FAILED, state(id))
+
+        downloads.add(listOf(id))
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("Sign in").build())
+        assertTrue(downloads.fetch(id))
+        assertEquals(DownloadState.FAILED, state(id))
+
+        finish(id)
+        assertEquals(DownloadState.DONE, state(id))
+    }
+
+    @Test fun `a removed download can come back until it is discarded`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        val removed = downloads.remove(listOf(id))
+        assertEquals(null, state(id))
+        downloads.restore(removed)
+        assertEquals(DownloadState.DONE, state(id))
+        assertEquals(1, server.requestCount)
+
+        downloads.discard(downloads.remove(listOf(id)))
+        assertNull(downloads.file(id))
+    }
+
+    @Test fun `discarding leaves an episode that was downloaded again`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        val removed = downloads.remove(listOf(id))
+        downloads.add(listOf(id))
+        downloads.fetch(id)
+        downloads.discard(removed)
+        assertArrayEquals(audio, downloads.file(id)!!.readBytes())
+    }
+
+    @Test fun `cancelling stops the job and leaves nothing behind`() = runTest {
+        val (id) = store("a")
+        downloads.add(listOf(id))
+        server.enqueue(cutShort())
+        downloads.fetch(id)
+        assertEquals(emptyList<Download>(), downloads.remove(listOf(id)))
+        assertEquals(listOf(id), jobs.cancelled)
+        assertEquals(0, folder.root.list()!!.size)
+        assertTrue("A late job has nothing to do", downloads.fetch(id))
+    }
+
+    @Test fun `only new episodes of chosen shows download themselves`() = runTest {
+        val feeds = MockWebServer().apply { start() }
+        fun feed(vararg days: Int) = MockResponse(
+            body = "<rss><channel><title>Tides</title>" + days.joinToString("") {
+                "<item><guid>$it</guid><title>$it</title><pubDate>${"%02d".format(it)} Jan 2024 00:00:00 GMT</pubDate>" +
+                    "<enclosure url='https://a.com/$it.mp3' type='audio/mpeg'/></item>"
+            } + "</channel></rss>",
+        )
+        val repository = PodcastRepository(dao, OkHttpClient(), downloads::addNew)
+        suspend fun started() = jobs.started.map { (id, _) -> dao.episode(id).first()!!.episode.title }.also { jobs.started.clear() }
+        val link = feeds.url("/f").toString()
+
+        feeds.enqueue(feed(3, 4))
+        repository.subscribe(link)
+        feeds.enqueue(feed(3, 4, 5))
+        repository.refreshAll()
+        assertEquals("The show isn't chosen", emptyList<String>(), started())
+
+        dao.setAutoDownload(dao.allShows().single().id, true)
+        feeds.enqueue(feed(2, 3, 4, 5, 6))
+        // Opening the show's page finds new episodes too.
+        repository.open(link)
+        assertEquals("Not the old one that turned up late", listOf("6"), started())
+
+        feeds.enqueue(feed(6, 7, 8, 9, 10, 11, 12, 13))
+        repository.refreshAll()
+        assertEquals(listOf("13", "12", "11", "10", "9"), started())
+
+        app.settings.autoDownload.set(false)
+        feeds.enqueue(feed(14))
+        repository.refreshAll()
+        assertEquals("Switched off for every show", emptyList<String>(), started())
+        feeds.close()
+    }
+
+    @Test fun `automatic downloads wait for Wi-Fi until you allow mobile data`() = runTest {
+        val (id) = store("a")
+        val show = dao.allShows().single().id
+        dao.setAutoDownload(show, true)
+        downloads.addNew(show, listOf(id))
+        assertEquals(listOf(id to true), jobs.started)
+        downloads.allowMobileData()
+        assertEquals(listOf(id to true, id to false), jobs.started)
+    }
+
+    @Test fun `old downloads clear themselves, unless queued`() = runTest {
+        val (finished, started, queued) = store("a", "b", "c")
+        listOf(finished, started, queued).forEach { finish(it) }
+        dao.addToQueue(queued)
+        dao.markFinished(finished, now)
+        suspend fun left() = dao.downloads().first().map { it.download.episodeId }.toSet()
+
+        now += DAY - 1
+        downloads.tidy()
+        assertEquals(setOf(finished, started, queued), left())
+        now += 2
+        downloads.tidy()
+        assertEquals(setOf(started, queued), left())
+        assertNull(downloads.file(finished))
+
+        // Listening on day 29 starts the 30 days again.
+        now += 28 * DAY
+        dao.saveProgress(started, 5_000, now)
+        now += 29 * DAY
+        downloads.tidy()
+        assertEquals(setOf(started, queued), left())
+        now += 2 * DAY
+        app.settings.keepUnfinishedDays.set(Settings.FOREVER)
+        downloads.tidy()
+        assertEquals(setOf(started, queued), left())
+        app.settings.keepUnfinishedDays.set(30)
+        downloads.tidy()
+        assertEquals(setOf(queued), left())
+    }
+
+    @Test fun `an old episode downloaded again gets its full time`() = runTest {
+        val (id) = store("a")
+        dao.markFinished(id, now - 100 * DAY)
+        finish(id)
+        downloads.tidy()
+        assertEquals(DownloadState.DONE, state(id))
+    }
+
+    @Test fun `a restart carries on, and drops what doesn't match`() = runTest {
+        val (waiting, lost, kept) = store("a", "b", "c")
+        finish(lost)
+        finish(kept)
+        downloads.add(listOf(waiting))
+        jobs.started.clear()
+        File(folder.root, "$lost").delete()
+        File(folder.root, "999").writeText("leftover")
+        File(folder.root, "$waiting.part").writeText("half")
+
+        downloads.resume()
+        assertEquals(listOf(waiting to false), jobs.started)
+        assertEquals(setOf(waiting, kept), dao.downloads().first().map { it.download.episodeId }.toSet())
+        assertEquals(setOf("$kept", "$waiting.part"), folder.root.list()!!.toSet())
+    }
+
+    private companion object {
+        const val DAY = 24 * 3_600_000L
+    }
+}

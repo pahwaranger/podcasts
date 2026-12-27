@@ -9,5 +9,6 @@ class ProgressRecorder(private val dao: PodcastDao, private val now: () -> Long 
         dao.saveProgress(episodeId, positionMs.coerceAtLeast(0), now())
     }
 
-    suspend fun finish(episodeId: Long) = dao.markFinished(episodeId, now())
+    /** Marks it played and takes it off the queue. */
+    suspend fun finish(episodeId: Long) = dao.finishEpisode(episodeId, now())
 }

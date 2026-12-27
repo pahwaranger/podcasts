@@ -14,6 +14,14 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Episode page](episode.png) | ![Nothing found](search-nothing-found.png) | ![Import](import.png) | ![First open](home-empty.png) |
 
+| Library | Queue | Queue, dragging | Downloads |
+| --- | --- | --- | --- |
+| ![Library](library.png) | ![Queue](queue.png) | ![Queue, dragging](queue-dragging.png) | ![Downloads](downloads.png) |
+
+| Downloads menu | Settings | Auto Downloading | Empty queue |
+| --- | --- | --- | --- |
+| ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
+
 | Home, dark | Player, dark | Explore, dark | Episode page, dark |
 | --- | --- | --- | --- |
 | ![Home, dark](home-dark.png) | ![Player, dark](player-dark.png) | ![Explore, dark](explore-dark.png) | ![Episode page, dark](episode-dark.png) |
@@ -21,3 +29,7 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Home, large text | Show page, large text |
 | --- | --- |
 | ![Home, large text](home-large-text.png) | ![Show page, large text](show-large-text.png) |
+
+| Queue, dark | Downloads, dark | Queue, large text |
+| --- | --- | --- |
+| ![Queue, dark](queue-dark.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) |
