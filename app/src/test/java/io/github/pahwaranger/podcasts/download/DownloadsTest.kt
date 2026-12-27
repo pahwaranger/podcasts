@@ -212,11 +212,71 @@ class DownloadsTest {
         repository.refreshAll()
         assertEquals(listOf("13", "12", "11", "10", "9"), started())
 
-        app.settings.autoDownload.set(false)
+        dao.setAutoDownload(dao.allShows().single().id, false)
         feeds.enqueue(feed(14))
         repository.refreshAll()
-        assertEquals("Switched off for every show", emptyList<String>(), started())
+        assertEquals("No longer chosen", emptyList<String>(), started())
+
+        app.settings.autoDownloadAll.set(true)
+        feeds.enqueue(feed(15))
+        repository.refreshAll()
+        assertEquals("Switched on for every show", listOf("15"), started())
+
+        repository.unsubscribe(dao.allShows().single().id)
+        feeds.enqueue(feed(16))
+        repository.open(link)
+        assertEquals("Not subscribed any more", emptyList<String>(), started())
         feeds.close()
+    }
+
+    private suspend fun queue() = dao.queue().first().map { it.episode.title }
+
+    @Test fun `new episodes of chosen shows join the queue, the oldest first`() = runTest {
+        val (old, a, b) = store("1 old", "2 a", "3 b")
+        val show = dao.allShows().single().id
+        dao.addToQueue(old)
+        downloads.addNew(show, listOf(b, a))
+        assertEquals("The show isn't chosen", listOf("1 old"), queue())
+
+        dao.setAutoQueue(show, true)
+        downloads.addNew(show, listOf(b, a))
+        assertEquals(listOf("1 old", "2 a", "3 b"), queue())
+        assertEquals("Queueing alone downloads nothing", emptyList<Pair<Long, Boolean>>(), jobs.started)
+    }
+
+    @Test fun `after a long break only the newest episodes join the queue`() = runTest {
+        val ids = store("1", "2", "3", "4", "5", "6", "7")
+        val show = dao.allShows().single().id
+        dao.setAutoQueue(show, true)
+        downloads.addNew(show, ids.reversed())
+        assertEquals(listOf("3", "4", "5", "6", "7"), queue())
+    }
+
+    @Test fun `episodes that queue themselves download once, whichever setting asks for it`() = runTest {
+        val (a, b) = store("a", "b")
+        val show = dao.allShows().single().id
+        dao.setAutoQueue(show, true)
+        app.settings.autoDownloadQueue.set(true)
+        downloads.addNew(show, listOf(a))
+        assertEquals(listOf(a to true), jobs.started)
+        dao.setAutoDownload(show, true)
+        downloads.addNew(show, listOf(b))
+        assertEquals(listOf(a to true, b to true), jobs.started)
+    }
+
+    @Test fun `queued episodes download only when that is on, and only if they aren't here`() = runTest {
+        val (here, waiting, failed, new) = store("a", "b", "c", "d")
+        finish(here)
+        downloads.add(listOf(waiting))
+        dao.saveDownloads(listOf(Download(failed, DownloadState.FAILED, addedAt = 1)))
+        jobs.started.clear()
+        val all = listOf(here, waiting, failed, new)
+        assertEquals(emptyList<Long>(), downloads.addQueued(all))
+
+        app.settings.autoDownloadQueue.set(true)
+        assertEquals(listOf(failed, new), downloads.addQueued(all))
+        assertEquals(listOf(failed to true, new to true), jobs.started)
+        assertEquals(DownloadState.DONE, state(here))
     }
 
     @Test fun `automatic downloads wait for Wi-Fi until you allow mobile data`() = runTest {

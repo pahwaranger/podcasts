@@ -30,13 +30,30 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.Show
 
-/** The menu of one episode. [onNotes] or [onShow] is null on the page that it would open. */
+/**
+ * The menu of one episode. [onNotes] or [onShow] is null on the page that it would open.
+ * The compact layout has no room for every button, so there the menu has them too.
+ */
 @Composable
-fun EpisodeMenu(row: EpisodeWithShow, onDismiss: () -> Unit, onPlayed: (Boolean) -> Unit, onNotes: (() -> Unit)?, onShow: (() -> Unit)?) {
+fun EpisodeMenu(
+    row: EpisodeWithShow, status: EpisodeStatus, onDismiss: () -> Unit, onPlayed: (Boolean) -> Unit, onNotes: (() -> Unit)?, onShow: (() -> Unit)?,
+) {
     MenuSheet(row.showImageUrl, row.episode.title, row.showTitle, onDismiss) {
+        if (status.compact) {
+            if (status.queued) SheetItem(R.drawable.ic_playlist_remove, stringResource(R.string.menu_unqueue)) { onDismiss(); status.onQueue() }
+            else SheetItem(R.drawable.ic_playlist_add, stringResource(R.string.menu_queue)) { onDismiss(); status.onQueue() }
+            val (icon, label) = when (status.download?.state) {
+                null -> R.drawable.ic_arrow_circle_down to R.string.menu_download
+                DownloadState.DONE -> R.drawable.ic_delete to R.string.menu_remove_download
+                DownloadState.FAILED, DownloadState.NO_SPACE -> R.drawable.ic_replay to R.string.menu_retry_download
+                DownloadState.WAITING -> R.drawable.ic_close to R.string.menu_cancel_download
+            }
+            SheetItem(icon, stringResource(label)) { onDismiss(); status.onDownload() }
+        }
         if (row.episode.played) SheetItem(R.drawable.ic_unpublished, stringResource(R.string.mark_unplayed)) { onPlayed(false) }
         else SheetItem(R.drawable.ic_check_circle, stringResource(R.string.mark_played)) { onPlayed(true) }
         onNotes?.let { SheetItem(R.drawable.ic_notes, stringResource(R.string.episode_notes), it) }

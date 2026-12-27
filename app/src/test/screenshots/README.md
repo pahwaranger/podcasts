@@ -26,9 +26,25 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![History](history.png) | ![Empty history](history-empty.png) | ![Show menu](show-menu.png) |
 
+| Show page, automatic | Auto Downloading, all podcasts |
+| --- | --- |
+| ![Show page, automatic](show-automatic.png) | ![Auto Downloading, all podcasts](auto-downloading-all.png) |
+
 | Downloads menu | Settings | Auto Downloading | Empty queue |
 | --- | --- | --- | --- |
 | ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
+
+| Home, compact | Show page, compact | Queue, compact | Downloads, compact |
+| --- | --- | --- | --- |
+| ![Home, compact](home-compact.png) | ![Show page, compact](show-compact.png) | ![Queue, compact](queue-compact.png) | ![Downloads, compact](downloads-compact.png) |
+
+| Explore, compact | Episode menu, compact | Layout |
+| --- | --- | --- |
+| ![Explore, compact](explore-compact.png) | ![Episode menu, compact](episode-menu-compact.png) | ![Layout](layout.png) |
+
+| Home, compact, dark | Home, compact, large text | Show page, compact, large text |
+| --- | --- | --- |
+| ![Home, compact, dark](home-compact-dark.png) | ![Home, compact, large text](home-compact-large-text.png) | ![Show page, compact, large text](show-compact-large-text.png) |
 
 | Partway through a back swipe | Back swipe, dark | Partway from Library to Home |
 | --- | --- | --- |

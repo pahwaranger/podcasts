@@ -138,6 +138,10 @@ fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: 
     val episode = row.episode
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (status.compact) {
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row)
+            return@Column
+        }
         Column(Modifier.padding(bottom = 10.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onShow).padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 7.dp),
@@ -163,6 +167,10 @@ fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: 
 fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (status.compact) {
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen)
+            return@Column
+        }
         Column(Modifier.padding(bottom = 10.dp)) {
             Column(Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
                 ageLabel(episode.publishedAt, now)?.let {
@@ -194,21 +202,14 @@ private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier) {
 /** The outline is 32 dp tall as in the design, inside a 48 dp touch area. */
 @Composable
 fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
-    val action = stringResource(if (playing) R.string.pause_episode else R.string.play_episode, episode.title)
-    val length = episode.durationMs
-    val label = when {
-        playing -> stringResource(R.string.playing)
-        episode.played -> stringResource(R.string.played)
-        length == null -> stringResource(R.string.play)
-        episode.positionMs > 0 -> stringResource(R.string.time_left, lengthLabel(length - episode.positionMs))
-        else -> lengthLabel(length)
-    }
+    val label = stateLabel(episode, playing) ?: stringResource(R.string.play)
+    val action = playAction(episode, playing)
     Box(
         modifier
             .height(48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onToggle)
-            .semantics { contentDescription = "$action, $label" },
+            .semantics { contentDescription = action },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -220,27 +221,54 @@ fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            val tint = MaterialTheme.colorScheme.primary
-            if (!playing && length != null && episode.positionMs > 0) {
-                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { (episode.positionMs.toFloat() / length).coerceIn(0f, 1f) },
-                        modifier = Modifier.size(19.dp),
-                        strokeWidth = 2.dp,
-                        gapSize = 0.dp,
-                    )
-                    Icon(painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(13.dp), tint)
-                }
-            } else {
-                val icon = when {
-                    playing -> R.drawable.ic_pause_circle
-                    episode.played -> R.drawable.ic_replay
-                    else -> R.drawable.ic_play_circle
-                }
-                Icon(painterResource(icon), null, Modifier.size(22.dp), tint)
-            }
+            PlayIcon(episode, playing, 22.dp)
             Text(label, style = MaterialTheme.typography.titleSmall)
         }
+    }
+}
+
+/** Whether it is playing or played, or else how much there is to hear. Null when the feed gave no length. */
+@Composable
+fun stateLabel(episode: Episode, playing: Boolean): String? {
+    val length = episode.durationMs
+    return when {
+        playing -> stringResource(R.string.playing)
+        episode.played -> stringResource(R.string.played)
+        length == null -> null
+        episode.positionMs > 0 -> stringResource(R.string.time_left, lengthLabel(length - episode.positionMs))
+        else -> lengthLabel(length)
+    }
+}
+
+/** What a play button says to a screen reader. */
+@Composable
+fun playAction(episode: Episode, playing: Boolean): String {
+    val action = stringResource(if (playing) R.string.pause_episode else R.string.play_episode, episode.title)
+    return "$action, ${stateLabel(episode, playing) ?: stringResource(R.string.play)}"
+}
+
+/** A play sign in a circle, which fills up as you listen. */
+@Composable
+fun PlayIcon(episode: Episode, playing: Boolean, size: Dp) {
+    val tint = MaterialTheme.colorScheme.primary
+    val length = episode.durationMs
+    if (!playing && length != null && episode.positionMs > 0) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { (episode.positionMs.toFloat() / length).coerceIn(0f, 1f) },
+                modifier = Modifier.size(size * 19 / 22),
+                strokeWidth = size / 11,
+                gapSize = 0.dp,
+            )
+            Icon(painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(size * 13 / 22), tint)
+        }
+    } else {
+        val icon = when {
+            playing -> R.drawable.ic_pause_circle
+            episode.played -> R.drawable.ic_replay
+            else -> R.drawable.ic_play_circle
+        }
+        Icon(painterResource(icon), null, Modifier.size(size), tint)
     }
 }
 
@@ -262,14 +290,15 @@ fun dayLabel(at: Long, now: Long): String = when (val day = dayOf(at, now, ZoneI
     is Day.On -> day.date
 }
 
+/** [short] is for a line that has to fit more than the age. */
 @Composable
-fun ageLabel(publishedAt: Long, now: Long): String? {
+fun ageLabel(publishedAt: Long, now: Long, short: Boolean = false): String? {
     val locale = LocalConfiguration.current.locales[0]
     return when (val age = ageOf(publishedAt, now, ZoneId.systemDefault(), locale)) {
         null -> null
         Age.Now -> stringResource(R.string.just_now)
-        is Age.Minutes -> pluralStringResource(R.plurals.minutes_ago, age.count, age.count)
-        is Age.Hours -> pluralStringResource(R.plurals.hours_ago, age.count, age.count)
+        is Age.Minutes -> if (short) stringResource(R.string.minutes_ago_short, age.count) else pluralStringResource(R.plurals.minutes_ago, age.count, age.count)
+        is Age.Hours -> if (short) stringResource(R.string.hours_ago_short, age.count) else pluralStringResource(R.plurals.hours_ago, age.count, age.count)
         is Age.Days -> pluralStringResource(R.plurals.days_ago, age.count, age.count)
         is Age.On -> age.date
     }

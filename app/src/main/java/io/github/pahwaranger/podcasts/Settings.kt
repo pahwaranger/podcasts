@@ -19,9 +19,14 @@ class Setting<T>(initial: T, private val save: (T) -> Unit) {
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
+enum class Layout { COMFORTABLE, COMPACT }
+
 class Settings(private val store: SharedPreferences) {
-    /** Nothing downloads by itself until you also pick a show. */
-    val autoDownload = flag("auto_download", true)
+    /** Downloads the new episodes of every show, whatever each show is set to. */
+    val autoDownloadAll = flag("auto_download_all", false)
+
+    /** Downloads whatever joins the queue. */
+    val autoDownloadQueue = flag("auto_download_queue", false)
     val wifiOnly = flag("wifi_only", true)
     val playNext = flag("play_next", true)
 
@@ -34,6 +39,9 @@ class Settings(private val store: SharedPreferences) {
     val theme = Setting(Theme.entries.firstOrNull { it.name == store.getString("theme", null) } ?: Theme.SYSTEM) {
         store.edit { putString("theme", it.name) }
     }
+    val layout = Setting(Layout.entries.firstOrNull { it.name == store.getString("layout", null) } ?: Layout.COMFORTABLE) {
+        store.edit { putString("layout", it.name) }
+    }
 
     /** History shows only what you listened to after this. The places in those episodes are kept. */
     val historyClearedAt = Setting(store.getLong("history_cleared_at", 0)) { store.edit { putLong("history_cleared_at", it) } }
@@ -43,6 +51,16 @@ class Settings(private val store: SharedPreferences) {
 
     /** Days to keep a download that you haven't finished, counted from when you last played it. */
     val keepUnfinishedDays = number("keep_unfinished_days", 30)
+
+    /**
+     * Older versions had one switch that turned off the downloads of every show. Returns true, once, if it was off:
+     * the shows chosen back then must not start downloading now that the switch is gone.
+     */
+    fun takeOldDownloadsOff(): Boolean {
+        val off = !store.getBoolean("auto_download", true)
+        store.edit { remove("auto_download") }
+        return off
+    }
 
     private fun flag(key: String, default: Boolean) =
         Setting(store.getBoolean(key, default)) { store.edit { putBoolean(key, it) } }

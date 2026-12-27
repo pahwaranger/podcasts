@@ -48,12 +48,26 @@ class Downloads(
         episodeIds.forEach { jobs.start(it, wifiOnly) }
     }
 
-    /** Downloads what has just come out, if the show is set to. */
+    /** Queues and downloads what has just come out, newest first, if the settings or the show say so. */
     suspend fun addNew(showId: Long, episodeIds: List<Long>) {
         val show = dao.show(showId).first() ?: return
-        if (settings.autoDownload.value && show.autoDownload && show.subscribed) {
-            add(episodeIds.take(MOST_AT_ONCE), settings.wifiOnly.value)
-        }
+        if (!show.subscribed) return
+        val newest = episodeIds.take(MOST_AT_ONCE)
+        // The oldest plays first.
+        if (show.autoQueue) newest.reversed().forEach { dao.addToQueue(it) }
+        if (settings.autoDownloadAll.value || show.autoDownload) add(newest, settings.wifiOnly.value)
+        else if (show.autoQueue) addQueued(newest)
+    }
+
+    /**
+     * Downloads episodes that have joined the queue, if the settings say so. Returns those it started, which leaves
+     * out any that are here or on their way.
+     */
+    suspend fun addQueued(episodeIds: List<Long>): List<Long> {
+        if (!settings.autoDownloadQueue.value) return emptyList()
+        val underWay = dao.downloadsOf(episodeIds)
+            .filter { it.state == DownloadState.WAITING || it.state == DownloadState.DONE }.map { it.episodeId }
+        return (episodeIds - underWay.toSet()).also { add(it, settings.wifiOnly.value) }
     }
 
     /** Lets downloads that were waiting for Wi-Fi go ahead. */

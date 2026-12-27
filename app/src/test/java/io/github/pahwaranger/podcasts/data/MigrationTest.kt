@@ -75,6 +75,19 @@ class MigrationTest {
         database.close()
     }
 
+    @Test fun `version 4 keeps its download choices, with nothing set to queue`() = runTest {
+        createVersion(4) {
+            for (id in 5..6) {
+                execSQL("INSERT INTO shows (id, feedUrl, title, author, description, subscribed, autoDownload) VALUES ($id, 'https://a.com/$id', 'Tides', '', '', 1, ${id - 5})")
+            }
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val shows = database.podcasts().allShows().sortedBy { it.id }
+        assertEquals(listOf(false, true), shows.map { it.autoDownload })
+        assertEquals(listOf(false, false), shows.map { it.autoQueue })
+        database.close()
+    }
+
     /** Builds the database as that version of the app did, from the schema saved with it. */
     private fun createVersion(version: Int, fill: SQLiteDatabase.() -> Unit) {
         val schema = JSONObject(File("schemas/${PodcastDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")

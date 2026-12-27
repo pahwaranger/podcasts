@@ -19,7 +19,13 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -276,6 +282,49 @@ class JourneyTest {
         see("You’re all caught up")
     }
 
+    @Test fun journey10_fitMoreOnTheScreen() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        see("Notes for Lisbon")
+        // The message covers the end of Settings.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
+        tap(hasContentDescription("Settings"))
+        compose.onNode(hasText("Layout")).performScrollTo()
+        tap(hasText("Layout"))
+        tap(hasText("Compact"))
+        tap(hasText("Home"))
+        see("Lisbon")
+        compose.onAllNodesWithText("Notes for Lisbon").assertCountEquals(0)
+
+        // What has no button any more is a press away.
+        hold("Lisbon")
+        tap(hasText("Download"))
+        see(hasContentDescription("Downloaded"))
+        hold("Lisbon")
+        tap(hasText("Remove download"))
+        waitFor("the download to go") { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isEmpty() }
+
+        tap(hasContentDescription("Add Lisbon to queue"))
+        tap(hasContentDescription("Add Vienna to queue"))
+        tap(hasText("Library"))
+        // The first tap opens the page that was left open there.
+        tap(hasText("Library"))
+        tap(hasText("Queue"))
+        waitForOrder("Lisbon", "Vienna")
+        hold("Lisbon")
+        tap(hasText("Remove from queue"))
+        waitForOrder("Vienna")
+
+        // The show's page has its switches as chips.
+        tap(hasText("Home"))
+        tap(hasContentDescription("Night Trains", substring = true))
+        tap(hasContentDescription("Auto queue"))
+        see(hasContentDescription("Auto queue") and isSelected())
+        tap(hasContentDescription("Play Vienna", substring = true))
+        see(hasContentDescription("Pause Vienna", substring = true))
+        tap(hasContentDescription("Subscribed"))
+        see("Unsubscribed from Night Trains")
+    }
+
     @Test fun journey10_unsubscribeFromTheList() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
         tap(hasText("More"))
@@ -438,8 +487,8 @@ class JourneyTest {
         val started = System.nanoTime()
         tap(inPlayer("Play"))
         // The sample is all silence. How fast it goes by depends on the phone, and a fast one is soon at the end.
-        // Untrimmed audio never gets ahead of the clock.
-        waitFor("the audio to get 10 seconds ahead of the clock") {
+        // Untrimmed audio never gets ahead of the clock, however long this waits. A slow emulator needs more than the usual time.
+        waitFor("the audio to get 10 seconds ahead of the clock", seconds = 60) {
             val waited = (System.nanoTime() - started) / 1_000_000_000
             compose.onAllNodesWithText("You’re all caught up").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodes(hasTestTag("elapsed")).fetchSemanticsNodes().any { seconds(it) >= before + waited + 10 }
@@ -478,6 +527,8 @@ class JourneyTest {
         // From the show's page, and from a show that you don't subscribe to.
         tap(hasContentDescription("Night Trains", substring = true))
         see("Night Trains team")
+        // The message lies over the bottom of the list, where Oslo is.
+        waitFor("the message to go") { compose.onAllNodesWithText("Added to queue").fetchSemanticsNodes().isEmpty() }
         compose.onNode(hasTestTag("show")).performScrollToNode(hasContentDescription("Add Oslo to queue"))
         tap(hasContentDescription("Add Oslo to queue"))
         tap(hasText("Explore"))
@@ -574,6 +625,65 @@ class JourneyTest {
         see(hasContentDescription("Download Lisbon"))
     }
 
+    @Test fun journey5_newEpisodesOfEveryShowDownloadThemselves() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30)))
+        tap(hasContentDescription("Settings"))
+        tap(hasText("Auto Downloading"))
+        tap(hasText("Only on Wi-Fi", substring = true))
+        tap(hasText("Auto download new episodes"))
+        see(hasText("Night Trains") and isOn() and isNotEnabled())
+        tap(hasContentDescription("Back"))
+        see("On for all podcasts")
+        tap(hasContentDescription("Back"))
+        feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Lisbon", 30))
+        compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
+        see(hasContentDescription("Remove download of Oslo"))
+
+        // The show's page says why its own switch can't be used, and its own choice comes back afterwards.
+        tap(hasContentDescription("Night Trains", substring = true))
+        see(hasText("Auto download new episodes") and hasText("On for all podcasts in Settings") and isOn() and isNotEnabled())
+        tap(hasContentDescription("Back"))
+        tap(hasContentDescription("Settings"))
+        tap(hasText("Auto Downloading"))
+        tap(hasText("Auto download new episodes"))
+        see(hasText("Night Trains") and isOff() and isEnabled())
+    }
+
+    @Test fun journey4_newEpisodesQueueAndDownloadThemselves() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30), SampleEpisode("Vienna", 60)))
+        tap(hasContentDescription("Add Vienna to queue"))
+        tap(hasContentDescription("Settings"))
+        tap(hasText("Auto Downloading"))
+        tap(hasText("Only on Wi-Fi", substring = true))
+        // What is queued already downloads too.
+        tap(hasText("Auto download episodes in your queue"))
+        tap(hasContentDescription("Back"))
+        see("On for your queue")
+        tap(hasContentDescription("Back"))
+        see(hasContentDescription("Remove download of Vienna"))
+
+        tap(hasContentDescription("Night Trains", substring = true))
+        tap(hasText("Auto queue new episodes"))
+        see(hasText("Auto queue new episodes") and isOn())
+        tap(hasContentDescription("Back"))
+        feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Rome", 2), SampleEpisode("Lisbon", 30), SampleEpisode("Vienna", 60))
+        compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
+        see(hasContentDescription("Remove download of Oslo"))
+        see(hasContentDescription("Download Lisbon"))
+
+        // Changing your mind about queueing by hand also takes back the download.
+        tap(hasContentDescription("Add Lisbon to queue"))
+        see(hasContentDescription("Remove download of Lisbon"))
+        tap(hasText("Undo"))
+        see(hasContentDescription("Download Lisbon"))
+
+        tap(hasText("Library"))
+        see(hasContentDescription("Add by RSS link"))
+        tap(hasText("Library"))
+        tap(hasText("Queue"))
+        waitForOrder("Vienna", "Rome", "Oslo")
+    }
+
     /** Opens the player if need be, and drags the bar to just before the end. */
     private fun skipToTheEndOf(title: String) {
         see(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
@@ -650,5 +760,10 @@ class JourneyTest {
         compose.onAllNodes(what)[0].performClick()
     }
 
-    private fun waitFor(what: String, condition: () -> Boolean) = compose.waitUntil(what, 15_000, condition)
+    private fun hold(title: String) {
+        see(title)
+        compose.onAllNodes(hasText(title))[0].performTouchInput { longClick() }
+    }
+
+    private fun waitFor(what: String, seconds: Int = 15, condition: () -> Boolean) = compose.waitUntil(what, seconds * 1_000L, condition)
 }

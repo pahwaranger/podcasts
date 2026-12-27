@@ -77,7 +77,9 @@ sealed interface Message {
     data class Imported(val shows: Int) : Message
     data object NothingToImport : Message
     data object NotASubscriptionList : Message
-    data class AddedToQueue(val episodeId: Long) : Message
+
+    /** [downloading] if that also started a download. */
+    data class AddedToQueue(val episodeId: Long, val downloading: Boolean = false) : Message
     data class RemovedFromQueue(val episodes: List<Queued>) : Message
     data class RemovedDownloads(val downloads: List<Download>) : Message
     data object NothingToRemove : Message
@@ -200,7 +202,10 @@ class PodcastsViewModel(
         viewModelScope.launch {
             when (message) {
                 is Message.Unsubscribed -> repository.resubscribe(message.showId)
-                is Message.AddedToQueue -> dao.removeFromQueue(listOf(message.episodeId))
+                is Message.AddedToQueue -> {
+                    dao.removeFromQueue(listOf(message.episodeId))
+                    if (message.downloading) downloads.discard(downloads.remove(listOf(message.episodeId)))
+                }
                 is Message.RemovedFromQueue -> dao.restoreToQueue(message.episodes)
                 is Message.RemovedDownloads -> downloads.restore(message.downloads)
                 is Message.Marked -> {
@@ -224,7 +229,8 @@ class PodcastsViewModel(
             val queued = dao.queueNow().filter { it.episodeId == episodeId }
             if (queued.isEmpty()) {
                 dao.addToQueue(episodeId)
-                _messages.send(Message.AddedToQueue(episodeId))
+                val downloading = downloads.addQueued(listOf(episodeId)).isNotEmpty()
+                _messages.send(Message.AddedToQueue(episodeId, downloading))
             } else {
                 dao.removeFromQueue(listOf(episodeId))
                 _messages.send(Message.RemovedFromQueue(queued))
@@ -311,6 +317,16 @@ class PodcastsViewModel(
 
     fun setAutoDownload(showId: Long, on: Boolean) {
         viewModelScope.launch { dao.setAutoDownload(showId, on) }
+    }
+
+    fun setAutoQueue(showId: Long, on: Boolean) {
+        viewModelScope.launch { dao.setAutoQueue(showId, on) }
+    }
+
+    /** Turning it on also downloads what is queued already. */
+    fun setAutoDownloadQueue(on: Boolean) {
+        settings.autoDownloadQueue.set(on)
+        if (on) viewModelScope.launch { downloads.addQueued(dao.queueNow().sortedBy { it.position }.map { it.episodeId }) }
     }
 
     fun setWifiOnly(on: Boolean) {

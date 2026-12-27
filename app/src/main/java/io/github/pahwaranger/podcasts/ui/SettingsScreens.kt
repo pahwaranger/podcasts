@@ -35,8 +35,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
@@ -47,7 +49,8 @@ import io.github.pahwaranger.podcasts.data.Show
 fun SettingsScreen(
     settings: Settings, shows: List<Show>, onBack: () -> Unit, onAutoDownloading: () -> Unit, onImport: () -> Unit, onExport: () -> Unit,
 ) {
-    val auto by settings.autoDownload.flow.collectAsStateWithLifecycle()
+    val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
+    val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.settings), onBack)
@@ -56,8 +59,11 @@ fun SettingsScreen(
             val on = shows.count { it.autoDownload }
             SettingRow(
                 stringResource(R.string.auto_downloading),
-                if (auto && on > 0) pluralStringResource(R.plurals.auto_downloading_on, shows.size, on, shows.size)
-                else stringResource(R.string.off),
+                listOfNotNull(
+                    if (all) stringResource(R.string.auto_downloading_all)
+                    else if (on > 0) pluralStringResource(R.plurals.auto_downloading_on, shows.size, on, shows.size) else null,
+                    if (queue) stringResource(R.string.auto_downloading_queue) else null,
+                ).joinToString("\n").ifEmpty { stringResource(R.string.off) },
                 Modifier.clickable(onClick = onAutoDownloading),
             )
             ChoiceRow(R.string.remove_completed, settings.keepCompletedDays, listOf(1, 7, Settings.FOREVER)) { daysLabel(it) }
@@ -76,29 +82,39 @@ fun SettingsScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Section(R.string.appearance)
             ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
+            ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
         }
     }
 }
 
 @Composable
 fun AutoDownloadingScreen(
-    settings: Settings, shows: List<Show>, onBack: () -> Unit, onWifiOnly: (Boolean) -> Unit, onShow: (Long, Boolean) -> Unit,
+    settings: Settings, shows: List<Show>, onBack: () -> Unit, onQueue: (Boolean) -> Unit, onWifiOnly: (Boolean) -> Unit,
+    onShow: (Long, Boolean) -> Unit,
 ) {
-    val auto by settings.autoDownload.flow.collectAsStateWithLifecycle()
+    val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
+    val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val wifiOnly by settings.wifiOnly.flow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.auto_downloading), onBack)
         LazyColumn(Modifier.fillMaxSize().testTag("auto-downloading")) {
             item {
                 Section(R.string.global_settings)
-                SwitchRow(stringResource(R.string.auto_download_new), auto, settings.autoDownload::set)
+                SwitchRow(
+                    stringResource(R.string.auto_download_new), all, settings.autoDownloadAll::set,
+                    stringResource(R.string.auto_download_new_body),
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SwitchRow(stringResource(R.string.wifi_only), wifiOnly, onWifiOnly, enabled = auto)
+                SwitchRow(
+                    stringResource(R.string.auto_download_queue), queue, onQueue, stringResource(R.string.auto_download_queue_body),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow(stringResource(R.string.wifi_only), wifiOnly, onWifiOnly)
                 if (shows.isNotEmpty()) Section(R.string.your_subscriptions)
             }
             items(shows, key = { it.id }) { show ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SwitchRow(show.title, auto && show.autoDownload, { onShow(show.id, it) }, show.author, enabled = auto) {
+                SwitchRow(show.title, all || show.autoDownload, { onShow(show.id, it) }, show.author, enabled = !all) {
                     Artwork(show.imageUrl, 40.dp, corner = 4.dp)
                 }
             }
@@ -115,11 +131,11 @@ private fun Section(title: Int) = Text(
 
 @Composable
 private fun SettingRow(
-    title: String, detail: String, modifier: Modifier = Modifier,
+    title: String, detail: String, modifier: Modifier = Modifier, margin: Dp = 24.dp,
     before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 57.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 57.dp).padding(horizontal = margin, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -135,16 +151,18 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SwitchRow(
-    title: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String = "", enabled: Boolean = true,
+fun SwitchRow(
+    title: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String = "", enabled: Boolean = true, margin: Dp = 24.dp,
     before: @Composable () -> Unit = {},
 ) = SettingRow(
-    title, detail, Modifier.toggleable(on, enabled, Role.Switch, onValueChange = onChange), before,
+    title, detail, Modifier.toggleable(on, enabled, Role.Switch, onValueChange = onChange), margin, before,
 ) { Switch(on, onCheckedChange = null, enabled = enabled) }
 
 /** One of a few choices, picked from a list. */
 @Composable
-private fun <T> ChoiceRow(name: Int, setting: Setting<T>, choices: List<T>, label: @Composable (T) -> String) {
+private fun <T> ChoiceRow(
+    name: Int, setting: Setting<T>, choices: List<T>, detail: (@Composable (T) -> String)? = null, label: @Composable (T) -> String,
+) {
     val title = stringResource(name)
     val chosen by setting.flow.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
@@ -165,7 +183,12 @@ private fun <T> ChoiceRow(name: Int, setting: Setting<T>, choices: List<T>, labe
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         RadioButton(choice == chosen, onClick = null)
-                        Text(label(choice), style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.padding(vertical = if (detail == null) 0.dp else 8.dp)) {
+                            Text(label(choice), style = MaterialTheme.typography.bodyLarge)
+                            if (detail != null) {
+                                Text(detail(choice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
@@ -183,6 +206,22 @@ private fun themeLabel(theme: Theme) = stringResource(
         Theme.SYSTEM -> R.string.theme_system
         Theme.LIGHT -> R.string.theme_light
         Theme.DARK -> R.string.theme_dark
+    },
+)
+
+@Composable
+private fun layoutLabel(layout: Layout) = stringResource(
+    when (layout) {
+        Layout.COMFORTABLE -> R.string.layout_comfortable
+        Layout.COMPACT -> R.string.layout_compact
+    },
+)
+
+@Composable
+private fun layoutBody(layout: Layout) = stringResource(
+    when (layout) {
+        Layout.COMFORTABLE -> R.string.layout_comfortable_body
+        Layout.COMPACT -> R.string.layout_compact_body
     },
 )
 

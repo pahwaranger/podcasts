@@ -9,8 +9,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,7 @@ import coil3.annotation.DelicateCoilApi
 import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
@@ -98,6 +102,18 @@ class ScreenshotTest {
 
     @Test fun showPageSubscribed() { subscribe(); shoot("show-subscribed", waitFor = "Subscriptions") { openShow() } }
 
+    @Test fun showPageAutomatic() {
+        subscribe()
+        shoot("show-automatic", waitFor = "Subscriptions") {
+            app.settings.autoDownloadAll.set(true)
+            openShow()
+            click("Auto queue new episodes")
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("Auto queue new episodes") and isOn()).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
     @Test fun showPageLargeText() { subscribe(); shoot("show-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() } }
 
     @Test fun episodePage() { subscribe(); shoot("episode", waitFor = "Subscriptions") { openEpisode() } }
@@ -147,6 +163,17 @@ class ScreenshotTest {
     @Test fun autoDownloading() {
         subscribe()
         shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading") }
+    }
+
+    @Test fun autoDownloadingAll() {
+        subscribe()
+        shoot("auto-downloading-all", waitFor = "Subscriptions") {
+            autoDownload("tides", "orbit")
+            press("Settings")
+            click("Auto Downloading")
+            click("Auto download new episodes")
+            click("Auto download episodes in your queue")
+        }
     }
 
     @Test fun backSwipe() {
@@ -206,6 +233,56 @@ class ScreenshotTest {
         shoot("player-in-use", waitFor = "Subscriptions") { openPlayer("Forward 10 seconds") }
     }
 
+    @Test fun homeCompact() { compact(); shoot("home-compact", waitFor = "Subscriptions") { download("Why your bread") } }
+
+    @Test fun homeCompactDark() { compact(); shoot("home-compact-dark", dark = true, waitFor = "Subscriptions") { download("Why your bread") } }
+
+    @Test fun homeCompactLargeText() { compact(); shoot("home-compact-large-text", waitFor = "Subscriptions", fontScale = 1.5f) }
+
+    @Test fun exploreCompact() { compact("tides"); shoot("explore-compact") { openExplore() } }
+
+    @Test fun showPageCompact() {
+        compact()
+        shoot("show-compact", waitFor = "Subscriptions") { autoDownload("tides"); download("The lighthouse"); openShow() }
+    }
+
+    @Test fun showPageCompactLargeText() {
+        compact()
+        app.settings.autoDownloadAll.set(true)
+        shoot("show-compact-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() }
+    }
+
+    @Test fun queueCompact() { compact(); shoot("queue-compact", waitFor = "Subscriptions") { openQueue() } }
+
+    @Test fun downloadsCompact() { compact(); shoot("downloads-compact", waitFor = "Subscriptions") { openDownloads() } }
+
+    @Test fun episodeMenuCompact() {
+        compact()
+        shoot("episode-menu-compact", waitFor = "Subscriptions") {
+            compose.onNode(hasText("Why your bread costs more")).performTouchInput { longClick() }
+            await("Mark as played")
+        }
+    }
+
+    @Test fun layoutChoice() {
+        subscribe()
+        shoot("layout", waitFor = "Subscriptions") {
+            press("Settings")
+            compose.onNode(hasText("Layout")).performScrollTo()
+            click("Layout")
+        }
+    }
+
+    private fun compact(vararg only: String) {
+        subscribe(*only)
+        app.settings.layout.set(Layout.COMPACT)
+    }
+
+    private fun download(title: String) {
+        runBlocking { app.dao.saveDownloads(listOf(Download(id(title), DownloadState.DONE, addedAt = 1))) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private fun openSpeed() {
         app.settings.speed.set(1.5f)
         app.settings.trimSilence.set(true)
@@ -263,7 +340,7 @@ class ScreenshotTest {
         app.downloads.progress.value = mapOf(loading to 0.45f)
         click("Library")
         click("Downloads")
-        await("Couldn’t download")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Couldn’t download", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @OptIn(ExperimentalRoborazziApi::class)

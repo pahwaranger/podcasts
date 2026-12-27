@@ -144,6 +144,11 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        /** An episode that is paused while it still loads never counted as playing, but it is the last one you chose. */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) save(player)
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
         ) {

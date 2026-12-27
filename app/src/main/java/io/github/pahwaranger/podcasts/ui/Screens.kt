@@ -69,7 +69,7 @@ fun HomeScreen(
         }
         PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
-                item(key = "shows") { Carousel(home.shows, onMore, onShow) }
+                item(key = "shows") { Carousel(home.shows, actions.compact, onMore, onShow) }
                 items(home.episodes, key = { it.episode.id }) { row ->
                     EpisodeCard(
                         row, actions.status(row.episode.id), now,
@@ -97,26 +97,26 @@ private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit) {
 }
 
 @Composable
-private fun Carousel(shows: List<HomeShow>, onMore: () -> Unit, onShow: (String) -> Unit) {
+private fun Carousel(shows: List<HomeShow>, compact: Boolean, onMore: () -> Unit, onShow: (String) -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(if (compact) 44.dp else 50.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.subscriptions),
                 Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             )
             TextButton(onClick = onMore) { Text(stringResource(R.string.more)) }
         }
         LazyRow(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = if (compact) 12.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 8.dp),
         ) {
             items(shows, key = { it.show.id }) { (show, hasNew) ->
                 val label = if (hasNew) stringResource(R.string.has_new, show.title) else show.title
                 Box(
                     Modifier.clickable(role = Role.Button) { onShow(show.feedUrl) }.semantics { contentDescription = label },
                 ) {
-                    Artwork(show.imageUrl, 84.dp)
+                    Artwork(show.imageUrl, if (compact) 56.dp else 84.dp)
                     if (hasNew) {
                         Box(
                             Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).size(17.dp)

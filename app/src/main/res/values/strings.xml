@@ -90,6 +90,8 @@
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
+    <string name="minutes_ago_short">%1$d min ago</string>
+    <string name="hours_ago_short">%1$d hr ago</string>
     <string name="just_now">Just now</string>
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d hr</string>
@@ -112,6 +114,14 @@
     <string name="cancel_download">Cancel download of %1$s</string>
     <string name="remove_download">Remove download of %1$s</string>
     <string name="retry_download">Couldn’t download %1$s. Try again</string>
+    <string name="menu_queue">Add to queue</string>
+    <string name="menu_unqueue">Remove from queue</string>
+    <string name="menu_download">Download</string>
+    <string name="menu_cancel_download">Cancel download</string>
+    <string name="menu_remove_download">Remove download</string>
+    <string name="menu_retry_download">Try the download again</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="downloading">Downloading</string>
     <string name="download_waiting">Waiting to download</string>
     <string name="download_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="download_failed">Couldn’t download</string>
@@ -133,6 +143,8 @@
         <item quantity="one">On for %1$d of %2$d podcast</item>
         <item quantity="other">On for %1$d of %2$d podcasts</item>
     </plurals>
+    <string name="auto_downloading_all">On for all podcasts</string>
+    <string name="auto_downloading_queue">On for your queue</string>
     <string name="remove_completed">Remove completed episodes</string>
     <string name="remove_unfinished">Remove unfinished episodes</string>
     <string name="never">Never</string>
@@ -146,6 +158,15 @@
     <string name="play_next_body">Start the next episode when one ends</string>
     <string name="global_settings">Global settings</string>
     <string name="auto_download_new">Auto download new episodes</string>
+    <string name="auto_download_new_body">From every podcast you subscribe to</string>
+    <string name="auto_download_by_settings">On for all podcasts in Settings</string>
+    <string name="auto">Auto</string>
+    <string name="auto_download">Auto download</string>
+    <string name="auto_download_chip_by_settings">Auto download is on for all podcasts in Settings</string>
+    <string name="auto_queue">Auto queue</string>
+    <string name="auto_queue_new">Auto queue new episodes</string>
+    <string name="auto_download_queue">Auto download episodes in your queue</string>
+    <string name="auto_download_queue_body">Any episode you or a podcast adds to it</string>
     <string name="wifi_only">Only on Wi-Fi or unrestricted mobile data</string>
     <string name="your_subscriptions">Your subscriptions</string>
     <string name="options_for">Options for %1$s</string>
@@ -190,5 +211,10 @@
     <string name="theme_system">Same as phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="layout">Layout</string>
+    <string name="layout_comfortable">Comfortable</string>
+    <string name="layout_comfortable_body">Notes and all buttons on every episode</string>
+    <string name="layout_compact">Compact</string>
+    <string name="layout_compact_body">More episodes at once. Press and hold one for more options.</string>
     <string name="error_sign_in">This feed needs a sign-in. Put your name and password in the link, such as https://name:password@example.com/feed.xml</string>
 </resources>

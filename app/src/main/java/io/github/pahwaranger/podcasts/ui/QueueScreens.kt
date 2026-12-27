@@ -98,8 +98,8 @@ fun QueueScreen(
                 } else {
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 }
-                CompactCard(
-                    row, ageLabel(row.episode.publishedAt, now).orEmpty(), actions.status(id), { onEpisode(id) },
+                ListedCard(
+                    row, ageLabel(row.episode.publishedAt, now, actions.compact).orEmpty(), actions.status(id), { onEpisode(id) },
                     modifier.background(MaterialTheme.colorScheme.surface),
                 ) {
                     Handle(row.episode.title, id, order, rows.map { it.episode.id }, onReorder)
@@ -260,8 +260,8 @@ fun DownloadsScreen(
         LazyColumn(Modifier.fillMaxSize().testTag("downloads")) {
             items(downloads, key = { it.download.episodeId }) { (row, download) ->
                 val status = actions.status(row.episode.id)
-                val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now)
-                CompactCard(row, label.orEmpty(), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
+                val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now, actions.compact)
+                ListedCard(row, label.orEmpty(), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
             }
         }
     }
@@ -293,7 +293,7 @@ fun HistoryScreen(
         LazyColumn(Modifier.fillMaxSize().testTag("history")) {
             items(history, key = { it.episode.id }) { row ->
                 val id = row.episode.id
-                CompactCard(row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) }, Modifier.animateItem())
+                ListedCard(row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) }, Modifier.animateItem())
             }
         }
     }
@@ -314,12 +314,13 @@ private fun downloadLabel(download: Download, loading: Boolean): String? = when 
 
 /** One episode in a list you made yourself: a line about it, its title, and the buttons. */
 @Composable
-private fun CompactCard(
+private fun ListedCard(
     row: EpisodeWithShow, label: String, status: EpisodeStatus, onOpen: () -> Unit, modifier: Modifier = Modifier,
     handle: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle)
+        else Row(verticalAlignment = Alignment.CenterVertically) {
             handle?.invoke()
             val start = if (handle == null) 16.dp else 0.dp
             Column(Modifier.weight(1f).padding(bottom = 10.dp)) {

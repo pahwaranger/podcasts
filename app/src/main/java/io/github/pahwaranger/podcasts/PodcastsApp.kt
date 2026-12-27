@@ -53,12 +53,13 @@ open class PodcastsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         scope.launch {
+            if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()
             dao.forgetPreviews()
         }
         scope.launch {
-            combine(settings.autoDownload.flow, settings.wifiOnly.flow, dao.shows()) { on, wifiOnly, shows ->
-                if (on && shows.any { it.autoDownload }) RegularCheck.On(wifiOnly) else RegularCheck.Off
+            combine(settings.autoDownloadAll.flow, settings.wifiOnly.flow, dao.shows()) { all, wifiOnly, shows ->
+                if (shows.any { all || it.autoDownload || it.autoQueue }) RegularCheck.On(wifiOnly) else RegularCheck.Off
             }.distinctUntilChanged().collect(downloadJobs::checkRegularly)
         }
     }

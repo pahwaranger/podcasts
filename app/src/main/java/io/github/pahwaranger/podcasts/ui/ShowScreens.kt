@@ -2,9 +2,12 @@ package io.github.pahwaranger.podcasts.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -42,6 +48,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Show
@@ -52,10 +59,13 @@ fun ShowScreen(
     page: Load<ShowPage>,
     actions: EpisodeActions,
     subscribing: Boolean,
+    downloadAll: Boolean,
     now: Long,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onSubscribe: () -> Unit,
+    onAutoDownload: (Long, Boolean) -> Unit,
+    onAutoQueue: (Long, Boolean) -> Unit,
     onEpisode: (Long) -> Unit,
     onMenu: (Long) -> Unit,
 ) {
@@ -67,7 +77,17 @@ fun ShowScreen(
             Load.Loading -> Loading()
             Load.Failed -> Failed(stringResource(R.string.show_failed), onRetry)
             is Load.Done -> LazyColumn(Modifier.fillMaxSize().testTag("show")) {
-                item(key = "about") { AboutShow(page.value.show, subscribing, onSubscribe) }
+                val show = page.value.show
+                val onDownload = { on: Boolean -> onAutoDownload(show.id, on) }
+                val onQueue = { on: Boolean -> onAutoQueue(show.id, on) }
+                item(key = "about") {
+                    AboutShow(show, subscribing, onSubscribe, actions.compact) {
+                        SubscribedChips(show, subscribing, downloadAll, onSubscribe, onDownload, onQueue)
+                    }
+                }
+                if (show.subscribed && !actions.compact) item(key = "new-episodes") {
+                    NewEpisodes(show, downloadAll, onDownload, onQueue)
+                }
                 items(page.value.episodes, key = { it.id }) { episode ->
                     CatalogueCard(episode, actions.status(episode.id), now, onOpen = { onEpisode(episode.id) })
                 }
@@ -78,11 +98,11 @@ fun ShowScreen(
 }
 
 @Composable
-private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit) {
+private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit, compact: Boolean, chips: @Composable () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 8.dp else 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Artwork(show.imageUrl, 92.dp)
+            Artwork(show.imageUrl, if (compact) 56.dp else 92.dp)
             Column {
                 Text(show.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 Text(show.author, style = MaterialTheme.typography.bodyMedium, color = muted)
@@ -92,14 +112,16 @@ private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit)
             var whole by rememberSaveable { mutableStateOf(false) }
             Text(
                 show.description,
-                Modifier.padding(top = 6.dp).clickable { whole = !whole }.padding(vertical = 8.dp),
+                Modifier.padding(top = if (compact) 0.dp else 6.dp).clickable { whole = !whole }.padding(vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium, color = muted,
-                maxLines = if (whole) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                maxLines = if (whole) Int.MAX_VALUE else if (compact) 1 else 3, overflow = TextOverflow.Ellipsis,
             )
         }
         val shape = RoundedCornerShape(8.dp)
         val padding = Modifier.padding(top = 8.dp)
-        if (show.subscribed) {
+        if (show.subscribed && compact) {
+            chips()
+        } else if (show.subscribed) {
             OutlinedButton(onSubscribe, padding, enabled = !subscribing, shape = shape) {
                 Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(end = 8.dp).size(20.dp))
                 Text(stringResource(R.string.subscribed))
@@ -109,6 +131,57 @@ private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit)
                 Icon(painterResource(R.drawable.ic_add), null, Modifier.padding(end = 8.dp).size(20.dp))
                 Text(stringResource(R.string.subscribe))
             }
+        }
+    }
+}
+
+/** The compact layout's way to unsubscribe, and to choose what happens by itself when the show has something new. */
+@Composable
+private fun SubscribedChips(
+    show: Show, subscribing: Boolean, downloadAll: Boolean, onSubscribe: () -> Unit, onDownload: (Boolean) -> Unit, onQueue: (Boolean) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip(R.drawable.ic_check, R.string.subscribed, R.string.subscribed, true, enabled = !subscribing) { onSubscribe() }
+        Chip(R.drawable.ic_arrow_circle_down, R.string.auto, R.string.auto_download, downloadAll || show.autoDownload, enabled = !downloadAll, onDownload)
+        Chip(R.drawable.ic_playlist_add, R.string.auto, R.string.auto_queue, show.autoQueue, onChange = onQueue)
+    }
+    if (downloadAll) {
+        Text(
+            stringResource(R.string.auto_download_chip_by_settings), Modifier.padding(bottom = 4.dp),
+            MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** Three have to fit side by side, also with larger text. So the label is short, and screen readers get the whole [name]. */
+@Composable
+private fun Chip(
+    @DrawableRes icon: Int, label: Int, name: Int, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit,
+) = FilterChip(
+    on, { onChange(!on) }, enabled = enabled,
+    label = {
+        val full = stringResource(name)
+        Text(
+            stringResource(label), Modifier.clearAndSetSemantics { contentDescription = full },
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), maxLines = 1,
+        )
+    },
+    leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp)) },
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    contentPadding = PaddingValues(start = 7.dp, end = 9.dp),
+)
+
+/** What happens by itself when a show you subscribe to has something new. */
+@Composable
+private fun NewEpisodes(show: Show, downloadAll: Boolean, onDownload: (Boolean) -> Unit, onQueue: (Boolean) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(bottom = 8.dp)) {
+        SwitchRow(
+            stringResource(R.string.auto_download_new), downloadAll || show.autoDownload, onDownload,
+            if (downloadAll) stringResource(R.string.auto_download_by_settings) else "", enabled = !downloadAll, margin = 16.dp,
+        ) { Icon(painterResource(R.drawable.ic_arrow_circle_down), null, tint = muted) }
+        SwitchRow(stringResource(R.string.auto_queue_new), show.autoQueue, onQueue, margin = 16.dp) {
+            Icon(painterResource(R.drawable.ic_playlist_add), null, tint = muted)
         }
     }
 }

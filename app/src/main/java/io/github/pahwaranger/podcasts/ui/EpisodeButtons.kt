@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +37,8 @@ class EpisodeActions(
     val onQueue: (Long) -> Unit,
     val onDownload: (Long) -> Unit,
     val onMenu: (Long) -> Unit,
+    /** Lists show one short row for each episode. */
+    val compact: Boolean = false,
 ) {
     fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
 
@@ -49,6 +52,7 @@ class EpisodeActions(
         onQueue = { withId(onQueue) },
         onDownload = { withId(onDownload) },
         onMenu = { withId(onMenu) },
+        compact = compact,
     )
 }
 
@@ -61,20 +65,19 @@ class EpisodeStatus(
     val onQueue: () -> Unit,
     val onDownload: () -> Unit,
     val onMenu: () -> Unit,
+    val compact: Boolean,
 )
+
+/** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */
+private val CLOSE = 39.dp
 
 /** Play, queue and download, then a menu at the far end. */
 @Composable
 fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PlayPill(episode, status.playing, Modifier.padding(end = 4.dp), status.onToggle)
-        SmallButton(
-            if (status.queued) R.drawable.ic_check_circle_filled else R.drawable.ic_playlist_add,
-            stringResource(if (status.queued) R.string.remove_from_queue else R.string.add_to_queue, episode.title),
-            if (status.queued) doneColor else MaterialTheme.colorScheme.primary,
-            status.onQueue,
-        )
-        DownloadButton(episode, status)
+        PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
+        QueueButton(episode, status, Modifier.width(CLOSE))
+        DownloadButton(episode, status, Modifier.width(CLOSE))
         Spacer(Modifier.weight(1f))
         SmallButton(
             R.drawable.ic_more_vert, stringResource(R.string.options_for, episode.title), MaterialTheme.colorScheme.primary, status.onMenu,
@@ -83,18 +86,27 @@ fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier =
 }
 
 @Composable
-private fun DownloadButton(episode: Episode, status: EpisodeStatus) {
+fun QueueButton(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) = SmallButton(
+    if (status.queued) R.drawable.ic_check_circle_filled else R.drawable.ic_playlist_add,
+    stringResource(if (status.queued) R.string.remove_from_queue else R.string.add_to_queue, episode.title),
+    if (status.queued) doneColor else MaterialTheme.colorScheme.primary,
+    status.onQueue,
+    modifier,
+)
+
+@Composable
+private fun DownloadButton(episode: Episode, status: EpisodeStatus, modifier: Modifier) {
     val title = episode.title
     val blue = MaterialTheme.colorScheme.primary
     when (status.download?.state) {
-        null -> SmallButton(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_episode, title), blue, status.onDownload)
+        null -> SmallButton(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_episode, title), blue, status.onDownload, modifier)
         DownloadState.DONE ->
-            SmallButton(R.drawable.ic_arrow_circle_down_filled, stringResource(R.string.remove_download, title), doneColor, status.onDownload)
+            SmallButton(R.drawable.ic_arrow_circle_down_filled, stringResource(R.string.remove_download, title), doneColor, status.onDownload, modifier)
         DownloadState.FAILED, DownloadState.NO_SPACE ->
-            SmallButton(R.drawable.ic_error, stringResource(R.string.retry_download, title), MaterialTheme.colorScheme.error, status.onDownload)
+            SmallButton(R.drawable.ic_error, stringResource(R.string.retry_download, title), MaterialTheme.colorScheme.error, status.onDownload, modifier)
         DownloadState.WAITING -> {
             val label = stringResource(R.string.cancel_download, title)
-            IconButton(status.onDownload, Modifier.semantics { contentDescription = label }) {
+            IconButton(status.onDownload, modifier.semantics { contentDescription = label }) {
                 CircularProgressIndicator(
                     progress = { status.progress ?: 0f }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, gapSize = 0.dp,
                 )
@@ -105,5 +117,5 @@ private fun DownloadButton(episode: Episode, status: EpisodeStatus) {
 }
 
 @Composable
-private fun SmallButton(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit) =
-    IconButton(onClick) { Icon(painterResource(icon), label, tint = tint) }
+private fun SmallButton(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    IconButton(onClick, modifier) { Icon(painterResource(icon), label, tint = tint) }

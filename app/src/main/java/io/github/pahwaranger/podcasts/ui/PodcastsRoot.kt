@@ -69,6 +69,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
@@ -110,6 +111,7 @@ fun PodcastsRoot(
     val importOffer by model.importOffer.collectAsStateWithLifecycle()
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
+    val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -240,6 +242,7 @@ fun PodcastsRoot(
         onQueue = model::toggleQueue,
         onDownload = model::toggleDownload,
         onMenu = { episodeMenu = it },
+        compact = layout == Layout.COMPACT,
     )
     val found = FoundActions(
         subscribed = subscribed,
@@ -364,6 +367,7 @@ fun PodcastsRoot(
                     AutoDownloadingScreen(
                         model.settings, shows.orEmpty(),
                         onBack = { navigation.popBackStack() },
+                        onQueue = model::setAutoDownloadQueue,
                         onWifiOnly = model::setWifiOnly,
                         onShow = model::setAutoDownload,
                     )
@@ -393,14 +397,18 @@ fun PodcastsRoot(
                     val feedUrl = entry.arguments?.getString("feed").orEmpty()
                     val show: ShowViewModel = viewModel(factory = ShowViewModel.factory(feedUrl))
                     val page by show.page.collectAsStateWithLifecycle()
+                    val downloadAll by model.settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
                     ShowScreen(
                         page,
                         actions = episodes,
                         subscribing = feedKey(feedUrl) in subscribing,
+                        downloadAll = downloadAll,
                         now = minute,
                         onBack = { navigation.popBackStack() },
                         onRetry = show::load,
                         onSubscribe = { model.toggleSubscription(feedUrl) },
+                        onAutoDownload = model::setAutoDownload,
+                        onAutoQueue = model::setAutoQueue,
                         onEpisode = openEpisode,
                         onMenu = { showMenu = it },
                     )
@@ -456,6 +464,7 @@ fun PodcastsRoot(
         row?.let {
             EpisodeMenu(
                 it,
+                episodes.status(id),
                 onDismiss = { episodeMenu = null },
                 onPlayed = { played ->
                     episodeMenu = null

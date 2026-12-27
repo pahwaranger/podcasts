@@ -28,6 +28,8 @@ data class Show(
     @ColumnInfo(defaultValue = "1") val subscribed: Boolean = true,
     /** Whether to download its new episodes as they come out. */
     @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
+    /** Whether to queue its new episodes as they come out. */
+    @ColumnInfo(defaultValue = "0") val autoQueue: Boolean = false,
 )
 
 @Entity(
@@ -248,6 +250,12 @@ interface PodcastDao {
     @Query("UPDATE shows SET autoDownload = :on WHERE id = :id")
     suspend fun setAutoDownload(id: Long, on: Boolean)
 
+    @Query("UPDATE shows SET autoDownload = 0")
+    suspend fun stopAutoDownloads()
+
+    @Query("UPDATE shows SET autoQueue = :on WHERE id = :id")
+    suspend fun setAutoQueue(id: Long, on: Boolean)
+
     @Insert suspend fun insertShow(show: Show): Long
 
     /** Leaves [Show.subscribed] alone, since you may have changed it while the feed was loading. */
@@ -321,8 +329,8 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 4,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)],
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
