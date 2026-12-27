@@ -39,6 +39,8 @@ class EpisodeActions(
     val onMenu: (Long) -> Unit,
     /** Lists show one short row for each episode. */
     val compact: Boolean = false,
+    /** How fast episodes play while silence is trimmed, or null when it isn't. */
+    val trimmingAt: Float? = null,
 ) {
     fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
 
@@ -53,6 +55,7 @@ class EpisodeActions(
         onDownload = { withId(onDownload) },
         onMenu = { withId(onMenu) },
         compact = compact,
+        savedMs = trimmingAt?.let { savedMs(downloads[id]?.trimmedMs, it) },
     )
 }
 
@@ -66,6 +69,8 @@ class EpisodeStatus(
     val onDownload: () -> Unit,
     val onMenu: () -> Unit,
     val compact: Boolean,
+    /** How much sooner it ends because silence is trimmed, or null if it isn't, or if that isn't known. */
+    val savedMs: Long?,
 )
 
 /** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */

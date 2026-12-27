@@ -10,6 +10,7 @@ import io.github.pahwaranger.podcasts.directory.RecentSearches
 import io.github.pahwaranger.podcasts.download.DownloadJobs
 import io.github.pahwaranger.podcasts.download.Downloads
 import io.github.pahwaranger.podcasts.download.RegularCheck
+import io.github.pahwaranger.podcasts.download.SilenceMeter
 import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
 import io.github.pahwaranger.podcasts.feed.SignIn
 import io.github.pahwaranger.podcasts.playback.Playback
@@ -38,8 +39,10 @@ open class PodcastsApp : Application() {
     val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
     protected open val downloadJobs: DownloadJobs by lazy { WorkDownloadJobs(this) }
 
+    protected open val silenceIn: suspend (File, (Float) -> Unit) -> Long = SilenceMeter::measure
+
     /** Kept out of backups, which are too small for audio. */
-    val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs) }
+    val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs, silenceIn) }
     val repository by lazy { PodcastRepository(dao, http, downloads::addNew) }
 
     /** Tests point this at a server of their own before the directory is first used. */

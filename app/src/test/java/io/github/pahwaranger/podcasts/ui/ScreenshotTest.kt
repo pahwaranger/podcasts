@@ -220,6 +220,39 @@ class ScreenshotTest {
 
     @Test fun speedLargeText() { subscribe(); shoot("speed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openSpeed() } }
 
+    @Test fun speedSaves() { subscribe(); shoot("speed-saves", waitFor = "Subscriptions") { measured(); openSpeed(); await("Saves 5 min on this episode") } }
+
+    @Test fun speedMeasuring() {
+        subscribe()
+        shoot("speed-measuring", waitFor = "Subscriptions") {
+            val id = id("The lighthouse")
+            runBlocking { app.dao.saveDownloads(listOf(Download(id, DownloadState.DONE, addedAt = 1))) }
+            app.downloads.measuring.value = mapOf(id to 0.4f)
+            openSpeed()
+            await("Measuring the time saved… 40%")
+        }
+    }
+
+    @Test fun speedWouldSave() {
+        subscribe()
+        shoot("speed-would-save", waitFor = "Subscriptions") {
+            measured()
+            openSpeed()
+            click("Trim silence")
+            await("Would save 5 min on this episode")
+        }
+    }
+
+    @Test fun downloadsSave() { subscribe(); shoot("downloads-saves", waitFor = "Subscriptions") { openMeasuredDownloads() } }
+
+    @Test fun downloadsSaveCompact() { compact(); shoot("downloads-saves-compact", waitFor = "Subscriptions") { openMeasuredDownloads() } }
+
+    @Test fun episodeSaves() {
+        subscribe()
+        app.settings.trimSilence.set(true)
+        shoot("episode-saves", waitFor = "Subscriptions") { measured(); openEpisode() }
+    }
+
     @Test fun sleepTimer() {
         subscribe()
         shoot("sleep-timer", waitFor = "Subscriptions") { openPlayer(); press("Sleep timer"); await("End of episode") }
@@ -330,6 +363,25 @@ class ScreenshotTest {
     private fun download(title: String) {
         runBlocking { app.dao.saveDownloads(listOf(Download(id(title), DownloadState.DONE, addedAt = 1))) }
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Three episodes that are here, one of them still being measured. */
+    private fun measured() = runBlocking {
+        app.dao.saveDownloads(
+            listOf(
+                Download(id("The lighthouse"), DownloadState.DONE, addedAt = 3, trimmedMs = 7 * 60_000 + 20_000),
+                Download(id("A very long"), DownloadState.DONE, addedAt = 2),
+                Download(id("Why your bread"), DownloadState.DONE, addedAt = 1, trimmedMs = 41_000),
+            ),
+        )
+    }
+
+    private fun openMeasuredDownloads() {
+        app.settings.trimSilence.set(true)
+        measured()
+        click("Settings")
+        click("Downloaded episodes")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Saves 41 sec", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun openSpeed() {

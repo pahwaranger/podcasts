@@ -71,6 +71,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
@@ -111,6 +112,8 @@ fun PodcastsRoot(
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
+    val speed by model.settings.speed.flow.collectAsStateWithLifecycle()
+    val trimSilence by model.settings.trimSilence.flow.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -236,6 +239,7 @@ fun PodcastsRoot(
         onDownload = model::toggleDownload,
         onMenu = { episodeMenu = it },
         compact = layout == Layout.COMPACT,
+        trimmingAt = speed.takeIf { trimSilence },
     )
     val found = FoundActions(
         subscribed = subscribed,
@@ -440,7 +444,7 @@ fun PodcastsRoot(
                     // The tab comes back with whatever page was open in it.
                     navigation.popBackStack(QUEUE, inclusive = false)
                 },
-                controls = playerControls(model, onMore = { episodeMenu = current.row.episode.id }),
+                controls = playerControls(model, episodes.downloads[current.row.episode.id], onMore = { episodeMenu = current.row.episode.id }),
             )
         }
     }
@@ -479,7 +483,7 @@ fun PodcastsRoot(
 }
 
 @Composable
-private fun playerControls(model: PodcastsViewModel, onMore: () -> Unit): PlayerControls {
+private fun playerControls(model: PodcastsViewModel, download: Download?, onMore: () -> Unit): PlayerControls {
     val settings = model.settings
     val timer = model.sleepTimer
     val skipBack by settings.skipBackSeconds.flow.collectAsStateWithLifecycle()
@@ -487,8 +491,9 @@ private fun playerControls(model: PodcastsViewModel, onMore: () -> Unit): Player
     val speed by settings.speed.flow.collectAsStateWithLifecycle()
     val trimSilence by settings.trimSilence.flow.collectAsStateWithLifecycle()
     val sleep by timer.state.collectAsStateWithLifecycle()
+    val measuring by model.measuring.collectAsStateWithLifecycle()
     return PlayerControls(
-        skipBack, skipForward, speed, trimSilence, sleep, timer.clock,
+        skipBack, skipForward, speed, trimSilence, download, measuring[download?.episodeId], sleep, timer.clock,
         onSpeed = settings.speed::set,
         onTrimSilence = settings.trimSilence::set,
         onSleepAfter = timer::start,

@@ -544,6 +544,39 @@ class JourneyTest {
         }
     }
 
+    @Test fun journey3_seeWhatTrimmingSaves() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Pause"))
+        tap(inPlayer("Playback speed, 1.0x"))
+        see("Download this episode to see how much it saves")
+        app.close()
+        launch()
+        tap(hasContentDescription("Download Lisbon"))
+        see(hasContentDescription("Remove download of Lisbon"))
+
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Playback speed, 1.0x"))
+        // On an emulator this decodes the whole sample, which can take a while on a slow one.
+        waitFor("the measuring to finish", 120_000) {
+            compose.onAllNodesWithText("Trim silence").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Measuring the time saved", substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        see("Would save 7 min on this episode")
+        tap(hasText("Trim silence"))
+        see("Saves 7 min on this episode")
+        tap(hasText("2.0") and hasClickAction())
+        see("Saves 4 min on this episode")
+        app.close()
+        launch()
+        tap(hasText("Settings"))
+        tap(hasText("Downloaded episodes"))
+        see(hasText("Saves 4 min", substring = true))
+        tap(hasText("Lisbon") and !hasAnyAncestor(hasTestTag("mini-player")))
+        see(hasText("Trim silence saves 4 min", substring = true))
+    }
+
     @Test fun journey3_fallAsleep() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         tap(hasContentDescription("Add Vienna to queue"))
@@ -821,5 +854,5 @@ class JourneyTest {
         compose.onAllNodes(hasText(title))[0].performTouchInput { longClick() }
     }
 
-    private fun waitFor(what: String, condition: () -> Boolean) = compose.waitUntil(what, 15_000, condition)
+    private fun waitFor(what: String, atMostMs: Long = 15_000, condition: () -> Boolean) = compose.waitUntil(what, atMostMs, condition)
 }

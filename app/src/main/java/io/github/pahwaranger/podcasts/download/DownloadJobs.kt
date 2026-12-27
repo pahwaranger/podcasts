@@ -21,11 +21,12 @@ sealed interface RegularCheck {
     data class On(val wifiOnly: Boolean) : RegularCheck
 }
 
-/** Runs [Downloads.fetch] when there is a connection to do it on. Tests swap in one that runs it straight away. */
+/** Runs [Downloads.fetch] when there is a connection to do it on, and [Downloads.measure]. Tests swap in one that runs them straight away. */
 interface DownloadJobs {
     /** With [restart] false, leaves an episode that is already on its way alone. */
     fun start(episodeId: Long, wifiOnly: Boolean, restart: Boolean = true)
     fun cancel(episodeId: Long)
+    fun measure(episodeId: Long)
     fun checkRegularly(check: RegularCheck)
 }
 
@@ -44,6 +45,12 @@ class WorkDownloadJobs(context: Context) : DownloadJobs {
     }
 
     override fun cancel(episodeId: Long) { work.cancelUniqueWork(name(episodeId)) }
+
+    /** One after another, because decoding hours of audio keeps the phone busy. */
+    override fun measure(episodeId: Long) {
+        val request = OneTimeWorkRequestBuilder<MeasureWorker>().setInputData(workDataOf(EPISODE to episodeId)).build()
+        work.enqueueUniqueWork(MEASURE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
 
     override fun checkRegularly(check: RegularCheck) {
         when (check) {
@@ -65,6 +72,7 @@ class WorkDownloadJobs(context: Context) : DownloadJobs {
 
     internal companion object {
         const val EPISODE = "episode"
+        private const val MEASURE = "measure-silence"
         private const val CHECK = "check-for-episodes"
     }
 }
@@ -74,6 +82,19 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val app = applicationContext as PodcastsApp
         val finished = app.downloads.fetch(inputData.getLong(WorkDownloadJobs.EPISODE, 0))
         return if (finished) Result.success() else Result.retry()
+    }
+}
+
+class MeasureWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as PodcastsApp
+        // Android stops work that takes over ten minutes, and starts it again later.
+        app.downloads.measure(inputData.getLong(WorkDownloadJobs.EPISODE, 0), giveUp = runAttemptCount >= MOST_TRIES)
+        return Result.success()
+    }
+
+    private companion object {
+        const val MOST_TRIES = 3
     }
 }
 

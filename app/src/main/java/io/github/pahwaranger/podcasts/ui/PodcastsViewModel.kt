@@ -159,6 +159,9 @@ class PodcastsViewModel(
     /** How far along each download that is loading is, from 0 to 1. */
     val downloadProgress: StateFlow<Map<Long, Float>> = downloads.progress
 
+    /** The same for the downloads being measured. */
+    val measuring: StateFlow<Map<Long, Float>> = downloads.measuring
+
     private val _messages = Channel<Message>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 

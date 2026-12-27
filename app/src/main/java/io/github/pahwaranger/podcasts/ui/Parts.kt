@@ -326,6 +326,10 @@ fun lengthLabel(ms: Long): String {
     }
 }
 
+/** Like [lengthLabel], but in seconds when there is less than a minute. */
+@Composable
+fun savedLabel(ms: Long): String = if (ms < 60_000) stringResource(R.string.seconds_short, (ms / 1_000).toInt()) else lengthLabel(ms)
+
 /** The calendar day of something in the past. */
 @Composable
 fun dayLabel(at: Long, now: Long): String = when (val day = dayOf(at, now, ZoneId.systemDefault(), LocalConfiguration.current.locales[0])) {

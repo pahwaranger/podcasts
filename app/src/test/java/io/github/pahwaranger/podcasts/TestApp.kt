@@ -8,6 +8,7 @@ import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,10 @@ import kotlinx.coroutines.runBlocking
 class TestApp : PodcastsApp() {
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }
-    override val downloadJobs = PromptDownloads { downloads.fetch(it) }
+    override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })
+
+    /** Simulated Android can't decode audio. This is what the emulator finds in the sample episodes. */
+    override val silenceIn: suspend (File, (Float) -> Unit) -> Long = { _, _ -> 427_000 }
 
     override fun onTerminate() {
         playback.stop()
@@ -34,7 +38,7 @@ class TestApp : PodcastsApp() {
 }
 
 /** Downloads straight away, as if there were always a connection. */
-class PromptDownloads(private val fetch: suspend (Long) -> Boolean) : DownloadJobs {
+class PromptDownloads(private val fetch: suspend (Long) -> Boolean, private val measure: suspend (Long) -> Unit) : DownloadJobs {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val running = ConcurrentHashMap<Long, Job>()
     var check: RegularCheck = RegularCheck.Off
@@ -45,6 +49,8 @@ class PromptDownloads(private val fetch: suspend (Long) -> Boolean) : DownloadJo
     }
 
     override fun cancel(episodeId: Long) { running.remove(episodeId)?.cancel() }
+
+    override fun measure(episodeId: Long) { scope.launch { measure.invoke(episodeId) } }
 
     override fun checkRegularly(check: RegularCheck) { this.check = check }
 }

@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.download
 
+import android.util.Log
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
@@ -32,10 +33,14 @@ class Downloads(
     private val folder: File,
     private val settings: Settings,
     private val jobs: DownloadJobs,
+    private val silenceIn: suspend (File, (Float) -> Unit) -> Long,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** How far along the episodes that are loading right now are, from 0 to 1. */
     val progress = MutableStateFlow<Map<Long, Float>>(emptyMap())
+
+    /** The same for the episodes being measured. */
+    val measuring = MutableStateFlow<Map<Long, Float>>(emptyMap())
 
     private val locks = ConcurrentHashMap<Long, Mutex>()
 
@@ -93,6 +98,7 @@ class Downloads(
     suspend fun restore(removed: List<Download>) {
         val (here, gone) = removed.partition { file(it.episodeId) != null }
         dao.saveDownloads(here)
+        here.filter { it.trimmedMs == null }.forEach { jobs.measure(it.episodeId) }
         if (gone.isNotEmpty()) add(gone.map { it.episodeId })
     }
 
@@ -125,6 +131,8 @@ class Downloads(
         files.filter { it.name.substringBefore('.').toLongOrNull() !in ids }.forEach { it.delete() }
         dao.deleteDownloads(rows.filter { it.state == DownloadState.DONE && file(it.episodeId) == null }.map { it.episodeId })
         rows.filter { it.state == DownloadState.WAITING }.forEach { jobs.start(it.episodeId, it.wifiOnly, restart = false) }
+        // Also those from before the app could measure.
+        rows.filter { it.state == DownloadState.DONE && it.trimmedMs == null && file(it.episodeId) != null }.forEach { jobs.measure(it.episodeId) }
         tidy()
     }
 
@@ -138,7 +146,7 @@ class Downloads(
             val before = files.resumable()
             try {
                 if (!files.done.exists()) load(audioUrl, files) { part -> progress.update { it + (episodeId to part) } }
-                if (dao.updateDownload(episodeId, DownloadState.DONE, now()) == 0) files.deleteAll()
+                if (dao.updateDownload(episodeId, DownloadState.DONE, now()) == 0) files.deleteAll() else jobs.measure(episodeId)
                 true
             } catch (_: NoSpaceException) {
                 dao.updateDownload(episodeId, DownloadState.NO_SPACE, null)
@@ -155,6 +163,24 @@ class Downloads(
             } finally {
                 progress.update { it - episodeId }
             }
+        }
+    }
+
+    /** Works out how much trimming silence saves, once for each copy. After too many tries, [giveUp] settles for not knowing. */
+    suspend fun measure(episodeId: Long, giveUp: Boolean = false) {
+        val row = dao.downloadsOf(listOf(episodeId)).firstOrNull()
+        if (row?.state != DownloadState.DONE || row.trimmedMs != null) return
+        val audio = file(episodeId) ?: return
+        try {
+            val trimmed = try {
+                if (giveUp) 0 else silenceIn(audio) { part -> measuring.update { it + (episodeId to part) } }
+            } catch (e: IOException) {
+                Log.w("Downloads", "Can't measure the silence in episode $episodeId", e)
+                0
+            }
+            dao.saveTrimmed(episodeId, row.finishedAt, trimmed)
+        } finally {
+            measuring.update { it - episodeId }
         }
     }
 

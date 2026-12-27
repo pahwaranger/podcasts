@@ -41,6 +41,11 @@ class TimesTest {
     @Test fun `lengths round to minutes and never show zero`() =
         assertEquals(listOf(1, 1, 2, 70), listOf(5_000L, 89_000L, 90_000L, 4_200_000L).map(::minutesOf))
 
+    @Test fun `time saved shrinks with speed, and next to nothing isn't worth a mention`() {
+        assertEquals(listOf(1_474_000L, 982_666L, 737_000L), listOf(1f, 1.5f, 2f).map { savedMs(1_474_000, it) })
+        assertEquals(listOf(null, null, null), listOf(savedMs(null, 1f), savedMs(0, 1f), savedMs(1_500, 2f)))
+    }
+
     @Test fun `clock adds hours only when needed`() =
         assertEquals(listOf("0:00", "0:07", "17:20", "1:02:03"), listOf(-5L, 7_900L, 1_040_000L, 3_723_000L).map(::clock))
 }

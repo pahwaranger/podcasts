@@ -13,6 +13,7 @@ import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Show
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -43,15 +44,20 @@ class DownloadsTest {
     private val server = MockWebServer()
     private val jobs = Jobs()
     private var now = 1_000 * DAY
-    private val downloads by lazy { Downloads(dao, OkHttpClient(), folder.root, app.settings, jobs) { now } }
+    private val downloads by lazy { Downloads(dao, OkHttpClient(), folder.root, app.settings, jobs, { _, onProgress -> silence(onProgress) }) { now } }
+
+    /** What measuring an episode finds. */
+    private var silence: suspend ((Float) -> Unit) -> Long = { 90_000 }
     private val audio = ByteArray(500_000) { (it % 251).toByte() }
 
     /** Notes what was asked for, and leaves the fetching to each test. */
     private class Jobs : DownloadJobs {
         val started = mutableListOf<Pair<Long, Boolean>>()
         val cancelled = mutableListOf<Long>()
+        val measured = mutableListOf<Long>()
         override fun start(episodeId: Long, wifiOnly: Boolean, restart: Boolean) { started += episodeId to wifiOnly }
         override fun cancel(episodeId: Long) { cancelled += episodeId }
+        override fun measure(episodeId: Long) { measured += episodeId }
         override fun checkRegularly(check: RegularCheck) = Unit
     }
 
@@ -67,6 +73,8 @@ class DownloadsTest {
         val show = Show(feedUrl = "https://a.com/f", title = "Tides", author = "", description = "", imageUrl = null)
         return dao.episodesOf(dao.addShow(show, episodes).id).map { it.id }
     }
+
+    private suspend fun trimmed(id: Long) = dao.downloadsOf(listOf(id)).single().trimmedMs
 
     private suspend fun state(id: Long) = dao.downloadsOf(listOf(id)).firstOrNull()?.state
 
@@ -94,6 +102,68 @@ class DownloadsTest {
         assertEquals(DownloadState.DONE, state(id))
         assertEquals(listOf("$id"), folder.root.list()!!.toList())
         assertEquals(emptyMap<Long, Float>(), downloads.progress.value)
+    }
+
+    @Test fun `a finished download is measured once`() = runTest {
+        val (id) = store("a")
+        downloads.measure(id)
+        finish(id)
+        assertEquals(listOf(id), jobs.measured)
+        assertNull(trimmed(id))
+        downloads.measure(id)
+        assertEquals(90_000L, trimmed(id))
+        silence = { error("Measured again") }
+        downloads.measure(id)
+        downloads.resume()
+        assertEquals(listOf(id), jobs.measured)
+    }
+
+    @Test fun `says how far along the measuring is, until it stops`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        silence = { onProgress ->
+            onProgress(0.4f)
+            assertEquals(mapOf(id to 0.4f), downloads.measuring.value)
+            throw IOException()
+        }
+        downloads.measure(id)
+        assertEquals(emptyMap<Long, Float>(), downloads.measuring.value)
+    }
+
+    @Test fun `episodes from before the app could measure are measured at the next start`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        jobs.measured.clear()
+        downloads.resume()
+        assertEquals(listOf(id), jobs.measured)
+    }
+
+    @Test fun `audio that can't be measured isn't tried forever`() = runTest {
+        val (unreadable, slow) = store("a", "b")
+        finish(unreadable)
+        finish(slow)
+        silence = { throw IOException() }
+        downloads.measure(unreadable)
+        silence = { error("Too slow") }
+        downloads.measure(slow, giveUp = true)
+        assertEquals(listOf(0L, 0L), listOf(trimmed(unreadable), trimmed(slow)))
+    }
+
+    @Test fun `a measurement doesn't count for a newer copy, and an undone removal keeps it`() = runTest {
+        val (id) = store("a")
+        finish(id)
+        silence = {
+            downloads.discard(downloads.remove(listOf(id)))
+            now += 1
+            finish(id)
+            90_000
+        }
+        downloads.measure(id)
+        assertNull(trimmed(id))
+        silence = { 60_000 }
+        downloads.measure(id)
+        downloads.restore(downloads.remove(listOf(id)))
+        assertEquals(60_000L, trimmed(id))
     }
 
     @Test fun `a broken download carries on where it stopped`() = runTest {

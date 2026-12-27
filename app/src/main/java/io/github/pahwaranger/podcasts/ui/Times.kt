@@ -57,6 +57,9 @@ private fun dateOf(at: Long, now: Long, zone: ZoneId, locale: Locale): String {
 /** Whole minutes, rounded, but never "0 min". */
 fun minutesOf(ms: Long): Int = ((ms + MINUTE / 2) / MINUTE).toInt().coerceAtLeast(1)
 
+/** How much sooner an episode ends at this [speed] without its silence, or null if that isn't known or is next to nothing. */
+fun savedMs(trimmedMs: Long?, speed: Float): Long? = trimmedMs?.let { (it / speed).toLong() }?.takeIf { it >= 1_000 }
+
 /** A player clock: 0:07, 17:20 or 1:02:03. */
 fun clock(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000

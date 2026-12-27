@@ -93,6 +93,7 @@
     <string name="hours_ago_short">%1$d hr ago</string>
     <string name="just_now">Just now</string>
     <string name="minutes">%1$d min</string>
+    <string name="seconds_short">%1$d sec</string>
     <string name="hours">%1$d hr</string>
     <string name="hours_minutes">%1$d hr %2$d min</string>
     <string name="queue">Queue</string>
@@ -193,6 +194,14 @@
     <string name="playback_speed">Playback speed</string>
     <string name="speed">%1$.1fx</string>
     <string name="trim_silence">Trim silence</string>
+    <string name="saves">Saves %1$s</string>
+    <string name="trim_silence_saves">Trim silence saves %1$s</string>
+    <string name="saves_here">Saves %1$s on this episode</string>
+    <string name="would_save_here">Would save %1$s on this episode</string>
+    <string name="saving_not_downloaded">Download this episode to see how much it saves</string>
+    <string name="saving_after_download">You’ll see the time saved once it has downloaded</string>
+    <string name="saving_measuring">Measuring the time saved…</string>
+    <string name="saving_measuring_at">Measuring the time saved… %1$d%%</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="end_of_episode">End of episode</string>
     <string name="sleep_end">End</string>

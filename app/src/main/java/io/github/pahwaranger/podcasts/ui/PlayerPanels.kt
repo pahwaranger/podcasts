@@ -71,8 +71,11 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.Download
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.playback.Sleep
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -84,6 +87,10 @@ class PlayerControls(
     val skipForward: Int,
     val speed: Float,
     val trimSilence: Boolean,
+    /** The download of the episode in the player, which knows how much trimming saves. */
+    val download: Download?,
+    /** How much of that download has been measured, from 0 to 1, or null if it isn't being measured right now. */
+    val measured: Float?,
     val sleep: Sleep?,
     /** The clock that [Sleep.After] is on. */
     val clock: () -> Long,
@@ -209,6 +216,27 @@ fun SpeedPanel(controls: PlayerControls, onClose: () -> Unit) {
                 MaterialTheme.colorScheme.primary,
             )
             Text(stringResource(R.string.trim_silence), style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            savingLabel(controls), Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** How much trimming saves, or would save, at the chosen speed. Until that is known, says what it is waiting for. */
+@Composable
+private fun savingLabel(controls: PlayerControls): String = when (controls.download?.state) {
+    null, DownloadState.FAILED, DownloadState.NO_SPACE -> stringResource(R.string.saving_not_downloaded)
+    DownloadState.WAITING -> stringResource(R.string.saving_after_download)
+    DownloadState.DONE -> {
+        val saved = savedMs(controls.download.trimmedMs, controls.speed)
+        when {
+            controls.download.trimmedMs == null ->
+                if (controls.measured == null) stringResource(R.string.saving_measuring)
+                else stringResource(R.string.saving_measuring_at, (controls.measured * 100).roundToInt())
+            saved == null -> ""
+            else -> stringResource(if (controls.trimSilence) R.string.saves_here else R.string.would_save_here, savedLabel(saved))
         }
     }
 }

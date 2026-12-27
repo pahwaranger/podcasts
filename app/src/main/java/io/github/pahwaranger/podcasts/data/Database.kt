@@ -89,6 +89,11 @@ data class Download(
     val finishedAt: Long? = null,
     /** Tries in a row that got nowhere. */
     val failures: Int = 0,
+    /**
+     * How much of this copy "Trim silence" leaves out at normal speed. Null until it is measured, and 0 if it can't be.
+     * It belongs to the download, because each copy of an episode can have different adverts.
+     */
+    val trimmedMs: Long? = null,
 )
 
 data class DownloadRow(@Embedded val row: EpisodeWithShow, @Embedded(prefix = "download_") val download: Download)
@@ -233,7 +238,8 @@ interface PodcastDao {
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl, " +
             "d.episodeId AS download_episodeId, d.state AS download_state, d.wifiOnly AS download_wifiOnly, " +
-            "d.addedAt AS download_addedAt, d.finishedAt AS download_finishedAt, d.failures AS download_failures " +
+            "d.addedAt AS download_addedAt, d.finishedAt AS download_finishedAt, d.failures AS download_failures, " +
+            "d.trimmedMs AS download_trimmedMs " +
             "FROM downloads d JOIN episodes e ON e.id = d.episodeId JOIN shows s ON s.id = e.showId " +
             "ORDER BY d.addedAt DESC, e.publishedAt DESC, e.id",
     )
@@ -254,6 +260,10 @@ interface PodcastDao {
     /** Returns 0 if the download was cancelled in the meantime. */
     @Query("UPDATE downloads SET state = :state, finishedAt = :now, failures = :failures WHERE episodeId = :id")
     suspend fun updateDownload(id: Long, state: DownloadState, now: Long?, failures: Int = 0): Int
+
+    /** Does nothing if the copy that finished at [finishedAt] has been removed or replaced since. */
+    @Query("UPDATE downloads SET trimmedMs = :trimmedMs WHERE episodeId = :id AND finishedAt IS :finishedAt")
+    suspend fun saveTrimmed(id: Long, finishedAt: Long?, trimmedMs: Long)
 
     @Query("UPDATE downloads SET wifiOnly = 0 WHERE state = 'WAITING'")
     suspend fun allowDownloadsOnMobileData()
@@ -340,8 +350,10 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 5,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)],
+    version = 6,
+    autoMigrations = [
+        AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
+    ],
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
