@@ -47,6 +47,10 @@ private val PlainDark = darkColorScheme(
 val doneColor: Color
     @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF6FD787) else Color(0xFF1F8E3E)
 
+/** Behind the episodes on Home that you have completed. */
+val completedColor: Color
+    @Composable get() = MaterialTheme.colorScheme.run { if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainerHighest }
+
 private val GoogleSans = FontFamily(
     Font(R.font.google_sans_regular, FontWeight.Normal),
     Font(R.font.google_sans_medium, FontWeight.Medium),

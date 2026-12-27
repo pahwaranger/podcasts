@@ -71,13 +71,17 @@ class EpisodeStatus(
 /** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */
 private val CLOSE = 39.dp
 
-/** Play, queue and download, then a menu at the far end. */
+/** Play, queue and download, or only [unplay] if that is given, then a menu at the far end. */
 @Composable
-fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) {
+fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
-        QueueButton(episode, status, Modifier.width(CLOSE))
-        DownloadButton(episode, status, Modifier.width(CLOSE))
+        if (unplay != null) {
+            DonePill(episode, unplay)
+        } else {
+            PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
+            QueueButton(episode, status, Modifier.width(CLOSE))
+            DownloadButton(episode, status, Modifier.width(CLOSE))
+        }
         Spacer(Modifier.weight(1f))
         SmallButton(
             R.drawable.ic_more_vert, stringResource(R.string.options_for, episode.title), MaterialTheme.colorScheme.primary, status.onMenu,

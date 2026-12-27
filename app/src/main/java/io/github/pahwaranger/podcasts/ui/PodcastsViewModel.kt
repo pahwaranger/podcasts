@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class HomeState(val shows: List<HomeShow>, val episodes: List<EpisodeWithShow>)
+/** [completedHidden] if there are played episodes that the list leaves out. */
+data class HomeState(val shows: List<HomeShow>, val episodes: List<EpisodeWithShow>, val completedHidden: Boolean = false)
 
 data class HomeShow(val show: Show, val hasNew: Boolean)
 
@@ -110,8 +111,14 @@ class PodcastsViewModel(
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
 
     /** Null until the first read finishes, so the empty screen doesn't flash at launch. */
-    val home: StateFlow<HomeState?> =
-        combine(dao.shows(), dao.newEpisodes()) { shows, episodes -> homeState(shows, episodes, now()) }.state(null)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val home: StateFlow<HomeState?> = settings.showCompleted.flow.flatMapLatest { completed ->
+        if (completed) combine(dao.shows(), dao.newEpisodes(), dao.latestEpisodes()) { shows, new, latest ->
+            homeState(shows, new, now()).copy(episodes = latest)
+        } else combine(dao.shows(), dao.newEpisodes(), dao.anyPlayed()) { shows, new, played ->
+            homeState(shows, new, now()).copy(completedHidden = played)
+        }
+    }.state(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val nowPlaying: StateFlow<NowPlaying?> = combine(

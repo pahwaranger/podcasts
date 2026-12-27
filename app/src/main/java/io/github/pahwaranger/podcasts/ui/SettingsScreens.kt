@@ -52,6 +52,7 @@ fun SettingsScreen(
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
+    val showCompleted by settings.showCompleted.flow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.settings), onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -83,6 +84,7 @@ fun SettingsScreen(
             Section(R.string.appearance)
             ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
+            SwitchRow(stringResource(R.string.show_completed), showCompleted, settings.showCompleted::set, stringResource(R.string.show_completed_body))
         }
     }
 }

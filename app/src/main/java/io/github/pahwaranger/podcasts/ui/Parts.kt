@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,7 +31,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -110,12 +113,12 @@ fun Empty(title: String, body: String, actions: @Composable () -> Unit = {}) {
 
 /** A wide button for empty screens. The main one is filled and any other is outlined. */
 @Composable
-fun EmptyAction(@DrawableRes icon: Int, label: String, main: Boolean = true, onClick: () -> Unit) {
-    val modifier = Modifier.height(48.dp).widthIn(264.dp)
+fun EmptyAction(@DrawableRes icon: Int?, label: String, main: Boolean = true, onClick: () -> Unit) {
+    val modifier = Modifier.heightIn(48.dp).widthIn(264.dp)
     val shape = RoundedCornerShape(8.dp)
     val content: @Composable RowScope.() -> Unit = {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
-        Text(label)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(label, textAlign = if (icon == null) TextAlign.Center else null)
     }
     if (main) Button(onClick, modifier, shape = shape, content = content)
     else OutlinedButton(onClick, modifier, shape = shape, content = content)
@@ -132,14 +135,22 @@ fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.s
     EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), onClick = onRetry)
 }
 
-/** One episode in a feed: who and when, the title, two lines of notes, and the play button. */
+/**
+ * One episode in a feed: who and when, the title, two lines of notes, and the play button.
+ * With [onUnplayed], a completed episode looks finished, and that is all its button does.
+ */
 @Composable
-fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit) {
+fun EpisodeCard(
+    row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit, onUnplayed: (() -> Unit)? = null,
+) {
     val episode = row.episode
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
+    val done = unplay != null
+    Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
+        // The usual line would vanish between two completed episodes.
+        HorizontalDivider(color = MaterialTheme.colorScheme.run { if (done) outline.copy(alpha = 0.3f) else outlineVariant })
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row, onUnplayed = unplay)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
@@ -148,16 +159,21 @@ fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Artwork(row.showImageUrl, 36.dp, corner = 4.dp)
+                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
                 Column {
-                    Text(row.showTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ageLabel(episode.publishedAt, now)?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    // The play button, which usually says the length, is gone from a completed episode.
+                    val details = listOfNotNull(ageLabel(episode.publishedAt, now), episode.durationMs?.takeIf { done }?.let { lengthLabel(it) })
+                    if (details.isNotEmpty()) {
+                        Text(details.joinToString(DOT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
-            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp), episodeInk(done))
+            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }
@@ -184,13 +200,14 @@ fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: ()
 }
 
 @Composable
-private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier) {
+private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier, ink: Color = Color.Unspecified) {
     Column(modifier.fillMaxWidth()) {
-        Text(episode.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(episode.title, color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (episode.summary.isNotEmpty()) {
             Text(
                 episode.summary,
                 Modifier.padding(top = 1.dp),
+                color = ink,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -199,16 +216,33 @@ private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier) {
     }
 }
 
-/** The outline is 32 dp tall as in the design, inside a 48 dp touch area. */
+/** The words of an episode step back once it is completed. */
 @Composable
-fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
-    val label = stateLabel(episode, playing) ?: stringResource(R.string.play)
-    val action = playAction(episode, playing)
+fun episodeInk(done: Boolean) = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
+
+fun Modifier.completedFade(done: Boolean) = if (done) alpha(0.55f) else this
+
+@Composable
+fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) =
+    Pill(stateLabel(episode, playing) ?: stringResource(R.string.play), playAction(episode, playing), modifier, onToggle) {
+        PlayIcon(episode, playing, 22.dp)
+    }
+
+/** Marks a completed episode as unplayed. */
+@Composable
+fun DonePill(episode: Episode, onUnplayed: () -> Unit) =
+    Pill(stringResource(R.string.done), stringResource(R.string.done_action, episode.title), onClick = onUnplayed) {
+        Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+    }
+
+/** The outline is 32 dp tall as in the design, inside a 48 dp touch area. [action] is for screen readers. */
+@Composable
+private fun Pill(label: String, action: String, modifier: Modifier = Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(
         modifier
             .height(48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onToggle)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = action },
         contentAlignment = Alignment.Center,
     ) {
@@ -221,7 +255,7 @@ fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            PlayIcon(episode, playing, 22.dp)
+            icon()
             Text(label, style = MaterialTheme.typography.titleSmall)
         }
     }

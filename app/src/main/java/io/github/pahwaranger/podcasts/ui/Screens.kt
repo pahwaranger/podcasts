@@ -59,6 +59,8 @@ fun HomeScreen(
     onImport: () -> Unit,
     onShow: (feedUrl: String) -> Unit,
     onEpisode: (Long) -> Unit,
+    onUnplayed: (Long) -> Unit,
+    onShowCompleted: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         MainBar(onSettings)
@@ -75,12 +77,17 @@ fun HomeScreen(
                         row, actions.status(row.episode.id), now,
                         onShow = { onShow(row.showFeedUrl) },
                         onOpen = { onEpisode(row.episode.id) },
+                        onUnplayed = { onUnplayed(row.episode.id) },
                     )
                 }
                 if (home.episodes.isEmpty() && !refreshing) {
                     item(key = "caught-up") {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Empty(stringResource(R.string.caught_up_title), stringResource(R.string.caught_up_body))
+                        Empty(stringResource(R.string.caught_up_title), stringResource(R.string.caught_up_body)) {
+                            if (home.completedHidden) {
+                                EmptyAction(null, stringResource(R.string.show_completed), main = false, onClick = onShowCompleted)
+                            }
+                        }
                     }
                 }
             }

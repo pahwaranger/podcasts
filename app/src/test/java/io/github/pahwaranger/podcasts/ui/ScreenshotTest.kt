@@ -31,6 +31,7 @@ import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import java.time.Instant
@@ -272,6 +273,54 @@ class ScreenshotTest {
             click("Layout")
         }
     }
+
+    @Test fun homeCompleted() { subscribe(); complete(); shoot("home-completed", waitFor = "Subscriptions") { awaitDone() } }
+
+    @Test fun homeCompletedDark() { subscribe(); complete(); shoot("home-completed-dark", dark = true, waitFor = "Subscriptions") { awaitDone() } }
+
+    @Test fun homeCompletedLargeText() { subscribe(); complete(); shoot("home-completed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { awaitDone() } }
+
+    @Test fun homeCompletedCompact() {
+        compact()
+        complete()
+        shoot("home-completed-compact", waitFor = "Subscriptions") { awaitDone() }
+    }
+
+    @Test fun homeCompletedCompactLargeText() {
+        compact()
+        complete()
+        shoot("home-completed-compact-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { awaitDone() }
+    }
+
+    @Test fun homeAllCompleted() {
+        subscribe()
+        markPlayed("")
+        shoot("home-all-completed", waitFor = "Show completed episodes")
+    }
+
+    @Test fun showCompletedChoice() {
+        subscribe()
+        app.settings.showCompleted.set(true)
+        shoot("show-completed", waitFor = "Subscriptions") {
+            press("Settings")
+            compose.onNode(hasText("Show completed episodes")).performScrollTo()
+        }
+    }
+
+    /** Two of the four episodes are completed, and Home shows them. */
+    private fun complete() {
+        app.settings.showCompleted.set(true)
+        markPlayed("Why your bread")
+        markPlayed("Who owns")
+    }
+
+    private fun markPlayed(title: String) = runBlocking {
+        val ids = app.dao.newEpisodes().first().map { it.episode }.filter { it.title.startsWith(title) }.map { it.id }
+        app.dao.setPlayedStates(ids.map { PlayedState(it, 0, played = true, playedAt = 1) })
+    }
+
+    private fun awaitDone() =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Done, mark", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun compact(vararg only: String) {
         subscribe(*only)

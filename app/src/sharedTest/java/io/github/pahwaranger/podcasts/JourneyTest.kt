@@ -282,6 +282,40 @@ class JourneyTest {
         see("You’re all caught up")
     }
 
+    @Test fun journey10_keepCompletedEpisodesOnHome() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        for (title in listOf("Lisbon", "Vienna")) {
+            tap(hasContentDescription("Options for $title"))
+            tap(hasText("Mark as played"))
+            waitFor("$title to go") { compose.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
+        }
+        see("You’re all caught up")
+        tap(hasText("Show completed episodes"))
+        see(hasContentDescription("Done, mark Vienna as unplayed"))
+        compose.onAllNodes(hasContentDescription("Play Lisbon", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Add Lisbon to queue")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Download Lisbon")).assertCountEquals(0)
+
+        tap(hasContentDescription("Done, mark Lisbon as unplayed"))
+        see("Marked as unplayed")
+        see(hasContentDescription("Play Lisbon, 10 min"))
+        tap(hasText("Undo"))
+        see(hasContentDescription("Done, mark Lisbon as unplayed"))
+        tap(hasContentDescription("Done, mark Lisbon as unplayed"))
+        see(hasContentDescription("Add Lisbon to queue"))
+
+        // The message covers the end of Settings.
+        waitFor("the message to go") { compose.onAllNodesWithText("Marked as unplayed").fetchSemanticsNodes().isEmpty() }
+        tap(hasContentDescription("Settings"))
+        val setting = hasText("Show completed episodes")
+        compose.onNode(setting).performScrollTo()
+        see(setting and isOn())
+        tap(setting)
+        tap(hasText("Home"))
+        see("Lisbon")
+        compose.onAllNodesWithText("Vienna").assertCountEquals(0)
+    }
+
     @Test fun journey10_fitMoreOnTheScreen() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         see("Notes for Lisbon")

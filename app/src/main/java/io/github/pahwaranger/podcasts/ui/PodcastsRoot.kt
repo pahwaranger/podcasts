@@ -314,6 +314,8 @@ fun PodcastsRoot(
                         onImport = chooseFile,
                         onShow = openShow,
                         onEpisode = openEpisode,
+                        onUnplayed = { model.markPlayed(it, false) },
+                        onShowCompleted = { model.settings.showCompleted.set(true) },
                     )
                 }
                 page(LIBRARY) {
