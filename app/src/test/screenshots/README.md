@@ -30,6 +30,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
 
+| Partway through a back swipe | Back swipe, dark | Partway from Library to Home |
+| --- | --- | --- |
+| ![Partway through a back swipe](back-swipe.png) | ![Back swipe, dark](back-swipe-dark.png) | ![Partway from Library to Home](tab-switch.png) |
+
 | Home, dark | Player, dark | Explore, dark | Episode page, dark |
 | --- | --- | --- | --- |
 | ![Home, dark](home-dark.png) | ![Player, dark](player-dark.png) | ![Explore, dark](explore-dark.png) | ![Episode page, dark](episode-dark.png) |

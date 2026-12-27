@@ -291,7 +291,11 @@ class JourneyTest {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         for (title in listOf("Vienna", "Lisbon")) {
             tap(hasContentDescription("Play $title", substring = true))
-            see(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
+            // History only has what was really heard, and the button says Pause before the sound begins.
+            tap(hasText(title) and hasAnyAncestor(hasTestTag("mini-player")))
+            waitFor("the audio to move") { elapsed() >= 1 }
+            compose.onNode(hasContentDescription("Drag handle")).performSemanticsAction(SemanticsActions.Dismiss)
+            waitFor("the player to close") { compose.onAllNodes(hasTestTag("player")).fetchSemanticsNodes().isEmpty() }
         }
         tap(hasContentDescription("Pause Lisbon", substring = true))
         see(hasContentDescription("Play Lisbon", substring = true))
@@ -431,11 +435,14 @@ class JourneyTest {
         tap(inPlayer("Playback speed, 1.0x"))
         tap(hasText("Trim silence"))
         tap(hasText("Close"))
+        val started = System.nanoTime()
         tap(inPlayer("Play"))
         // The sample is all silence. How fast it goes by depends on the phone, and a fast one is soon at the end.
-        waitFor("a minute to pass in 15 seconds") {
+        // Untrimmed audio never gets ahead of the clock.
+        waitFor("the audio to get 10 seconds ahead of the clock") {
+            val waited = (System.nanoTime() - started) / 1_000_000_000
             compose.onAllNodesWithText("You’re all caught up").fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodes(hasTestTag("elapsed")).fetchSemanticsNodes().any { seconds(it) >= before + 60 }
+                compose.onAllNodes(hasTestTag("elapsed")).fetchSemanticsNodes().any { seconds(it) >= before + waited + 10 }
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.pahwaranger.podcasts.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -7,7 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -48,7 +50,7 @@ import org.robolectric.RuntimeEnvironment
 /** Compares the real screens with the saved pictures in src/test/screenshots. */
 @RunWith(AndroidJUnit4::class)
 class ScreenshotTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val app = ApplicationProvider.getApplicationContext<TestApp>()
 
     private val server = MockWebServer()
@@ -145,6 +147,28 @@ class ScreenshotTest {
     @Test fun autoDownloading() {
         subscribe()
         shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading") }
+    }
+
+    @Test fun backSwipe() {
+        subscribe()
+        shoot("back-swipe", waitFor = "Subscriptions") {
+            autoDownload("tides", "orbit"); press("Settings"); click("Auto Downloading"); swipeBack()
+        }
+    }
+
+    @Test fun backSwipeDark() {
+        subscribe()
+        shoot("back-swipe-dark", dark = true, waitFor = "Subscriptions") { openEpisode(); swipeBack(BackEventCompat.EDGE_LEFT) }
+    }
+
+    @Test fun tabSwitch() {
+        subscribe()
+        shoot("tab-switch", waitFor = "Subscriptions") {
+            openQueue()
+            compose.mainClock.autoAdvance = false
+            compose.onNode(hasText("Home")).performClick()
+            compose.mainClock.advanceTimeBy(150)
+        }
     }
 
     @Test fun history() { subscribe(); shoot("history", waitFor = "Subscriptions") { openHistory() } }
@@ -255,6 +279,17 @@ class ScreenshotTest {
         prepare()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/$name.png")
+    }
+
+    /** Leaves the finger on the screen, partway through going back. */
+    private fun swipeBack(edge: Int = BackEventCompat.EDGE_RIGHT) {
+        val x = if (edge == BackEventCompat.EDGE_RIGHT) 1f else 0f
+        compose.runOnUiThread {
+            val back = compose.activity.onBackPressedDispatcher
+            back.dispatchOnBackStarted(BackEventCompat(x, 900f, 0f, edge))
+            back.dispatchOnBackProgressed(BackEventCompat(x, 900f, 0.4f, edge))
+        }
+        compose.waitForIdle()
     }
 
     private fun click(text: String) {

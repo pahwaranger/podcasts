@@ -5,6 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -82,6 +88,7 @@ private const val HISTORY = "history"
 private const val SETTINGS = "settings"
 private const val AUTO_DOWNLOADING = "auto-downloading"
 private val TABS = listOf(HOME, EXPLORE, LIBRARY)
+private const val PAGE_FADE_MS = 700
 
 private fun showRoute(feedUrl: String) = "show?feed=${Uri.encode(feedUrl)}"
 
@@ -184,10 +191,28 @@ fun PodcastsRoot(
     // Show and episode pages open inside whichever tab you are in.
     var tab by rememberSaveable { mutableStateOf(HOME) }
     LaunchedEffect(route) { if (route in TABS) tab = route!! }
+    // Which tab each page was opened in, by back stack entry.
+    val tabOfPage = rememberSaveable { HashMap<String, String>() }
+    DisposableEffect(navigation) {
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            controller.currentBackStackEntry?.let { tabOfPage.getOrPut(it.id) { tab } }
+        }
+        navigation.addOnDestinationChangedListener(listener)
+        onDispose { navigation.removeOnDestinationChangedListener(listener) }
+    }
+    fun placeOf(page: NavBackStackEntry) = TABS.indexOf(page.destination.route.takeIf { it in TABS } ?: tabOfPage[page.id])
+    /** How many tabs to the end this change goes, or 0 when it stays in one. */
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.tabSteps(): Int {
+        val from = placeOf(initialState)
+        val to = placeOf(targetState)
+        return if (from < 0 || to < 0) 0 else to - from
+    }
     fun open(target: String) {
+        val from = tab
+        tab = target
         if (target == HOME) {
-            navigation.popBackStack(HOME, inclusive = false, saveState = tab != HOME)
-        } else if (target == tab) {
+            navigation.popBackStack(HOME, inclusive = false, saveState = from != HOME)
+        } else if (target == from) {
             navigation.popBackStack(target, inclusive = false)
         } else {
             navigation.navigate(target) {
@@ -196,7 +221,6 @@ fun PodcastsRoot(
                 restoreState = true
             }
         }
-        tab = target
     }
     val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
@@ -266,8 +290,15 @@ fun PodcastsRoot(
     ) { padding ->
         // Only the bottom: each screen's top bar makes room for the status bar itself.
         Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-            NavHost(navigation, startDestination = HOME) {
-                composable(HOME) {
+            NavHost(
+                navigation,
+                startDestination = HOME,
+                enterTransition = { tabSteps().let { if (it == 0) fadeIn(tween(PAGE_FADE_MS)) else tabEnters(it) } },
+                exitTransition = { tabSteps().let { if (it == 0) fadeOut(tween(PAGE_FADE_MS)) else tabLeaves(it) } },
+                predictivePopEnterTransition = { revealed() },
+                predictivePopExitTransition = { edge -> swipedAway(edge) },
+            ) {
+                page(HOME) {
                     HomeScreen(
                         home = home,
                         actions = episodes,
@@ -282,7 +313,7 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                     )
                 }
-                composable(LIBRARY) {
+                page(LIBRARY) {
                     LibraryScreen(
                         openSettings,
                         onSubscriptions = { navigation.navigate(SUBSCRIPTIONS) },
@@ -291,7 +322,7 @@ fun PodcastsRoot(
                         onHistory = { navigation.navigate(HISTORY) },
                     )
                 }
-                composable(QUEUE) {
+                page(QUEUE) {
                     QueueScreen(
                         queue, episodes, minute,
                         onBack = { navigation.popBackStack() },
@@ -301,7 +332,7 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                     )
                 }
-                composable(DOWNLOADS) {
+                page(DOWNLOADS) {
                     DownloadsScreen(
                         downloaded, episodes, minute,
                         onBack = { navigation.popBackStack() },
@@ -310,7 +341,7 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                     )
                 }
-                composable(HISTORY) {
+                page(HISTORY) {
                     val history by model.history.collectAsStateWithLifecycle()
                     HistoryScreen(
                         history, episodes, minute,
@@ -320,7 +351,7 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                     )
                 }
-                composable(SETTINGS) {
+                page(SETTINGS) {
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
                         onBack = { navigation.popBackStack() },
@@ -329,7 +360,7 @@ fun PodcastsRoot(
                         onExport = { saver.launch("podcasts.opml") },
                     )
                 }
-                composable(AUTO_DOWNLOADING) {
+                page(AUTO_DOWNLOADING) {
                     AutoDownloadingScreen(
                         model.settings, shows.orEmpty(),
                         onBack = { navigation.popBackStack() },
@@ -337,7 +368,7 @@ fun PodcastsRoot(
                         onShow = model::setAutoDownload,
                     )
                 }
-                composable(SUBSCRIPTIONS) {
+                page(SUBSCRIPTIONS) {
                     SubscriptionsScreen(
                         shows,
                         onBack = { navigation.popBackStack() },
@@ -349,16 +380,16 @@ fun PodcastsRoot(
                         onMenu = { showMenu = it },
                     )
                 }
-                composable(EXPLORE) {
+                page(EXPLORE) {
                     ExploreScreen(explore, found, openSettings, onSearch = {
                         explore.query.clearText()
                         navigation.navigate(SEARCH) { launchSingleTop = true }
                     })
                 }
-                composable(SEARCH) {
+                page(SEARCH) {
                     SearchScreen(explore, found, onBack = { navigation.popBackStack() }, onAddByRss = model::openRssDialog)
                 }
-                composable(SHOW) { entry ->
+                page(SHOW) { entry ->
                     val feedUrl = entry.arguments?.getString("feed").orEmpty()
                     val show: ShowViewModel = viewModel(factory = ShowViewModel.factory(feedUrl))
                     val page by show.page.collectAsStateWithLifecycle()
@@ -374,7 +405,7 @@ fun PodcastsRoot(
                         onMenu = { showMenu = it },
                     )
                 }
-                composable(EPISODE, listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                page(EPISODE, listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments!!.getLong("id")
                     val episode: EpisodeViewModel = viewModel(factory = EpisodeViewModel.factory(id))
                     val page by episode.page.collectAsStateWithLifecycle()
