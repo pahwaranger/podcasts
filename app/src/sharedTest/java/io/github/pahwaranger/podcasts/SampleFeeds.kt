@@ -1,5 +1,7 @@
 package io.github.pahwaranger.podcasts
 
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -48,7 +50,22 @@ class SampleFeeds : ExternalResource() {
                 }
             }
         }
+        waitForLocalhost()
         server.start()
+    }
+
+    /** The first test on a new emulator can come before Android is able to look up any name, even this one. */
+    private fun waitForLocalhost() {
+        val giveUp = System.nanoTime() + 30_000_000_000
+        while (true) {
+            try {
+                InetAddress.getByName("localhost")
+                return
+            } catch (e: UnknownHostException) {
+                if (System.nanoTime() > giveUp) throw e
+                Thread.sleep(250)
+            }
+        }
     }
 
     override fun after() = server.close()
@@ -138,14 +155,23 @@ class SampleFeeds : ExternalResource() {
         private val SIGN_IN = Credentials.basic("amy", "s3cret")
         private const val RATE = 8_000
 
-        /** Ten minutes of silence: 8-bit mono PCM after the standard 44-byte header. */
+        /**
+         * Ten minutes of a one-second beep, then nine seconds of silence: 8-bit mono PCM after the standard 44-byte
+         * header. With nothing but silence, trimming leaves the player nothing to play, and its clock stands still.
+         */
         private val wav: ByteArray by lazy {
             val size = AUDIO_SECONDS * RATE
             Buffer()
                 .writeUtf8("RIFF").writeIntLe(36 + size).writeUtf8("WAVEfmt ").writeIntLe(16)
                 .writeShortLe(1).writeShortLe(1).writeIntLe(RATE).writeIntLe(RATE).writeShortLe(1).writeShortLe(8)
-                .writeUtf8("data").writeIntLe(size).write(ByteArray(size) { 128.toByte() })
+                .writeUtf8("data").writeIntLe(size).write(ByteArray(size, ::sample))
                 .readByteArray()
+        }
+
+        /** A quiet 400 Hz square wave around 128, which is silence. */
+        private fun sample(at: Int): Byte {
+            val beeping = at / RATE % 10 == 0
+            return (if (!beeping) 128 else if (at / 10 % 2 == 0) 160 else 96).toByte()
         }
     }
 }

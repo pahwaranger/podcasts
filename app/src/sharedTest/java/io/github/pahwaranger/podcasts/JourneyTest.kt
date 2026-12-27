@@ -520,9 +520,9 @@ class JourneyTest {
         tap(hasText("Close"))
         val started = System.nanoTime()
         tap(inPlayer("Play"))
-        // The sample is all silence. How fast it goes by depends on the phone, and a fast one is soon at the end.
-        // Untrimmed audio never gets ahead of the clock, however long this waits. A slow emulator needs more than the usual time.
-        waitFor("the audio to get 10 seconds ahead of the clock", seconds = 60) {
+        // The sample is mostly silence, so it goes by over three times as fast. Untrimmed audio never gets ahead of the
+        // clock. The silent player of simulated Android is soon at the end.
+        waitFor("the audio to get 10 seconds ahead of the clock") {
             val waited = (System.nanoTime() - started) / 1_000_000_000
             compose.onAllNodesWithText("You’re all caught up").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodes(hasTestTag("elapsed")).fetchSemanticsNodes().any { seconds(it) >= before + waited + 10 }
@@ -799,5 +799,5 @@ class JourneyTest {
         compose.onAllNodes(hasText(title))[0].performTouchInput { longClick() }
     }
 
-    private fun waitFor(what: String, seconds: Int = 15, condition: () -> Boolean) = compose.waitUntil(what, seconds * 1_000L, condition)
+    private fun waitFor(what: String, condition: () -> Boolean) = compose.waitUntil(what, 15_000, condition)
 }
