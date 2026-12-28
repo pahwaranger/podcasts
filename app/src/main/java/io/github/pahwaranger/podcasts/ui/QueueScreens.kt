@@ -319,7 +319,11 @@ fun DownloadsScreen(
             items(downloads, key = { it.download.episodeId }) { (row, download) ->
                 val status = actions.status(row.episode.id)
                 val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now, actions.compact)
-                ListedCard(row, label.orEmpty(), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
+                val done = row.episode.played && !status.playing
+                ListedCard(
+                    row, label.orEmpty(), status, { onEpisode(row.episode.id) },
+                    Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done, onDownloads = true,
+                )
             }
         }
     }
@@ -342,10 +346,10 @@ private fun downloadLabel(download: Download, loading: Boolean): String? = when 
 @Composable
 private fun ListedCard(
     row: EpisodeWithShow, label: String, status: EpisodeStatus, onOpen: () -> Unit, modifier: Modifier = Modifier,
-    done: Boolean = false, line: Boolean = true, handle: (@Composable () -> Unit)? = null,
+    done: Boolean = false, line: Boolean = true, onDownloads: Boolean = false, handle: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle, done = done)
+        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle, done = done, onDownloads = onDownloads)
         else Row(verticalAlignment = Alignment.CenterVertically) {
             handle?.invoke()
             val start = if (handle == null) 16.dp else 0.dp
@@ -364,7 +368,7 @@ private fun ListedCard(
                         )
                     }
                 }
-                EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp))
+                EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp), onDownloads = onDownloads)
             }
         }
         // The usual line would vanish between two completed episodes.

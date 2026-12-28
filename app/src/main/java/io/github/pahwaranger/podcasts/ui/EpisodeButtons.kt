@@ -71,16 +71,18 @@ class EpisodeStatus(
 /** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */
 private val CLOSE = 39.dp
 
-/** Play, queue and download, or only [unplay] if that is given, then a menu at the far end. */
+/** Play, queue and download, or only [unplay] if that is given, then a menu at the far end. [onDownloads] is as in [DownloadButton]. */
 @Composable
-fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null) {
+fun EpisodeButtons(
+    episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null, onDownloads: Boolean = false,
+) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (unplay != null) {
             DonePill(episode, unplay)
         } else {
             PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
             QueueButton(episode, status, Modifier.width(CLOSE))
-            DownloadButton(episode, status, Modifier.width(CLOSE))
+            DownloadButton(episode, status, Modifier.width(CLOSE), onDownloads)
         }
         Spacer(Modifier.weight(1f))
         SmallButton(
@@ -98,14 +100,17 @@ fun QueueButton(episode: Episode, status: EpisodeStatus, modifier: Modifier = Mo
     modifier,
 )
 
+/** Everything on the Downloads page is downloaded, so there ([onDownloads]) it shows a bin instead of a green mark. */
 @Composable
-private fun DownloadButton(episode: Episode, status: EpisodeStatus, modifier: Modifier) {
+fun DownloadButton(episode: Episode, status: EpisodeStatus, modifier: Modifier, onDownloads: Boolean = false) {
     val title = episode.title
     val blue = MaterialTheme.colorScheme.primary
     when (status.download?.state) {
         null -> SmallButton(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_episode, title), blue, status.onDownload, modifier)
-        DownloadState.DONE ->
-            SmallButton(R.drawable.ic_arrow_circle_down_filled, stringResource(R.string.remove_download, title), doneColor, status.onDownload, modifier)
+        DownloadState.DONE -> SmallButton(
+            if (onDownloads) R.drawable.ic_delete else R.drawable.ic_arrow_circle_down_filled, stringResource(R.string.remove_download, title),
+            if (onDownloads) blue else doneColor, status.onDownload, modifier,
+        )
         DownloadState.FAILED, DownloadState.NO_SPACE ->
             SmallButton(R.drawable.ic_error, stringResource(R.string.retry_download, title), MaterialTheme.colorScheme.error, status.onDownload, modifier)
         DownloadState.WAITING -> {

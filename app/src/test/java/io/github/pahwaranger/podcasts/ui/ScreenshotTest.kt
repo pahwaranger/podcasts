@@ -406,14 +406,16 @@ class ScreenshotTest {
         await("Why your bread costs more")
     }
 
-    /** One of each kind: loading, held back, failed, and here. */
+    /** One of each kind: loading, held back, failed, here, and played. */
     private fun openDownloads() {
         val loading = id("The lighthouse")
         runBlocking {
+            val played = app.dao.latestEpisodes().first().first { it.episode.title == "Forty words for fog" }.episode.id
             app.dao.saveDownloads(
                 listOf(
                     Download(loading, addedAt = 4), Download(id("A very long"), wifiOnly = true, addedAt = 3),
                     Download(id("Who owns"), DownloadState.FAILED, addedAt = 2), Download(id("Why your bread"), DownloadState.DONE, addedAt = 1),
+                    Download(played, DownloadState.DONE, addedAt = 0),
                 ),
             )
             app.dao.addToQueue(id("Why your bread"))

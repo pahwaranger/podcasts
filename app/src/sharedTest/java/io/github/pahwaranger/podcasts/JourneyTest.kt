@@ -692,6 +692,34 @@ class JourneyTest {
         see("No downloads")
     }
 
+    @Test fun journey5_tidyDownloadsInTheCompactLayout() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        listOf("Lisbon", "Vienna").forEach {
+            tap(hasContentDescription("Download $it"))
+            see(hasContentDescription("Remove download of $it"))
+        }
+        // The message covers the end of Settings.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Settings"))
+        compose.onNode(hasText("Layout")).performScrollTo()
+        tap(hasText("Layout"))
+        tap(hasText("Compact"))
+        compose.onNode(hasText("Downloaded episodes")).performScrollTo()
+        tap(hasText("Downloaded episodes"))
+        see("Vienna")
+        // Rows here have these two buttons, and playing is on the episode's page.
+        compose.onAllNodes(hasContentDescription("Play Vienna", substring = true)).assertCountEquals(0)
+        tap(hasContentDescription("Add Vienna to queue"))
+        see(hasContentDescription("Remove Vienna from queue"))
+        tap(hasContentDescription("Remove download of Lisbon"))
+        see("Removed 1 download")
+        waitFor("the row to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Undo"))
+        see("Lisbon")
+        tap(hasText("Queue"))
+        waitForOrder("Vienna")
+    }
+
     @Test fun journey5_newEpisodesDownloadThemselves() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 30)))
         tap(hasText("Settings"))
