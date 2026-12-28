@@ -403,6 +403,7 @@ fun PodcastsRoot(
                         onAutoDownload = model::setAutoDownload,
                         onAutoQueue = model::setAutoQueue,
                         onEpisode = openEpisode,
+                        onUnplayed = { model.markPlayed(it, false) },
                         onMenu = { showMenu = it },
                     )
                 }

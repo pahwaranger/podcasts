@@ -55,7 +55,7 @@ val adColor: Color
 val adTextColor: Color
     @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFF7C468) else Color(0xFF9A5200)
 
-/** Behind the episodes on Home that you have completed. */
+/** Behind the episodes that you have completed. */
 val completedColor: Color
     @Composable get() = MaterialTheme.colorScheme.run { if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainerHighest }
 

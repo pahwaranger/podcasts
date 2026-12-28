@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -408,8 +407,7 @@ private fun ListedCard(
                 EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp), onDownloads = onDownloads)
             }
         }
-        // The usual line would vanish between two completed episodes.
-        if (line) HorizontalDivider(color = MaterialTheme.colorScheme.run { if (done) outline.copy(alpha = 0.3f) else outlineVariant })
+        if (line) EpisodeDivider(done)
     }
 }
 

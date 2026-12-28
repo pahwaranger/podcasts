@@ -67,6 +67,7 @@ fun ShowScreen(
     onAutoDownload: (Long, Boolean) -> Unit,
     onAutoQueue: (Long, Boolean) -> Unit,
     onEpisode: (Long) -> Unit,
+    onUnplayed: (Long) -> Unit,
     onMenu: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -89,7 +90,7 @@ fun ShowScreen(
                     NewEpisodes(show, downloadAll, onDownload, onQueue)
                 }
                 items(page.value.episodes, key = { it.id }) { episode ->
-                    CatalogueCard(episode, actions.status(episode.id), now, onOpen = { onEpisode(episode.id) })
+                    CatalogueCard(episode, actions.status(episode.id), now, onOpen = { onEpisode(episode.id) }, onUnplayed = { onUnplayed(episode.id) })
                 }
                 if (page.value.episodes.isEmpty()) item(key = "none") { Empty(stringResource(R.string.no_episodes), "") }
             }

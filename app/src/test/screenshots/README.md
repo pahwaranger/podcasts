@@ -26,9 +26,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![History, in the queue](history.png) | ![History hidden](history-hidden.png) | ![History, compact](history-compact.png) | ![Show menu](show-menu.png) |
 
-| Show page, automatic | Auto Downloading, all podcasts |
-| --- | --- |
-| ![Show page, automatic](show-automatic.png) | ![Auto Downloading, all podcasts](auto-downloading-all.png) |
+| Show page, automatic | Show page, played episodes | Auto Downloading, all podcasts |
+| --- | --- | --- |
+| ![Show page, automatic](show-automatic.png) | ![Show page, played episodes](show-played.png) | ![Auto Downloading, all podcasts](auto-downloading-all.png) |
 
 | Downloads menu | Settings | Auto Downloading | Empty queue |
 | --- | --- | --- | --- |

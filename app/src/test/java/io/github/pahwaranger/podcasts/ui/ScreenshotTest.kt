@@ -117,6 +117,13 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun showPagePlayed() {
+        subscribe()
+        markPlayed("Who owns")
+        // Nothing else is new, so the show has no dot.
+        shoot("show-played", waitFor = "Subscriptions") { press("Tides"); await("Harbour Institute") }
+    }
+
     @Test fun showPageLargeText() { subscribe(); shoot("show-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() } }
 
     @Test fun episodePage() { subscribe(); shoot("episode", waitFor = "Subscriptions") { openEpisode() } }

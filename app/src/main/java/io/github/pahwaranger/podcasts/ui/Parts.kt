@@ -172,8 +172,7 @@ fun EpisodeCard(
     val unplay = onUnplayed.takeIf { episode.played && !status.playing }
     val done = unplay != null
     Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
-        // The usual line would vanish between two completed episodes.
-        HorizontalDivider(color = MaterialTheme.colorScheme.run { if (done) outline.copy(alpha = 0.3f) else outlineVariant })
+        EpisodeDivider(done)
         if (status.compact) {
             EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row, onUnplayed = unplay)
             return@Column
@@ -190,11 +189,7 @@ fun EpisodeCard(
                         row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    // The play button, which usually says the length, is gone from a completed episode.
-                    val details = listOfNotNull(ageLabel(episode.publishedAt, now), episode.durationMs?.takeIf { done }?.let { lengthLabel(it) })
-                    if (details.isNotEmpty()) {
-                        Text(details.joinToString(DOT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    AgeAndLength(episode, now, done)
                 }
             }
             EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp), episodeInk(done))
@@ -203,24 +198,33 @@ fun EpisodeCard(
     }
 }
 
-/** One episode on its own show's page, where naming the show again would be noise. */
+/** One episode on its own show's page, where naming the show again would be noise. A completed one looks as it does on Home. */
 @Composable
-fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit, onUnplayed: () -> Unit) {
+    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
+    val done = unplay != null
+    Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
+        EpisodeDivider(done)
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, onUnplayed = unplay)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
             Column(Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
-                ageLabel(episode.publishedAt, now)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                EpisodeText(episode)
+                AgeAndLength(episode, now, done)
+                EpisodeText(episode, ink = episodeInk(done))
             }
-            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
+    }
+}
+
+/** The play button, which usually says the length, is gone from a completed episode. */
+@Composable
+private fun AgeAndLength(episode: Episode, now: Long, done: Boolean) {
+    val details = listOfNotNull(ageLabel(episode.publishedAt, now), episode.durationMs?.takeIf { done }?.let { lengthLabel(it) })
+    if (details.isNotEmpty()) {
+        Text(details.joinToString(DOT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -244,6 +248,11 @@ private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier, ink: Co
 /** The words of an episode step back once it is completed. */
 @Composable
 fun episodeInk(done: Boolean) = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
+
+/** The line between two episodes. The usual one would vanish between two completed episodes. */
+@Composable
+fun EpisodeDivider(done: Boolean) =
+    HorizontalDivider(color = MaterialTheme.colorScheme.run { if (done) outline.copy(alpha = 0.3f) else outlineVariant })
 
 fun Modifier.completedFade(done: Boolean) = if (done) alpha(0.55f) else this
 
