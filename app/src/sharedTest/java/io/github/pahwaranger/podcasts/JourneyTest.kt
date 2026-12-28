@@ -45,6 +45,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
 import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -392,14 +394,14 @@ class JourneyTest {
         see("Today")
 
         // The choice to hide it outlives the app.
-        tap(hasContentDescription("History"))
+        tap(hasText("History"))
         waitFor("history to go") { compose.onAllNodes(hasContentDescription("Options for Vienna")).fetchSemanticsNodes().isEmpty() }
         app.close()
         launch()
         tap(hasText("Queue"))
         see(hasContentDescription("Options for Lisbon"))
         compose.onAllNodes(hasContentDescription("Options for Vienna")).assertCountEquals(0)
-        tap(hasContentDescription("History"))
+        tap(hasText("History"))
         see(hasContentDescription("Options for Vienna"))
 
         // Queueing something again moves it up, and taking it out puts it back.
@@ -416,6 +418,27 @@ class JourneyTest {
         see(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         tap(hasText("Undo"))
         see(hasContentDescription("Options for Vienna"))
+    }
+
+    @Test fun journey10_openHistoryBelowALongQueue() {
+        val episodes = (1..16).map { SampleEpisode("Stop $it", it * 24L) }
+        subscribe(feeds.host("Night Trains", *episodes.toTypedArray()))
+        val app = ApplicationProvider.getApplicationContext<PodcastsApp>()
+        app.settings.showHistory.set(false)
+        runBlocking {
+            val ids = app.dao.newEpisodes().first().map { it.episode.id }
+            ids.dropLast(1).forEach { app.dao.addToQueue(it) }
+            app.dao.finishEpisode(ids.last(), System.currentTimeMillis())
+        }
+        tap(hasText("Queue"))
+        waitFor("the queue") { compose.onAllNodes(hasContentDescription("Reorder Stop 1")).fetchSemanticsNodes().isNotEmpty() }
+        // It would lie over the end of the list.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
+        compose.onNode(hasTestTag("queue")).performScrollToNode(hasText("History"))
+        compose.onAllNodesWithText("Stop 16").assertCountEquals(0)
+        // What opens comes into view by itself.
+        tap(hasText("History"))
+        see(hasContentDescription("Play Stop 16, Played"))
     }
 
     @Test fun journey9_aBadLinkSaysWhatIsWrong() {

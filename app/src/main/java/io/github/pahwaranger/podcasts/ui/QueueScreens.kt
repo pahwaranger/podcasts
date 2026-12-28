@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -44,9 +47,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -56,6 +61,8 @@ import io.github.pahwaranger.podcasts.data.DownloadRow
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** What is playing, what comes after it, and what came before. */
 @Composable
@@ -86,12 +93,9 @@ fun QueueScreen(
                 if (!past.isNullOrEmpty()) MenuItem(R.drawable.ic_delete, stringResource(R.string.clear_history)) { close(); onClearHistory() }
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp)) {
-            val icon = if (showHistory) R.drawable.ic_check else R.drawable.ic_history
-            Chip(icon, R.string.history, R.string.history, showHistory, onChange = onShowHistory)
-        }
         if (next == null) return@Column
         val list = rememberLazyListState()
+        val scope = rememberCoroutineScope()
         val reorder by rememberUpdatedState { ids: List<Long> ->
             // What is playing stays in front if it is queued.
             onReorder(queue.orEmpty().map { it.episode.id }.filter { it == playingId } + ids)
@@ -134,8 +138,13 @@ fun QueueScreen(
                 }
             }
             if (rows.isEmpty()) item(key = "nothing-queued") { Note(R.string.queue_empty) }
+            item(key = HISTORY_HEADING) {
+                HistoryHeading(showHistory) {
+                    onShowHistory(!showHistory)
+                    if (!showHistory) scope.launch { list.makeRoomBelow(HISTORY_HEADING) }
+                }
+            }
             if (showHistory && past != null) {
-                item(key = "history") { Section(R.string.history, SECTION) }
                 items(past, key = { it.episode.id }) { row ->
                     val id = row.episode.id
                     val done = row.episode.played
@@ -154,6 +163,34 @@ private val SECTION = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, 
 
 /** What is playing, and the title of the queue. */
 private const val ABOVE_QUEUE = 2
+
+private const val HISTORY_HEADING = "history"
+
+/** Shows or hides the history below it. */
+@Composable
+private fun HistoryHeading(open: Boolean, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.shown else R.string.hidden)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onToggle)
+            .semantics { stateDescription = state }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Section(R.string.history, Modifier.weight(1f))
+        Icon(
+            painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more), null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Below a long queue the heading is at the end of the screen, and what it opens would be out of sight. */
+private suspend fun LazyListState.makeRoomBelow(heading: String) {
+    val before = layoutInfo.totalItemsCount
+    snapshotFlow { layoutInfo.totalItemsCount }.first { it > before }
+    val row = layoutInfo.visibleItemsInfo.firstOrNull { it.key == heading } ?: return
+    val middle = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+    if (row.offset > middle) animateScrollBy((row.offset - middle).toFloat())
+}
 
 /** Stands in for the rows of a part that has none. */
 @Composable

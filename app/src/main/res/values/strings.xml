@@ -188,6 +188,8 @@
     <string name="history">History</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
+    <string name="shown">Shown</string>
+    <string name="hidden">Hidden</string>
     <string name="clear_history">Clear history</string>
     <string name="history_cleared">History cleared</string>
     <string name="history_empty">Episodes you play show up here.</string>

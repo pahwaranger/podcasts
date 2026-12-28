@@ -203,7 +203,7 @@ class ScreenshotTest {
 
     @Test fun historyCompact() { compact(); shoot("history-compact", waitFor = "Subscriptions") { openHistory() } }
 
-    @Test fun historyHidden() { subscribe(); shoot("history-hidden", waitFor = "Subscriptions") { openHistory(); press("History") } }
+    @Test fun historyHidden() { subscribe(); shoot("history-hidden", waitFor = "Subscriptions") { openHistory(); click("History") } }
 
     @Test fun episodeMenu() { subscribe(); shoot("episode-menu", waitFor = "Subscriptions") { openEpisodeMenu() } }
 
