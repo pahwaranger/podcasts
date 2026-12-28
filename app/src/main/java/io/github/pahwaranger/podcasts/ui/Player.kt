@@ -181,7 +181,12 @@ private fun Scrubber(now: NowPlaying, onSeek: (Long) -> Unit) {
                 contentDescription = label
                 stateDescription = clock(position)
             },
-            thumb = { Box(Modifier.size(12.dp).background(colors.primary, CircleShape)) },
+            // The slider makes this at least 16 dp tall and puts a shorter one at the top, off the line.
+            thumb = {
+                Box(Modifier.size(width = 12.dp, height = 16.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(12.dp).background(colors.primary, CircleShape))
+                }
+            },
             track = {
                 Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant)) {
                     Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(colors.primary))
