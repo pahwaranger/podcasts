@@ -155,6 +155,23 @@ class ScreenshotTest {
 
     @Test fun miniPlayerAdsSkipped() { subscribe(); shoot("mini-player-ads-skipped", waitFor = "Subscriptions") { inAds(); skipped() } }
 
+    @Test fun homeAds() { compact(); shoot("home-ads", waitFor = "Subscriptions") { adsHere() } }
+
+    @Test fun homeAdsDark() { compact(); shoot("home-ads-dark", dark = true, waitFor = "Subscriptions") { adsHere() } }
+
+    @Test fun homeAdsComfortable() { subscribe(); shoot("home-ads-comfortable", waitFor = "Subscriptions") { adsHere() } }
+
+    @Test fun episodeAds() { subscribe(); shoot("episode-ads", waitFor = "Subscriptions") { adsHere(); openEpisode(); await("3 ad breaks, 4 min in all. You can skip them.") } }
+
+    @Test fun episodeNoAds() {
+        compact()
+        shoot("episode-no-ads", waitFor = "Subscriptions") {
+            adsHere()
+            clickFirst("Who owns the beach?")
+            await("No skippable ads found in this download.")
+        }
+    }
+
     @Test fun adChoice() {
         subscribe()
         shoot("ad-choice", waitFor = "Subscriptions") {
@@ -401,6 +418,22 @@ class ScreenshotTest {
     private fun ads(more: Pair<Long, Long>) {
         val ads = listOf(AdBreak(0, 60_000), AdBreak(more.first, more.second), AdBreak(73 * 60_000, 74 * 60_000))
         runBlocking { app.dao.saveDownloads(listOf(Download(id("The lighthouse"), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads))) }
+    }
+
+    /** Ads in one that was started and in one that wasn't, and none in a third. */
+    private fun adsHere() {
+        fun here(title: String, vararg ads: AdBreak) = Download(id(title), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads.toList())
+        val minute = 60_000L
+        runBlocking {
+            app.dao.saveDownloads(
+                listOf(
+                    here("The lighthouse", AdBreak(0, minute), AdBreak(29 * minute, 31 * minute), AdBreak(73 * minute, 74 * minute)),
+                    here("Why your bread", AdBreak(0, 15_000), AdBreak(12 * minute, 13 * minute)),
+                    here("Who owns"),
+                ),
+            )
+        }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("has ads", substring = true)).fetchSemanticsNodes().size >= 2 }
     }
 
     private fun inAds() {

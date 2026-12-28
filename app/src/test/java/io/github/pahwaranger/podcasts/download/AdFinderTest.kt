@@ -44,6 +44,12 @@ class AdFinderTest {
         assertBreaks(listOf(breakAt(300, 330), breakAt(633, 693)), find(audio, 603))
     }
 
+    @Test fun `a jingle that the host ends every episode with hides no ads, and isn't one`() = runTest {
+        assertBreaks(listOf(breakAt(300, 330)), find(SampleMp3.of(show(300), ads(30), show(300), show(3)), 600))
+        assertBreaks(listOf(breakAt(300, 333)), find(SampleMp3.of(show(300), show(3), ads(30)), 300))
+        assertEquals(none, find(SampleMp3.of(show(300), show(3)), 300))
+    }
+
     @Test fun `finds none if the sizes don't match, or nothing was added`() = runTest {
         val audio = SampleMp3.of(show(300), ads(30), show(300))
         assertEquals(none, find(audio, 630))

@@ -73,10 +73,10 @@ fun EpisodeRow(
             return@Row
         }
         if (handle == null) QueueButton(episode, status, Modifier.width(42.dp))
-        val play = playAction(episode, status.playing)
+        val play = playAction(episode, status)
         IconButton(status.onToggle, Modifier.width(46.dp).semantics { contentDescription = play }) {
             // The replay arrow has no circle around it, so it is the size of the queue button's icon.
-            PlayIcon(episode, status.playing, if (episode.played && !status.playing) 24.dp else 30.dp)
+            PlayIcon(episode, status, if (episode.played && !status.playing) 24.dp else 30.dp)
         }
     }
 }

@@ -84,10 +84,11 @@ object AdFinder {
     private fun breaks(file: Pieces, showBytes: Long): List<AdBreak>? {
         val pieces = file.list
         var extra = pieces.filter { it.show }.sumOf { it.bytes } - showBytes
-        // The host's own "messages from our sponsors" can carry the show's bit. The feed's size leaves it out, though.
+        // The host's own "messages from our sponsors" can carry the show's bit, and so can what it plays at the very end.
+        // The feed's size leaves them out, though.
         val announcements = pieces.filterIndexed { i, piece ->
-            val besideAds = pieces.getOrNull(i - 1)?.show == false || pieces.getOrNull(i + 1)?.show == false
-            val isOne = piece.show && besideAds && piece.end - piece.start <= LONGEST_ANNOUNCEMENT && piece.bytes <= extra + file.bytesPerSecond
+            val outside = i == 0 || i == pieces.lastIndex || !pieces[i - 1].show || !pieces[i + 1].show
+            val isOne = piece.show && outside && piece.end - piece.start <= LONGEST_ANNOUNCEMENT && piece.bytes <= extra + file.bytesPerSecond
             if (isOne) extra -= piece.bytes
             isOne
         }.toSet()
@@ -130,5 +131,7 @@ object AdFinder {
 
     // In seconds.
     private const val LONGEST_ANNOUNCEMENT = 5.0
-    private const val SHORTEST_BREAK = 1.0
+
+    /** Leaves out the few seconds that some hosts end every episode with, unless there are ads beside them. */
+    private const val SHORTEST_BREAK = 10.0
 }

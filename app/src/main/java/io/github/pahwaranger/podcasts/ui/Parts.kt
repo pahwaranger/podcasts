@@ -33,7 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -50,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import java.time.ZoneId
@@ -257,9 +262,9 @@ fun EpisodeDivider(done: Boolean) =
 fun Modifier.completedFade(done: Boolean) = if (done) alpha(0.55f) else this
 
 @Composable
-fun PlayPill(episode: Episode, playing: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) =
-    Pill(stateLabel(episode, playing) ?: stringResource(R.string.play), playAction(episode, playing), modifier, onToggle) {
-        PlayIcon(episode, playing, 22.dp)
+fun PlayPill(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier) =
+    Pill(stateLabel(episode, status.playing) ?: stringResource(R.string.play), playAction(episode, status), modifier, status.onToggle) {
+        PlayIcon(episode, status, 22.dp)
     }
 
 /** Marks a completed episode as unplayed. */
@@ -310,18 +315,21 @@ fun stateLabel(episode: Episode, playing: Boolean): String? {
 
 /** What a play button says to a screen reader. */
 @Composable
-fun playAction(episode: Episode, playing: Boolean): String {
-    val action = stringResource(if (playing) R.string.pause_episode else R.string.play_episode, episode.title)
-    return "$action, ${stateLabel(episode, playing) ?: stringResource(R.string.play)}"
+fun playAction(episode: Episode, status: EpisodeStatus): String {
+    val action = stringResource(if (status.playing) R.string.pause_episode else R.string.play_episode, episode.title)
+    val state = stateLabel(episode, status.playing) ?: stringResource(R.string.play)
+    val ads = if (status.ads.isNullOrEmpty()) null else stringResource(R.string.has_ads)
+    return listOfNotNull(action, state, ads).joinToString()
 }
 
-/** A play sign in a circle, which fills up as you listen. */
+/** A play sign in a circle, which fills up as you listen. The circle shows where the ads are. */
 @Composable
-fun PlayIcon(episode: Episode, playing: Boolean, size: Dp) {
+fun PlayIcon(episode: Episode, status: EpisodeStatus, size: Dp) {
+    val playing = status.playing
     val tint = MaterialTheme.colorScheme.primary
     val length = episode.durationMs
     if (!playing && length != null && episode.positionMs > 0) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).adMarks(episode, status.ads), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(
                 progress = { (episode.positionMs.toFloat() / length).coerceIn(0f, 1f) },
                 modifier = Modifier.size(size * 19 / 22),
@@ -338,9 +346,36 @@ fun PlayIcon(episode: Episode, playing: Boolean, size: Dp) {
             episode.played -> R.drawable.ic_replay
             else -> R.drawable.ic_play_circle
         }
-        Icon(painterResource(icon), null, Modifier.size(size), tint)
+        // The replay arrow has no circle to mark.
+        val marks = if (episode.played && !playing) null else status.ads
+        Icon(painterResource(icon), null, Modifier.size(size).adMarks(episode, marks), tint)
     }
 }
+
+/** Marks the [ads] on the circle of a play button, a little thicker than the circle is. */
+@Composable
+private fun Modifier.adMarks(episode: Episode, ads: List<AdBreak>?): Modifier {
+    if (ads.isNullOrEmpty()) return this
+    // A feed can give the length without the ads.
+    val length = maxOf(episode.durationMs ?: return this, ads.last().endMs).toFloat()
+    val color = adColor
+    return drawWithContent {
+        drawContent()
+        val circle = size.minDimension * 0.77f
+        val corner = Offset((size.width - circle) / 2, (size.height - circle) / 2)
+        for ((start, end) in ads) {
+            val from = 360 * start / length
+            val sweep = (360 * (end - start) / length).coerceAtLeast(SHORTEST_MARK)
+            drawArc(
+                color, from.coerceAtMost(360 - sweep) - 90, sweep, useCenter = false, topLeft = corner, size = Size(circle, circle),
+                style = Stroke(size.minDimension * 0.13f),
+            )
+        }
+    }
+}
+
+/** In degrees. Anything shorter is hard to see. */
+private const val SHORTEST_MARK = 14f
 
 @Composable
 fun lengthLabel(ms: Long): String = LocalResources.current.lengthText(ms)

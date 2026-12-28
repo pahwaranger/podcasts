@@ -80,6 +80,16 @@
     <string name="ads_left">Ads · %1$s left</string>
     <string name="show_ads">%1$s · Ads</string>
     <string name="skipped_ads">Skipped %1$s of ads</string>
+    <string name="has_ads">has ads</string>
+    <string name="no_ads_found">No skippable ads found in this download.</string>
+    <plurals name="ads_found">
+        <item quantity="one">%1$d ad break, %2$s long. You can skip it.</item>
+        <item quantity="other">%1$d ad breaks, %2$s in all. You can skip them.</item>
+    </plurals>
+    <plurals name="ads_found_skipped">
+        <item quantity="one">%1$d ad break, %2$s long. It is skipped for you.</item>
+        <item quantity="other">%1$d ad breaks, %2$s in all. They are skipped for you.</item>
+    </plurals>
     <string name="undo_skip">Undo skip</string>
     <string name="position">Position</string>
     <string name="has_new">%1$s, new episodes</string>

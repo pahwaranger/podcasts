@@ -611,6 +611,8 @@ class JourneyTest {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3, ads = true)))
         tap(hasContentDescription("Download Lisbon"))
         see(hasContentDescription("Remove download of Lisbon"))
+        // The play button shows that there are ads, before anything plays.
+        see(hasContentDescription("has ads", substring = true))
         tap(hasContentDescription("Play Lisbon", substring = true))
         tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         // The episode starts with two minutes of ads.
