@@ -112,8 +112,6 @@ fun PodcastsRoot(
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
-    val speed by model.settings.speed.flow.collectAsStateWithLifecycle()
-    val trimSilence by model.settings.trimSilence.flow.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -239,7 +237,6 @@ fun PodcastsRoot(
         onDownload = model::toggleDownload,
         onMenu = { episodeMenu = it },
         compact = layout == Layout.COMPACT,
-        trimmingAt = speed.takeIf { trimSilence },
     )
     val found = FoundActions(
         subscribed = subscribed,

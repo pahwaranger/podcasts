@@ -74,10 +74,6 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Playback speed, dark](speed-dark.png) | ![Episode menu, dark](episode-menu-dark.png) | ![History, dark](history-dark.png) | ![Playback speed, large text](speed-large-text.png) |
 
-| Measuring the time saved | Time saved by trimming | Trimming off | Downloads with time saved |
-| --- | --- | --- | --- |
-| ![Measuring the time saved](speed-measuring.png) | ![Time saved by trimming](speed-saves.png) | ![Trimming off](speed-would-save.png) | ![Downloads with time saved](downloads-saves.png) |
-
-| Same, compact | Episode page with time saved |
-| --- | --- |
-| ![Same, compact](downloads-saves-compact.png) | ![Episode page with time saved](episode-saves.png) |
+| Measuring the time saved | Time saved by trimming | Trimming off |
+| --- | --- | --- |
+| ![Measuring the time saved](speed-measuring.png) | ![Time saved by trimming](speed-saves.png) | ![Trimming off](speed-would-save.png) |

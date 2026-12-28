@@ -570,11 +570,9 @@ class JourneyTest {
         see("Saves 4 min on this episode")
         app.close()
         launch()
-        tap(hasText("Settings"))
-        tap(hasText("Downloaded episodes"))
-        see(hasText("Saves 4 min", substring = true))
-        tap(hasText("Lisbon") and !hasAnyAncestor(hasTestTag("mini-player")))
-        see(hasText("Trim silence saves 4 min", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Playback speed, 2.0x"))
+        see("Saves 4 min on this episode")
     }
 
     @Test fun journey3_fallAsleep() {

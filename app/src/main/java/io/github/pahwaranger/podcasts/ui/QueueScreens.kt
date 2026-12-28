@@ -319,8 +319,7 @@ fun DownloadsScreen(
             items(downloads, key = { it.download.episodeId }) { (row, download) ->
                 val status = actions.status(row.episode.id)
                 val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now, actions.compact)
-                val saved = status.savedMs?.let { stringResource(R.string.saves, savedLabel(it)) }
-                ListedCard(row, listOfNotNull(label, saved).joinToString(DOT), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
+                ListedCard(row, label.orEmpty(), status, { onEpisode(row.episode.id) }, Modifier.animateItem())
             }
         }
     }

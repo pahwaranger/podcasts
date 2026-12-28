@@ -206,16 +206,14 @@ fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack
                 }
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
-                val status = actions.status(episode.id)
-                val saved = status.savedMs?.let { stringResource(R.string.trim_silence_saves, savedLabel(it)) }
-                listOfNotNull(ageLabel(episode.publishedAt, now), saved).joinToString(DOT).ifEmpty { null }?.let {
+                ageLabel(episode.publishedAt, now)?.let {
                     Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = muted)
                 }
                 Text(
                     episode.title, Modifier.padding(top = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                EpisodeButtons(episode, status, Modifier.padding(top = 9.dp))
+                EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
                 Notes(episode.notes)
             }
         }

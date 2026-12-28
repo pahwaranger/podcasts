@@ -243,16 +243,6 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun downloadsSave() { subscribe(); shoot("downloads-saves", waitFor = "Subscriptions") { openMeasuredDownloads() } }
-
-    @Test fun downloadsSaveCompact() { compact(); shoot("downloads-saves-compact", waitFor = "Subscriptions") { openMeasuredDownloads() } }
-
-    @Test fun episodeSaves() {
-        subscribe()
-        app.settings.trimSilence.set(true)
-        shoot("episode-saves", waitFor = "Subscriptions") { measured(); openEpisode() }
-    }
-
     @Test fun sleepTimer() {
         subscribe()
         shoot("sleep-timer", waitFor = "Subscriptions") { openPlayer(); press("Sleep timer"); await("End of episode") }
@@ -374,14 +364,6 @@ class ScreenshotTest {
                 Download(id("Why your bread"), DownloadState.DONE, addedAt = 1, trimmedMs = 41_000),
             ),
         )
-    }
-
-    private fun openMeasuredDownloads() {
-        app.settings.trimSilence.set(true)
-        measured()
-        click("Settings")
-        click("Downloaded episodes")
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Saves 41 sec", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun openSpeed() {
