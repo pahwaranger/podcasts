@@ -20,6 +20,12 @@ class SettingsTest {
         assertEquals(Layout.COMPACT, Settings(store).layout.value)
     }
 
+    @Test fun `ads get a button until you choose otherwise`() {
+        assertEquals(AdChoice.BUTTON, Settings(store).ads.value)
+        Settings(store).ads.set(AdChoice.SKIP)
+        assertEquals(AdChoice.SKIP, Settings(store).ads.value)
+    }
+
     @Test fun `the old switch for downloads counts once, and never turns on every show`() {
         assertFalse("Never touched", Settings(store).takeOldDownloadsOff())
         store.edit { putBoolean("auto_download", true) }

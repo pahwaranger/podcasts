@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -28,6 +29,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -131,6 +133,28 @@ class ScreenshotTest {
     @Test fun playerLight() { subscribe(); shoot("player-light", waitFor = "Subscriptions") { openPlayer() } }
 
     @Test fun playerDark() { subscribe(); shoot("player-dark", dark = true, waitFor = "Subscriptions") { openPlayer() } }
+
+    @Test fun playerAdsMarked() { subscribe(); shoot("player-ads-marked", waitFor = "Subscriptions") { ads(29 * 60_000L to 31 * 60_000L); openPlayer() } }
+
+    @Test fun playerAds() { subscribe(); shoot("player-ads", waitFor = "Subscriptions") { inAds(); openPlayer() } }
+
+    @Test fun playerAdsDark() { subscribe(); shoot("player-ads-dark", dark = true, waitFor = "Subscriptions") { inAds(); openPlayer() } }
+
+    @Test fun playerAdsLargeText() { subscribe(); shoot("player-ads-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { inAds(); openPlayer() } }
+
+    @Test fun playerAdsSkipped() { subscribe(); shoot("player-ads-skipped", waitFor = "Subscriptions") { inAds(); openPlayer(); skipped() } }
+
+    @Test fun miniPlayerAds() { subscribe(); shoot("mini-player-ads", waitFor = "Subscriptions") { inAds() } }
+
+    @Test fun miniPlayerAdsSkipped() { subscribe(); shoot("mini-player-ads-skipped", waitFor = "Subscriptions") { inAds(); skipped() } }
+
+    @Test fun adChoice() {
+        subscribe()
+        shoot("ad-choice", waitFor = "Subscriptions") {
+            click("Settings")
+            click("Ads in downloaded episodes")
+        }
+    }
 
     @Test fun queue() { subscribe(); shoot("queue", waitFor = "Subscriptions") { openQueue() } }
 
@@ -366,6 +390,24 @@ class ScreenshotTest {
         )
     }
 
+    /** The lighthouse episode, which stopped at 17:00 of 74:00, is on the phone with ads at both ends and one more run of them. */
+    private fun ads(more: Pair<Long, Long>) {
+        val ads = listOf(AdBreak(0, 60_000), AdBreak(more.first, more.second), AdBreak(73 * 60_000, 74 * 60_000))
+        runBlocking { app.dao.saveDownloads(listOf(Download(id("The lighthouse"), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads))) }
+    }
+
+    private fun inAds() {
+        ads(16 * 60_000 + 38_000L to 18 * 60_000 + 13_000L)
+        await("Ads · 1:13 left")
+    }
+
+    /** With the player open, its button comes after the small player's. */
+    private fun skipped() {
+        compose.onAllNodes(hasText("Skip ads")).onLast().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Ads ·", substring = true)).fetchSemanticsNodes().isEmpty() }
+    }
+
     private fun openSpeed() {
         app.settings.speed.set(1.5f)
         app.settings.trimSilence.set(true)
@@ -432,7 +474,7 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)

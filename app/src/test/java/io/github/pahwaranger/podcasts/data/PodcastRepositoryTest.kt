@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.SampleEpisode
 import io.github.pahwaranger.podcasts.SampleFeeds
+import io.github.pahwaranger.podcasts.SampleMp3
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.directory.FoundEpisode
 import io.github.pahwaranger.podcasts.feed.ListedShow
@@ -62,6 +63,17 @@ class PodcastRepositoryTest {
         assertEquals(listOf("C", "A"), home().map { it.episode.title })
         val kept = home().last().episode
         assertEquals(listOf(a, 42_000L, 500_000L, "Fixed notes"), listOf(kept.id, kept.positionMs, kept.durationMs, kept.summary))
+    }
+
+    @Test fun `refreshing fills in the size of episodes from before the app kept it`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9, ads = true)))
+        val a = home().single().episode
+        dao.updateFromFeed(a.id, a.title, a.notes, a.summary, a.audioUrl, a.publishedAt, feedBytes = null)
+        dao.saveDownloads(listOf(Download(a.id, DownloadState.DONE, addedAt = 1)))
+        assertEquals(emptyList<Long>(), dao.unsearchedDownloads().first())
+        repository.refreshAll()
+        assertEquals(a, dao.episode(a.id).first()?.episode)
+        assertEquals(SampleMp3.bytes(360).toLong(), a.feedBytes)
     }
 
     @Test fun `episodes that leave the feed stay in the app`() = runTest {

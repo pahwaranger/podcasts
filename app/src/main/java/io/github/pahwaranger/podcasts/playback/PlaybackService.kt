@@ -2,6 +2,7 @@ package io.github.pahwaranger.podcasts.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.net.toFile
 import androidx.core.net.toUri
@@ -21,10 +22,14 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.pahwaranger.podcasts.MainActivity
 import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.feed.signIn
 import kotlinx.coroutines.CoroutineScope
@@ -33,11 +38,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** When the player opened the download it plays, or null if it streams. Travels with the episode to the screens. */
+@get:OptIn(UnstableApi::class)
+internal val MediaItem.openedAt: Long?
+    get() = mediaMetadata.extras?.getLong(OPENED_AT)?.takeIf { it > 0 }
+
+private const val OPENED_AT = "opened_at"
 
 /** Keeps audio going with the app closed, and drives the notification, lock screen and headphone buttons. */
 @OptIn(UnstableApi::class)
@@ -49,6 +62,10 @@ class PlaybackService : MediaSessionService() {
 
     /** Kept at hand, so the next episode starts before the phone can fall asleep. */
     private var queue: List<EpisodeWithShow> = emptyList()
+
+    /** Whether ads that can be skipped are playing. */
+    private val inAds = MutableStateFlow(false)
+    private var ads: Ads? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -64,6 +81,7 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(signingIn()))
             .build()
         player.addListener(Progress(player))
+        ads = Ads(player).also(player::addListener)
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -80,28 +98,35 @@ class PlaybackService : MediaSessionService() {
         scope.launch { settings.speed.flow.collect(player::setPlaybackSpeed) }
         scope.launch { settings.trimSilence.flow.collect { player.skipSilenceEnabled = it } }
         scope.launch {
-            combine(settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, ::Pair).collect { (back, forward) ->
+            combine(settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, inAds, ::Triple).collect { (back, forward, inAds) ->
                 player.setSeekBackIncrementMs(back * 1_000L)
                 player.setSeekForwardIncrementMs(forward * 1_000L)
-                session?.setMediaButtonPreferences(skipButtons(back, forward))
+                session?.setMediaButtonPreferences(mediaButtons(back, forward, inAds))
             }
         }
     }
 
     /** Skips within the episode from the notification and lock screen, in place of Android's previous and next. */
-    private fun skipButtons(back: Int, forward: Int) = listOf(
-        CommandButton.Builder(
-            when (back) {
-                5 -> CommandButton.ICON_SKIP_BACK_5
-                30 -> CommandButton.ICON_SKIP_BACK_30
-                else -> CommandButton.ICON_SKIP_BACK_10
-            },
-        ).setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_BACK)
-            .setDisplayName(getString(R.string.skip_back_by, back)).build(),
-        CommandButton.Builder(if (forward == 10) CommandButton.ICON_SKIP_FORWARD_10 else CommandButton.ICON_SKIP_FORWARD_30)
+    private fun mediaButtons(back: Int, forward: Int, inAds: Boolean) =
+        listOf(backButton(back), if (inAds) skipAdsButton() else forwardButton(forward))
+
+    private fun backButton(seconds: Int) = CommandButton.Builder(
+        when (seconds) {
+            5 -> CommandButton.ICON_SKIP_BACK_5
+            30 -> CommandButton.ICON_SKIP_BACK_30
+            else -> CommandButton.ICON_SKIP_BACK_10
+        },
+    ).setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_BACK)
+        .setDisplayName(getString(R.string.skip_back_by, seconds)).build()
+
+    private fun forwardButton(seconds: Int) =
+        CommandButton.Builder(if (seconds == 10) CommandButton.ICON_SKIP_FORWARD_10 else CommandButton.ICON_SKIP_FORWARD_30)
             .setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_FORWARD)
-            .setDisplayName(getString(R.string.skip_forward_by, forward)).build(),
-    )
+            .setDisplayName(getString(R.string.skip_forward_by, seconds)).build()
+
+    private fun skipAdsButton() = CommandButton.Builder(CommandButton.ICON_NEXT)
+        .setSessionCommand(SKIP_ADS).setSlots(CommandButton.SLOT_FORWARD)
+        .setDisplayName(getString(R.string.skip_ads)).build()
 
     /** The player ignores a name and password in a link, so they are sent the way servers expect. */
     private fun signingIn() = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { request ->
@@ -197,7 +222,90 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Follows where the ads are in the episode that plays, and jumps over them if the settings say so. */
+    private inner class Ads(private val player: Player) : Player.Listener {
+        private var item: Pair<Long, Long?>? = null
+        private var breaks: List<AdBreak> = emptyList()
+        private var finding: Job? = null
+        private var ticking: Job? = null
+        private var last: Long? = null
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            val current = player.currentMediaItem
+            val now = current?.mediaId?.toLongOrNull()?.let { it to current.openedAt }
+            if (now != item) {
+                item = now
+                breaks = emptyList()
+                last = null
+                finding?.cancel()
+                finding = now?.let { (id, openedAt) ->
+                    scope.launch {
+                        app.adSkipper.breaks(id, openedAt).collect {
+                            breaks = it
+                            check()
+                        }
+                    }
+                }
+            }
+            check()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            ticking?.cancel()
+            if (isPlaying) ticking = scope.launch {
+                while (true) {
+                    check()
+                    delay(200)
+                }
+            }
+        }
+
+        fun skip() {
+            val (id) = item ?: return
+            val position = player.currentPosition
+            val ads = breaks.at(position) ?: return
+            player.seekTo(app.adSkipper.skip(id, position, ads, length()))
+        }
+
+        private fun check() {
+            val id = item?.first
+            if (id == null || player.playbackState == Player.STATE_ENDED) return say(false)
+            val position = player.currentPosition
+            val target = app.adSkipper.automatic(id, last, position, breaks, length())
+            last = target ?: position
+            if (target != null) player.seekTo(target)
+            say(target == null && breaks.at(position) != null)
+        }
+
+        private fun length() = player.duration.takeIf { it != C.TIME_UNSET }
+
+        /** Puts "Ads" after the show's name on the lock screen, and the button to skip them beside it. */
+        private fun say(ads: Boolean) {
+            inAds.value = ads
+            val current = player.currentMediaItem ?: return
+            val show = current.mediaMetadata.albumTitle ?: return
+            val line = if (ads) getString(R.string.show_ads, show) else show.toString()
+            if (current.mediaMetadata.artist?.toString() == line) return
+            val metadata = current.mediaMetadata.buildUpon().setArtist(line).build()
+            player.replaceMediaItem(player.currentMediaItemIndex, current.buildUpon().setMediaMetadata(metadata).build())
+        }
+    }
+
     private inner class Resume : MediaSession.Callback {
+        /** Also offers to skip ads, which Android's own buttons don't include. */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SKIP_ADS).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand != SKIP_ADS) return super.onCustomCommand(session, controller, customCommand, args)
+            ads?.skip()
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         /** Screens ask for an episode by id. The audio address and saved place are looked up here. */
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -225,16 +333,23 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Plays the download if there is one, and otherwise streams. */
-    private fun EpisodeWithShow.toMediaItem() = MediaItem.Builder()
-        .setMediaId(episode.id.toString())
-        .setUri(app.downloads.file(episode.id)?.toUri() ?: episode.audioUrl.toUri())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(episode.title)
-                .setArtist(showTitle)
-                .setArtworkUri(showImageUrl?.toUri())
-                .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                .build(),
-        )
-        .build()
+    private fun EpisodeWithShow.toMediaItem(): MediaItem {
+        val file = app.downloads.file(episode.id)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(episode.title)
+            .setArtist(showTitle)
+            .setAlbumTitle(showTitle)
+            .setArtworkUri(showImageUrl?.toUri())
+            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+        if (file != null) metadata.setExtras(Bundle().apply { putLong(OPENED_AT, System.currentTimeMillis()) })
+        return MediaItem.Builder()
+            .setMediaId(episode.id.toString())
+            .setUri(file?.toUri() ?: episode.audioUrl.toUri())
+            .setMediaMetadata(metadata.build())
+            .build()
+    }
+
+    internal companion object {
+        val SKIP_ADS = SessionCommand("skip_ads", Bundle.EMPTY)
+    }
 }

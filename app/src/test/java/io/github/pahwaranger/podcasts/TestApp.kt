@@ -1,10 +1,12 @@
 package io.github.pahwaranger.podcasts
 
 import androidx.room.Room
+import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.download.DownloadJobs
 import io.github.pahwaranger.podcasts.download.RegularCheck
+import io.github.pahwaranger.podcasts.playback.AdSkipper
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
@@ -24,7 +26,7 @@ import kotlinx.coroutines.runBlocking
 /** The app as the tests on simulated Android run it: nothing on disk, and no sound. */
 class TestApp : PodcastsApp() {
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
-    override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }
+    override val playback by lazy { SilentPlayback(dao, progress, settings, adSkipper) { sleepTimer.stopsHere() } }
     override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })
 
     /** Simulated Android can't decode audio. This is what the emulator finds in the sample episodes. */
@@ -58,7 +60,7 @@ class PromptDownloads(private val fetch: suspend (Long) -> Boolean, private val 
 /** Counts time ten times faster than real, times the chosen speed. Runs past silence, which is all there is. Saves your place and plays the queue the way the real player does. */
 class SilentPlayback(
     private val dao: PodcastDao, private val progress: ProgressRecorder, private val settings: Settings,
-    private val sleeps: () -> Boolean,
+    private val adSkipper: AdSkipper, private val sleeps: () -> Boolean,
 ) : Playback {
     override val state = MutableStateFlow(PlaybackState())
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
@@ -70,20 +72,27 @@ class SilentPlayback(
             if (state.value.episodeId != episodeId) {
                 save()
                 val episode = dao.episode(episodeId).first()!!.episode
-                state.value = PlaybackState(episodeId, true, episode.positionMs, episode.durationMs)
+                state.value = PlaybackState(episodeId, true, episode.positionMs, episode.durationMs, openedAt = openedAt(episodeId))
             }
             state.value = state.value.copy(playing = true)
             ticking?.cancel()
             ticking = scope.launch {
                 while (true) {
                     delay(50)
-                    state.value = state.value.run { copy(positionMs = positionMs + step()) }
+                    val before = state.value
+                    val next = before.positionMs + step()
+                    val breaks = adSkipper.breaks(episodeId, before.openedAt).first()
+                    val jump = adSkipper.automatic(episodeId, before.positionMs, next, breaks, before.durationMs)
+                    state.value = before.copy(positionMs = jump ?: next)
                     if (state.value.run { positionMs >= (durationMs ?: Long.MAX_VALUE) }) break
                 }
                 finish()
             }
         }
     }
+
+    private suspend fun openedAt(episodeId: Long) =
+        if (dao.download(episodeId).first()?.state == DownloadState.DONE) System.currentTimeMillis() else null
 
     private fun step() = if (settings.trimSilence.value) 120_000 else (500 * settings.speed.value).toLong()
 

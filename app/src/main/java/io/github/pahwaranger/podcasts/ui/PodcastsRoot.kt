@@ -260,7 +260,13 @@ fun PodcastsRoot(
         bottomBar = {
             Column {
                 nowPlaying?.let { now ->
-                    MiniPlayer(now, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
+                    MiniPlayer(
+                        now,
+                        onOpen = { playerOpen = true },
+                        onToggle = { model.togglePlay(now.row.episode.id) },
+                        onSkipAds = model::skipAds,
+                        onUndoSkip = model::undoSkipAds,
+                    )
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     NavigationBarItem(
@@ -433,6 +439,8 @@ fun PodcastsRoot(
                 onBack = model::skipBack,
                 onForward = model::skipForward,
                 onSeek = model::seekTo,
+                onSkipAds = model::skipAds,
+                onUndoSkip = model::undoSkipAds,
                 onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
                 onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
                 onQueue = {

@@ -42,7 +42,14 @@ class FeedParserTest {
                 ),
             ),
         ).episodes.single()
-        assertEquals(ParsedEpisode("g1", "One", "<p>Long</p>", "https://example.com/1.mp3", 1_701_684_000_000, 600_000), episode)
+        assertEquals(ParsedEpisode("g1", "One", "<p>Long</p>", "https://example.com/1.mp3", 1_701_684_000_000, 600_000, audioBytes = 1), episode)
+    }
+
+    @Test fun `takes a size of zero or nonsense as unknown`() {
+        for (length in listOf("", """length="0"""", """length="big"""", """length="-1"""")) {
+            val episode = parse(feed(item("""<enclosure url="https://example.com/1.mp3" $length/>"""))).episodes.single()
+            assertNull(length, episode.audioBytes)
+        }
     }
 
     @Test fun `copes with an episode that only has audio`() {

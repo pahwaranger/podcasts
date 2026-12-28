@@ -103,6 +103,22 @@ class MigrationTest {
         database.close()
     }
 
+    @Test fun `version 6 keeps its downloads, not searched for ads yet`() = runTest {
+        createVersion(6) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description) VALUES (5, 'https://a.com/f', 'Tides', '', '')")
+            execSQL(
+                "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, positionMs, played) " +
+                    "VALUES (9, 5, 'g', 'Keeper', '', '', '', 1, 42000, 0)",
+            )
+            execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, finishedAt, failures, trimmedMs) VALUES (9, 'DONE', 0, 1, 2, 0, 3)")
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val kept = database.podcasts().downloads().first().single()
+        assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3, ads = null), kept.download)
+        assertEquals(42_000L to null, kept.row.episode.run { positionMs to feedBytes })
+        database.close()
+    }
+
     /** Builds the database as that version of the app did, from the schema saved with it. */
     private fun createVersion(version: Int, fill: SQLiteDatabase.() -> Unit) {
         val schema = JSONObject(File("schemas/${PodcastDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")

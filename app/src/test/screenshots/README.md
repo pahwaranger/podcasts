@@ -77,3 +77,11 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Measuring the time saved | Time saved by trimming | Trimming off |
 | --- | --- | --- |
 | ![Measuring the time saved](speed-measuring.png) | ![Time saved by trimming](speed-saves.png) | ![Trimming off](speed-would-save.png) |
+
+| Ads marked | Skip ads | Ads skipped | Ads in downloaded episodes |
+| --- | --- | --- | --- |
+| ![Ads marked](player-ads-marked.png) | ![Skip ads](player-ads.png) | ![Ads skipped](player-ads-skipped.png) | ![Ads in downloaded episodes](ad-choice.png) |
+
+| Skip ads, small player | Ads skipped, small player | Skip ads, dark | Skip ads, large text |
+| --- | --- | --- | --- |
+| ![Skip ads, small player](mini-player-ads.png) | ![Ads skipped, small player](mini-player-ads-skipped.png) | ![Skip ads, dark](player-ads-dark.png) | ![Skip ads, large text](player-ads-large-text.png) |

@@ -150,6 +150,7 @@ class PodcastRepository(
             audioUrl = feedUrl.signInTo(it.audioUrl),
             publishedAt = it.publishedAt,
             durationMs = it.durationMs,
+            feedBytes = it.audioBytes,
         )
     }
 }

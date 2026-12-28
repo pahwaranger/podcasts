@@ -26,6 +26,8 @@ data class ParsedEpisode(
     val publishedAt: Long,
     /** Null when the feed doesn't say. */
     val durationMs: Long?,
+    /** The size of the audio, or null when the feed doesn't say. */
+    val audioBytes: Long? = null,
 )
 
 class NotAFeedException(cause: Throwable? = null) : Exception("Not a podcast feed", cause)
@@ -86,7 +88,11 @@ object FeedParser {
                 qName == "enclosure" -> {
                     val type = attributes.getValue("type").orEmpty()
                     val url = attributes.getValue("url")?.trim().orEmpty()
-                    if (url.isNotEmpty() && isAudio(type)) item?.putIfAbsent("enclosure", url)
+                    val fields = item
+                    if (url.isNotEmpty() && isAudio(type) && fields != null && "enclosure" !in fields) {
+                        fields["enclosure"] = url
+                        attributes.getValue("length")?.let { fields["enclosure length"] = it.trim() }
+                    }
                 }
             }
         }
@@ -127,6 +133,7 @@ object FeedParser {
                 audioUrl = audio,
                 publishedAt = fields["pubDate"]?.let(::parseFeedDate) ?: 0L,
                 durationMs = fields["itunes:duration"]?.let(::parseFeedDuration),
+                audioBytes = fields["enclosure length"]?.toLongOrNull()?.takeIf { it > 0 },
             )
         }
     }

@@ -11,6 +11,8 @@ data class PlaybackState(
     /** Null until the player has read the audio. */
     val durationMs: Long? = null,
     val failed: Boolean = false,
+    /** When the player opened the downloaded copy that it plays, or null if it streams. */
+    val openedAt: Long? = null,
 )
 
 /** What the screens can ask of the player. Tests swap in a version that makes no sound. */

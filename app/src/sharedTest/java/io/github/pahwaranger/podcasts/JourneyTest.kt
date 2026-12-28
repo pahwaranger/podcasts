@@ -226,6 +226,8 @@ class JourneyTest {
         file.writeText("Something much longer than the list, which has to be gone afterwards. ".repeat(50))
         intending(hasAction(Intent.ACTION_CREATE_DOCUMENT))
             .respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(file))))
+        // The message covers the end of Settings.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
         tap(hasText("Settings"))
         compose.onNode(hasText("Export subscriptions")).performScrollTo()
         tap(hasText("Export subscriptions"))
@@ -596,6 +598,46 @@ class JourneyTest {
         tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         tap(inPlayer("Playback speed, 2.0x"))
         see("Saves 4 min on this episode")
+    }
+
+    @Test fun journey3_skipAds() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3, ads = true)))
+        tap(hasContentDescription("Download Lisbon"))
+        see(hasContentDescription("Remove download of Lisbon"))
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        // The episode starts with two minutes of ads.
+        see("Ads ·", substring = true)
+        waitFor("the audio to move") { elapsed() >= 1 }
+        tap(inPlayer("Pause"))
+        see(inPlayer("Play"))
+        val before = elapsed()
+        tap(hasText("Skip ads") and hasAnyAncestor(hasTestTag("player")))
+        see("of ads", substring = true)
+        waitFor("the ads to be over") { elapsed() in 119..121 }
+        tap(hasText("Undo"))
+        waitFor("the ads to be back") { elapsed() in before - 1..before + 1 }
+        tap(hasText("Skip ads") and hasAnyAncestor(hasTestTag("player")))
+        waitFor("the ads to be over again") { elapsed() in 119..121 }
+        app.close()
+        launch()
+
+        // From here on it happens by itself. The next ads are from 5:00 to 7:00.
+        tap(hasText("Settings"))
+        tap(hasText("Ads in downloaded episodes"))
+        tap(hasText("Skip automatically"))
+        tap(hasText("Home"))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        repeat(5) {
+            val at = elapsed()
+            tap(inPlayer("Forward 30 seconds"))
+            waitFor("30 seconds to be skipped") { elapsed() >= at + 29 }
+        }
+        tap(inPlayer("Play"))
+        waitFor("the ads to be skipped", 60_000) { elapsed() >= 419 }
+        see("Skipped 2:00 of ads")
+        compose.onAllNodesWithText("Skip ads").assertCountEquals(0)
+        tap(inPlayer("Pause"))
     }
 
     @Test fun journey3_fallAsleep() {

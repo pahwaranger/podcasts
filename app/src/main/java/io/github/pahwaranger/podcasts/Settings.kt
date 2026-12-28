@@ -21,6 +21,9 @@ enum class Theme { SYSTEM, LIGHT, DARK }
 
 enum class Layout { COMFORTABLE, COMPACT }
 
+/** What to do about the ads that were found in a downloaded episode. */
+enum class AdChoice { BUTTON, SKIP, PLAY }
+
 class Settings(private val store: SharedPreferences) {
     /** Downloads the new episodes of every show, whatever each show is set to. */
     val autoDownloadAll = flag("auto_download_all", false)
@@ -36,6 +39,9 @@ class Settings(private val store: SharedPreferences) {
     /** How fast every episode plays, where 1 is as recorded. */
     val speed = Setting(store.getFloat("speed", 1f)) { store.edit { putFloat("speed", it) } }
     val trimSilence = flag("trim_silence", false)
+    val ads = Setting(AdChoice.entries.firstOrNull { it.name == store.getString("ads", null) } ?: AdChoice.BUTTON) {
+        store.edit { putString("ads", it.name) }
+    }
     val theme = Setting(Theme.entries.firstOrNull { it.name == store.getString("theme", null) } ?: Theme.SYSTEM) {
         store.edit { putString("theme", it.name) }
     }
