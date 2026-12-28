@@ -47,6 +47,7 @@ import io.github.pahwaranger.podcasts.data.Show
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    version: String,
     home: HomeState?,
     actions: EpisodeActions,
     refreshing: Boolean,
@@ -62,7 +63,7 @@ fun HomeScreen(
     onShowCompleted: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        MainBar()
+        MainBar(version = version)
         if (home == null) return@Column
         if (home.shows.isEmpty()) {
             NoSubscriptions(onFind, onImport, onAdd)

@@ -70,6 +70,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.pahwaranger.podcasts.Layout
+import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
@@ -101,6 +102,7 @@ fun PodcastsRoot(
     model: PodcastsViewModel = viewModel(factory = PodcastsViewModel.Factory),
     explore: ExploreViewModel = viewModel(factory = ExploreViewModel.Factory),
 ) {
+    val version = (LocalContext.current.applicationContext as PodcastsApp).version
     val home by model.home.collectAsStateWithLifecycle()
     val shows by model.shows.collectAsStateWithLifecycle()
     val nowPlaying by model.nowPlaying.collectAsStateWithLifecycle()
@@ -309,6 +311,7 @@ fun PodcastsRoot(
             ) {
                 page(HOME) {
                     HomeScreen(
+                        version = version,
                         home = home,
                         actions = episodes,
                         refreshing = refreshing,

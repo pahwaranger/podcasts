@@ -30,6 +30,8 @@ import okhttp3.OkHttpClient
 
 /** Builds the app's shared parts. Tests replace the ones marked open. */
 open class PodcastsApp : Application() {
+    /** The installed version, such as "0.8". */
+    open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     protected open val database by lazy {
         Room.databaseBuilder(this, PodcastDatabase::class.java, "podcasts.db").build()

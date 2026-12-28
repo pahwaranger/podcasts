@@ -25,6 +25,8 @@ import kotlinx.coroutines.runBlocking
 
 /** The app as the tests on simulated Android run it: nothing on disk, and no sound. */
 class TestApp : PodcastsApp() {
+    /** Always the same, so that a new version doesn't change the pictures. */
+    override val version = "1.0"
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings, adSkipper) { sleepTimer.stopsHere() } }
     override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })

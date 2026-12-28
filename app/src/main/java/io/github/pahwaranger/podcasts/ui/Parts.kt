@@ -72,15 +72,32 @@ fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
     IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(icon), label) }
 }
 
+/** The [version], if any, goes in small print after the title. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainBar(title: String = stringResource(R.string.app_name), actions: @Composable () -> Unit = {}) = CenterAlignedTopAppBar(
+fun MainBar(
+    title: String = stringResource(R.string.app_name),
+    version: String? = null,
+    actions: @Composable () -> Unit = {},
+) = CenterAlignedTopAppBar(
     title = {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                title,
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (version != null) {
+                val spoken = stringResource(R.string.version_spoken, version)
+                Text(
+                    stringResource(R.string.version, version),
+                    Modifier.alignByBaseline().semantics { contentDescription = spoken },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     },
     actions = { actions() },
 )

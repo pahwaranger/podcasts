@@ -84,6 +84,7 @@ class JourneyTest {
 
     @Test fun journey6_and_9_subscribeWithALink() {
         see("Your new episodes go here")
+        see("v" + ApplicationProvider.getApplicationContext<PodcastsApp>().version)
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
 
         see("Subscribed to Night Trains")
