@@ -1,7 +1,10 @@
 package io.github.pahwaranger.podcasts
 
+import android.app.SearchManager
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -10,13 +13,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pahwaranger.podcasts.playback.spoken
 import io.github.pahwaranger.podcasts.ui.PodcastsRoot
 import io.github.pahwaranger.podcasts.ui.PodcastsTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) playSpoken(intent)
         val theme = (application as PodcastsApp).settings.theme.flow
         setContent {
             val chosen by theme.collectAsStateWithLifecycle()
@@ -33,6 +39,20 @@ class MainActivity : ComponentActivity() {
                 )
             }
             PodcastsTheme(dark) { PodcastsRoot() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        playSpoken(intent)
+    }
+
+    /** "Play The Daily on Podcasts", said to the phone. A car asks the player directly. */
+    private fun playSpoken(intent: Intent) {
+        if (intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        val app = application as PodcastsApp
+        app.scope.launch {
+            app.dao.spoken(intent.getStringExtra(SearchManager.QUERY).orEmpty())?.let { app.playback.play(it.episode.id) }
         }
     }
 

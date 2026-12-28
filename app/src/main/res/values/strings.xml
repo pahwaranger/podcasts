@@ -149,6 +149,18 @@
         <item quantity="one">Removed %1$d download</item>
         <item quantity="other">Removed %1$d downloads</item>
     </plurals>
+    <string name="shows">Shows</string>
+    <string name="continue_listening">Continue listening</string>
+    <string name="new_episodes">New episodes</string>
+    <string name="episodes_heading">Episodes</string>
+    <string name="on_your_phone">On your phone</string>
+    <plurals name="new_count">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <string name="up_to_date">Up to date</string>
+    <string name="car_empty_title">No shows yet</string>
+    <string name="car_empty_body">When you’re parked, subscribe to shows in Podcasts on your phone. They’ll appear here.</string>
     <string name="settings">Settings</string>
     <string name="auto_downloading">Auto Downloading</string>
     <string name="off">Off</string>

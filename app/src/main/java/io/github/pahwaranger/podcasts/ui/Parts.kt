@@ -36,8 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -343,14 +343,7 @@ fun PlayIcon(episode: Episode, playing: Boolean, size: Dp) {
 }
 
 @Composable
-fun lengthLabel(ms: Long): String {
-    val total = minutesOf(ms)
-    return when {
-        total < 60 -> stringResource(R.string.minutes, total)
-        total % 60 == 0 -> stringResource(R.string.hours, total / 60)
-        else -> stringResource(R.string.hours_minutes, total / 60, total % 60)
-    }
-}
+fun lengthLabel(ms: Long): String = LocalResources.current.lengthText(ms)
 
 /** Like [lengthLabel], but in seconds when there is less than a minute. */
 @Composable
@@ -366,14 +359,5 @@ fun dayLabel(at: Long, now: Long): String = when (val day = dayOf(at, now, ZoneI
 
 /** [short] is for a line that has to fit more than the age. */
 @Composable
-fun ageLabel(publishedAt: Long, now: Long, short: Boolean = false): String? {
-    val locale = LocalConfiguration.current.locales[0]
-    return when (val age = ageOf(publishedAt, now, ZoneId.systemDefault(), locale)) {
-        null -> null
-        Age.Now -> stringResource(R.string.just_now)
-        is Age.Minutes -> if (short) stringResource(R.string.minutes_ago_short, age.count) else pluralStringResource(R.plurals.minutes_ago, age.count, age.count)
-        is Age.Hours -> if (short) stringResource(R.string.hours_ago_short, age.count) else pluralStringResource(R.plurals.hours_ago, age.count, age.count)
-        is Age.Days -> pluralStringResource(R.plurals.days_ago, age.count, age.count)
-        is Age.On -> age.date
-    }
-}
+fun ageLabel(publishedAt: Long, now: Long, short: Boolean = false): String? =
+    LocalResources.current.ageText(publishedAt, now, short)

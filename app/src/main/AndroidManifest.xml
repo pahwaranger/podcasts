@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+    <!-- Lets the app see whether the phone is connected to a car. -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+
     <!-- Many podcasts still serve audio over plain http, so cleartext traffic has to be allowed. -->
     <application
         android:name=".PodcastsApp"
@@ -15,6 +20,11 @@
         android:theme="@style/Theme.Podcasts"
         android:usesCleartextTraffic="true">
 
+        <!-- Lists the app in Android Auto. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -23,6 +33,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Playing by voice. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <service
@@ -30,9 +45,17 @@
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Exported because Android Auto reads the pictures. It has nothing else in it. -->
+        <provider
+            android:name=".playback.ShowArt"
+            android:authorities="${applicationId}.art"
+            android:exported="true" />
 
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"

@@ -485,6 +485,14 @@ class ScreenshotTest {
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)
+        // The mini player loads by itself, and can come after the rest.
+        if (runBlocking { app.dao.lastPlayed().first() } != null) {
+            compose.waitUntil(10_000) {
+                // Lets the main thread run, which is how the database's answer arrives.
+                compose.waitForIdle()
+                model.nowPlaying.value != null
+            }
+        }
         prepare()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/$name.png")

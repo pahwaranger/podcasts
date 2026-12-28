@@ -73,7 +73,8 @@ class PlaybackServiceTest {
         }
         val service = Robolectric.buildService(PlaybackService::class.java).create()
         val session = ReflectionHelpers.getField<MediaSession>(service.get(), "session")
-        val player = session.player
+        // Straight to the real player, because the session refuses to seek until the audio has loaded, and here it never does.
+        val player = ReflectionHelpers.getField<Player>(service.get(), "player")
         val metadata = MediaMetadata.Builder().setArtist("S").setAlbumTitle("S").setExtras(Bundle().apply { putLong("opened_at", System.currentTimeMillis()) })
         player.setMediaItem(MediaItem.Builder().setMediaId("$id").setUri("http://localhost:1/A").setMediaMetadata(metadata.build()).build())
 

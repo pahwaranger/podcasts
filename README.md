@@ -23,3 +23,10 @@ so they never use the internet.
 least 10 GB of free storage. It takes about 5 minutes for every journey, and under a minute for one with `--keep`, which
 leaves the emulator on between runs. Run it before merging: GitHub runs every check on `master` after a merge, and none
 before.
+
+## Android Auto
+
+A car lists an app that didn't come from the Play Store only after you allow it once: in Android Auto's settings on the
+phone, tap the version ten times to get the developer settings, and turn on "Unknown sources" there. `CarTest` asks the
+app for what a car asks it for, but Google draws the screens, so look at a change to them in a car or on Google's
+Desktop Head Unit.

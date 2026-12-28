@@ -19,11 +19,17 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ConnectionResult
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.pahwaranger.podcasts.MainActivity
@@ -31,16 +37,23 @@ import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.feed.signIn
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -52,16 +65,21 @@ internal val MediaItem.openedAt: Long?
 
 private const val OPENED_AT = "opened_at"
 
-/** Keeps audio going with the app closed, and drives the notification, lock screen and headphone buttons. */
+/** Keeps audio going with the app closed, and drives the notification, lock screen, headphone buttons and car. */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val app get() = application as PodcastsApp
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
+    private lateinit var player: ExoPlayer
     private var saving: Job? = null
 
     /** Kept at hand, so the next episode starts before the phone can fall asleep. */
     private var queue: List<EpisodeWithShow> = emptyList()
+
+    /** The episode in the player. */
+    private val current = MutableStateFlow<Long?>(null)
+    private val library by lazy { CarLibrary(this, app.dao, current) }
 
     /** Whether ads that can be skipped are playing. */
     private val inAds = MutableStateFlow(false)
@@ -69,12 +87,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { app.dao.queue().collect { queue = it } }
         val speech = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .build()
-        val player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this)
             .setAudioAttributes(speech, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -85,7 +102,14 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(openApp).setCallback(Resume()).build()
+        val shown = SessionPlayer(player, ::pick) { if (inAds.value) ads?.skip() else player.seekForward() }
+        session = MediaLibrarySession.Builder(this, shown, Requests()).setSessionActivity(openApp).build()
+        scope.launch {
+            app.dao.queue().collect {
+                queue = it
+                shown.queue = it.map(::queueItem)
+            }
+        }
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_notification) },
         )
@@ -98,13 +122,93 @@ class PlaybackService : MediaSessionService() {
         scope.launch { settings.speed.flow.collect(player::setPlaybackSpeed) }
         scope.launch { settings.trimSilence.flow.collect { player.skipSilenceEnabled = it } }
         scope.launch {
-            combine(settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, inAds, ::Triple).collect { (back, forward, inAds) ->
+            combine(
+                combine(settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, ::Pair), inAds, settings.speed.flow,
+                app.adSkipper.skipped, carConnected(this@PlaybackService),
+            ) { (back, forward), inAds, speed, skipped, inCar ->
                 player.setSeekBackIncrementMs(back * 1_000L)
                 player.setSeekForwardIncrementMs(forward * 1_000L)
-                session?.setMediaButtonPreferences(mediaButtons(back, forward, inAds))
-            }
+                mediaButtons(back, forward, inAds) + if (inCar) carButtons(speed, undo = skipped != null) else emptyList()
+            }.collect { session?.setMediaButtonPreferences(it) }
         }
     }
+
+    /** Extra buttons on the car's player. The lock screen has them too while the phone is connected to a car. */
+    private fun carButtons(speed: Float, undo: Boolean) = listOfNotNull(
+        if (undo) undoButton() else null,
+        CommandButton.Builder(
+            when ((speed * 10).roundToInt()) {
+                5 -> CommandButton.ICON_PLAYBACK_SPEED_0_5
+                8 -> CommandButton.ICON_PLAYBACK_SPEED_0_8
+                10 -> CommandButton.ICON_PLAYBACK_SPEED_1_0
+                12 -> CommandButton.ICON_PLAYBACK_SPEED_1_2
+                15 -> CommandButton.ICON_PLAYBACK_SPEED_1_5
+                18 -> CommandButton.ICON_PLAYBACK_SPEED_1_8
+                20 -> CommandButton.ICON_PLAYBACK_SPEED_2_0
+                else -> CommandButton.ICON_PLAYBACK_SPEED
+            },
+        ).setSessionCommand(CHANGE_SPEED).setSlots(CommandButton.SLOT_OVERFLOW)
+            .setDisplayName(getString(R.string.speed, speed)).build(),
+        CommandButton.Builder(CommandButton.ICON_CHECK_CIRCLE_UNFILLED)
+            .setSessionCommand(MARK_PLAYED).setSlots(CommandButton.SLOT_OVERFLOW)
+            .setDisplayName(getString(R.string.mark_played)).build(),
+    )
+
+    /** Offered for a moment after ads were skipped. */
+    private fun undoButton() = CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_undo)
+        .setSessionCommand(UNDO_SKIP).setSlots(CommandButton.SLOT_OVERFLOW)
+        .setDisplayName(getString(R.string.undo)).build()
+
+    /** Goes back to where ads were skipped, and plays them. */
+    private fun undoSkip() {
+        val skipped = app.adSkipper.undo() ?: return
+        if (skipped.episodeId == current.value) player.seekTo(skipped.fromMs)
+    }
+
+    /** Goes to the next faster speed, and from the fastest back to normal. */
+    private fun changeSpeed() {
+        val speed = app.settings.speed
+        speed.set(CAR_SPEEDS.firstOrNull { it > speed.value + 0.05f } ?: CAR_SPEEDS.first())
+    }
+
+    /** Marks what is playing as played, like the phone's menu does, and carries on with the queue. */
+    private fun markPlayed() {
+        val id = current.value ?: return
+        app.progress.close(id)
+        val next = nextAfter(id)
+        if (next != null) {
+            load(next)
+        } else {
+            player.stop()
+            player.clearMediaItems()
+        }
+        app.scope.launch {
+            app.dao.removeFromQueue(listOf(id))
+            app.dao.setPlayedStates(listOf(PlayedState(id, 0, true, System.currentTimeMillis())))
+        }
+    }
+
+    /** What plays when an episode is over, or null to stop there. */
+    private fun nextAfter(id: Long) = if (app.settings.playNext.value) queue.firstOrNull { it.episode.id != id } else null
+
+    /** Puts an episode in the player where you left it. If the player means to play, it carries straight on. */
+    private fun load(row: EpisodeWithShow) {
+        app.progress.open(row.episode.id)
+        player.setMediaItem(row.toMediaItem(), row.episode.positionMs)
+        player.prepare()
+    }
+
+    /** An episode chosen from the car's queue. */
+    private fun pick(id: Long) {
+        load(queue.firstOrNull { it.episode.id == id } ?: return)
+        player.play()
+    }
+
+    /** An episode as the car's queue lists it. It is never played itself: [pick] looks it up. */
+    private fun queueItem(row: EpisodeWithShow) = MediaItem.Builder().setMediaId(row.episode.id.toString()).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(row.episode.title).setArtist(row.showTitle)
+            .setArtworkUri(ShowArt.uri(this, row.episode.showId)).build(),
+    ).build()
 
     /** Skips within the episode from the notification and lock screen, in place of Android's previous and next. */
     private fun mediaButtons(back: Int, forward: Int, inAds: Boolean) =
@@ -159,6 +263,10 @@ class PlaybackService : MediaSessionService() {
     private inner class Progress(private val player: Player) : Player.Listener {
         private var finished: Long? = null
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            current.value = mediaItem?.mediaId?.toLongOrNull()
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             saving?.cancel()
             if (isPlaying) {
@@ -198,13 +306,8 @@ class PlaybackService : MediaSessionService() {
             finished = id
             saving?.cancel()
             app.scope.launch { app.progress.finish(id) }
-            val asleep = app.sleepTimer.stopsHere()
-            if (asleep || !app.settings.playNext.value) return
-            val next = queue.firstOrNull { it.episode.id != id } ?: return
-            app.progress.open(next.episode.id)
-            // The player still means to play, so it carries straight on.
-            player.setMediaItem(next.toMediaItem(), next.episode.positionMs)
-            player.prepare()
+            if (app.sleepTimer.stopsHere()) return
+            load(nextAfter(id) ?: return)
         }
 
         /** Streams the rest when a download is removed while it plays. */
@@ -291,22 +394,75 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private inner class Resume : MediaSession.Callback {
-        /** Also offers to skip ads, which Android's own buttons don't include. */
-        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SKIP_ADS).build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+    /** Answers the screens, the system and the car. */
+    private inner class Requests : MediaLibrarySession.Callback {
+        private val watched = mutableSetOf<String>()
+
+        /** Other apps on the phone may see what plays, as before, but not your shows. */
+        override fun onConnectAsync(
+            session: MediaSession, controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<ConnectionResult> {
+            val result = ConnectionResult.AcceptedResultBuilder(session, controller)
+            if (controller.isTrusted || session.isAutoCompanionController(controller)) {
+                val commands = ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                    // Without this, a car offers a search that finds nothing.
+                    .remove(SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
+                    .add(SKIP_ADS).add(UNDO_SKIP).add(CHANGE_SPEED).add(MARK_PLAYED).build()
+                result.setAvailableSessionCommands(commands).setAvailablePlayerCommands(ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            } else {
+                result.setAvailableSessionCommands(ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
+            }
+            return Futures.immediateFuture(result.build())
         }
 
         override fun onCustomCommand(
             session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
         ): ListenableFuture<SessionResult> {
-            if (customCommand != SKIP_ADS) return super.onCustomCommand(session, controller, customCommand, args)
-            ads?.skip()
+            when (customCommand) {
+                SKIP_ADS -> ads?.skip()
+                UNDO_SKIP -> undoSkip()
+                CHANGE_SPEED -> changeSpeed()
+                MARK_PLAYED -> markPlayed()
+                else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
-        /** Screens ask for an episode by id. The audio address and saved place are looked up here. */
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(LibraryResult.ofItem(library.root, null))
+
+        override fun onGetItem(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            library.item(mediaId).first()?.let { LibraryResult.ofItem(it, null) }
+                ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val items = library.children(parentId)?.first()
+            if (items == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            else LibraryResult.ofItemList(items.chunked(pageSize).getOrElse(page) { emptyList() }, params)
+        }
+
+        /** Tells the car when a list that it shows changes. One change can touch several tables, so this waits for the last. */
+        @kotlin.OptIn(FlowPreview::class)
+        override fun onSubscribe(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            val lists = library.children(parentId)
+            if (lists != null && watched.add(parentId)) scope.launch {
+                lists.map(CarLibrary::outline).distinctUntilChanged().drop(1).debounce(300).collect {
+                    session.notifyChildrenChanged(parentId, it.size, null)
+                }
+            }
+            return super.onSubscribe(session, browser, parentId, params)
+        }
+
+        /** Screens ask for an episode by id, and people by voice. The audio address and saved place are looked up here. */
         override fun onSetMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -314,8 +470,10 @@ class PlaybackService : MediaSessionService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-            val id = mediaItems.firstOrNull()?.mediaId?.toLongOrNull()
-            val found = id?.let { app.dao.episode(it).first() }
+            val asked = mediaItems.firstOrNull()
+            val spoken = asked?.requestMetadata?.searchQuery
+            val found = if (spoken != null) app.dao.spoken(spoken)
+            else asked?.mediaId?.toLongOrNull()?.let { app.dao.episode(it).first() }
             startAt(requireNotNull(found) { "No such episode" })
         }
 
@@ -349,7 +507,14 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
-    internal companion object {
+    companion object {
         val SKIP_ADS = SessionCommand("skip_ads", Bundle.EMPTY)
+
+        /** The buttons that only a car shows. */
+        val UNDO_SKIP = SessionCommand("undo_skip", Bundle.EMPTY)
+        val CHANGE_SPEED = SessionCommand("change_speed", Bundle.EMPTY)
+        val MARK_PLAYED = SessionCommand("mark_played", Bundle.EMPTY)
+
+        private val CAR_SPEEDS = listOf(1f, 1.2f, 1.5f, 1.8f, 2f)
     }
 }
