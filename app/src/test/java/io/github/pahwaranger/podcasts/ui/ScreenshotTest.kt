@@ -141,6 +141,10 @@ class ScreenshotTest {
 
     @Test fun playerDark() { subscribe(); shoot("player-dark", dark = true, waitFor = "Subscriptions") { openPlayer() } }
 
+    @Test fun playerDownloading() { subscribe(); shoot("player-downloading", waitFor = "Subscriptions") { downloading(); openPlayer() } }
+
+    @Test fun playerDownloadingDark() { subscribe(); shoot("player-downloading-dark", dark = true, waitFor = "Subscriptions") { downloading(); openPlayer() } }
+
     @Test fun playerAdsMarked() { subscribe(); shoot("player-ads-marked", waitFor = "Subscriptions") { ads(29 * 60_000L to 31 * 60_000L); openPlayer() } }
 
     @Test fun playerAds() { subscribe(); shoot("player-ads", waitFor = "Subscriptions") { inAds(); openPlayer() } }
@@ -418,6 +422,17 @@ class ScreenshotTest {
     private fun ads(more: Pair<Long, Long>) {
         val ads = listOf(AdBreak(0, 60_000), AdBreak(more.first, more.second), AdBreak(73 * 60_000, 74 * 60_000))
         runBlocking { app.dao.saveDownloads(listOf(Download(id("The lighthouse"), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads))) }
+    }
+
+    /** The lighthouse episode is on its way to the phone. */
+    private fun downloading() {
+        val id = id("The lighthouse")
+        runBlocking { app.dao.saveDownloads(listOf(Download(id, addedAt = 1))) }
+        app.downloads.progress.value = mapOf(id to 0.6f)
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            model.nowPlaying.value?.onPhone == 0.6f
+        }
     }
 
     /** Ads in one that was started and in one that wasn't, and none in a third. */

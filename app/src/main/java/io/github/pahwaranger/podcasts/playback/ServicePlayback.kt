@@ -98,6 +98,7 @@ class ServicePlayback(
                 durationMs = player.duration.takeIf { it != C.TIME_UNSET },
                 failed = player.playerError != null,
                 openedAt = player.currentMediaItem?.openedAt,
+                loadedMs = player.bufferedPosition,
             )
         }
     }

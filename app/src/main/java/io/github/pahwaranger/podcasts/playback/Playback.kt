@@ -13,6 +13,8 @@ data class PlaybackState(
     val failed: Boolean = false,
     /** When the player opened the downloaded copy that it plays, or null if it streams. */
     val openedAt: Long? = null,
+    /** How far into the episode the audio has loaded. */
+    val loadedMs: Long = 0,
 )
 
 /** What the screens can ask of the player. Tests swap in a version that makes no sound. */

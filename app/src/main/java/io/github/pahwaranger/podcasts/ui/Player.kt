@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -262,7 +263,10 @@ private fun Scrubber(now: NowPlaying, onSeek: (Long) -> Unit) {
                 }
             },
             track = {
-                Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant).adMarks(now, 6.dp)) {
+                // The part that is on the phone is darker than the rest, and what has played is darker still. All are shades of
+                // one color, because a wallpaper's grays can be too close to them.
+                Box(Modifier.fillMaxWidth().height(2.dp).background(lerp(colors.surface, colors.primary, 0.2f)).adMarks(now, 6.dp)) {
+                    Box(Modifier.fillMaxWidth(now.onPhone).height(2.dp).background(lerp(colors.surface, colors.primary, 0.5f)))
                     Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(colors.primary))
                 }
             },

@@ -82,6 +82,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Ads marked](player-ads-marked.png) | ![Skip ads](player-ads.png) | ![Ads skipped](player-ads-skipped.png) | ![Ads in downloaded episodes](ad-choice.png) |
 
+| Player, downloading | Player, downloading, dark |
+| --- | --- |
+| ![Player, downloading](player-downloading.png) | ![Player, downloading, dark](player-downloading-dark.png) |
+
 | Skip ads, small player | Ads skipped, small player | Skip ads, dark | Skip ads, large text |
 | --- | --- | --- | --- |
 | ![Skip ads, small player](mini-player-ads.png) | ![Ads skipped, small player](mini-player-ads-skipped.png) | ![Skip ads, dark](player-ads-dark.png) | ![Skip ads, large text](player-ads-large-text.png) |

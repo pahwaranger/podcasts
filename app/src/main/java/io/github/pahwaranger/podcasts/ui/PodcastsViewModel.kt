@@ -68,10 +68,15 @@ data class NowPlaying(
     val ads: List<AdBreak> = emptyList(),
     /** Ads that were just skipped in this episode. */
     val skipped: SkippedAds? = null,
+    /** How much of the episode is on the phone, from 0 to 1: its download, or what has loaded while it streams. */
+    val onPhone: Float = 0f,
 ) {
     val ad get() = ads.at(positionMs)
-    val progress get() = durationMs?.let { (positionMs.toFloat() / it).coerceIn(0f, 1f) } ?: 0f
+    val progress get() = part(positionMs, durationMs)
 }
+
+/** Where a place in an episode is, from 0 to 1. */
+private fun part(ms: Long, lengthMs: Long?) = if (lengthMs == null || lengthMs <= 0) 0f else (ms.toFloat() / lengthMs).coerceIn(0f, 1f)
 
 sealed interface RssDialog {
     data object Hidden : RssDialog
@@ -137,21 +142,33 @@ class PodcastsViewModel(
         playback.state.map { it.episodeId to it.openedAt }.distinctUntilChanged().flatMapLatest { (id, openedAt) ->
             // An episode that isn't loaded would play from its download, if it has one.
             (if (id == null) dao.lastPlayed() else dao.episode(id)).flatMapLatest { row ->
-                if (row == null) flowOf(null to emptyList())
-                else adSkipper.breaks(row.episode.id, if (id == null) Long.MAX_VALUE else openedAt).map { row to it }
+                if (row == null) flowOf(Triple(null, emptyList(), 0f))
+                else combine(
+                    adSkipper.breaks(row.episode.id, if (id == null) Long.MAX_VALUE else openedAt), downloadedPart(row.episode.id),
+                ) { ads, downloaded -> Triple(row, ads, downloaded) }
             }
         },
         adSkipper.skipped,
-    ) { state, (row, ads), skipped ->
+    ) { state, (row, ads, downloaded), skipped ->
         val skippedHere = skipped?.takeIf { it.episodeId == row?.episode?.id }
         when {
             row == null -> null
-            state.episodeId == row.episode.id -> NowPlaying(
-                row, state.playing, state.positionMs, state.durationMs ?: row.episode.durationMs, state.failed, ads, skippedHere,
-            )
-            else -> NowPlaying(row, false, row.episode.positionMs, row.episode.durationMs, false, ads, skippedHere)
+            state.episodeId == row.episode.id -> {
+                val length = state.durationMs ?: row.episode.durationMs
+                NowPlaying(
+                    row, state.playing, state.positionMs, length, state.failed, ads, skippedHere,
+                    onPhone = maxOf(downloaded, part(state.loadedMs, length)),
+                )
+            }
+            else -> NowPlaying(row, false, row.episode.positionMs, row.episode.durationMs, false, ads, skippedHere, downloaded)
         }
     }.state(null)
+
+    /** How much of an episode's download is here, from 0 to 1. */
+    private fun downloadedPart(episodeId: Long): Flow<Float> =
+        combine(dao.download(episodeId), downloads.progress) { download, loading ->
+            if (download?.state == DownloadState.DONE) 1f else loading[episodeId] ?: 0f
+        }.distinctUntilChanged()
 
     val rssDialog = MutableStateFlow<RssDialog>(RssDialog.Hidden)
     val refreshing = MutableStateFlow(false)

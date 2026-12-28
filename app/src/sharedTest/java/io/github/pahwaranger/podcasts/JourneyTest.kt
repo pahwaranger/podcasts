@@ -766,6 +766,23 @@ class JourneyTest {
         see("No downloads")
     }
 
+    @Test fun journey5_loseTheConnectionWhileListening() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
+        // It streams at first, and is downloaded in the meantime.
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        see(hasContentDescription("Pause Lisbon", substring = true))
+        tap(hasContentDescription("Download Lisbon"))
+        see(hasContentDescription("Remove download of Lisbon"))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to move") { elapsed() >= 1 }
+        feeds.audioOffline = true
+
+        // Further than the stream had loaded.
+        compose.onNode(hasContentDescription("Position")).performSemanticsAction(SemanticsActions.SetProgress) { seek -> seek(0.5f) }
+        waitFor("the download to take over", atMostMs = 30_000) { elapsed() >= 302 }
+        see(inPlayer("Pause"))
+    }
+
     @Test fun journey5_tidyDownloadsInTheCompactLayout() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         listOf("Lisbon", "Vienna").forEach {

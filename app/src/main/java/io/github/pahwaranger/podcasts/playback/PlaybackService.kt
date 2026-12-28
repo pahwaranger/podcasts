@@ -310,11 +310,12 @@ class PlaybackService : MediaLibraryService() {
             load(nextAfter(id) ?: return)
         }
 
-        /** Streams the rest when a download is removed while it plays. */
+        /** Streams the rest when a download is removed while it plays, and turns to a download that came while it streamed. */
         override fun onPlayerError(error: PlaybackException) {
             val item = player.currentMediaItem ?: return
-            val file = item.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.toFile() ?: return
-            if (file.exists()) return
+            val uri = item.localConfiguration?.uri ?: return
+            val other = if (uri.scheme == "file") !uri.toFile().exists() else app.downloads.file(item.mediaId.toLong()) != null
+            if (!other) return
             val position = player.currentPosition
             scope.launch {
                 val row = app.dao.episode(item.mediaId.toLong()).first() ?: return@launch
