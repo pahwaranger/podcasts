@@ -75,7 +75,7 @@ else
 fi
 
 # The emulator starts while this builds.
-./gradlew assembleDebug assembleDebugAndroidTest
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 
 for _ in $(seq 180); do
   booted && break
@@ -89,7 +89,7 @@ done
 
 results=app/build/outputs/androidTest-results
 rm -rf "$results"
-if ! ./gradlew connectedDebugAndroidTest ${only:+"-Pandroid.testInstrumentationRunnerArguments.class=$only"}; then
+if ! ./gradlew :app:connectedDebugAndroidTest ${only:+"-Pandroid.testInstrumentationRunnerArguments.class=$only"}; then
   python3 - "$results" <<'END'
 import glob, sys
 import xml.etree.ElementTree as xml

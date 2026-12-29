@@ -1,6 +1,7 @@
 package io.github.pahwaranger.podcasts
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.room.Room
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
@@ -14,16 +15,24 @@ import io.github.pahwaranger.podcasts.download.SilenceMeter
 import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
 import io.github.pahwaranger.podcasts.feed.SignIn
 import io.github.pahwaranger.podcasts.playback.AdSkipper
+import io.github.pahwaranger.podcasts.playback.MusicLoudness
 import io.github.pahwaranger.podcasts.playback.Playback
+import io.github.pahwaranger.podcasts.playback.PlaybackService
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
+import io.github.pahwaranger.podcasts.playback.ShowArt
 import io.github.pahwaranger.podcasts.playback.SleepTimer
+import io.github.pahwaranger.podcasts.watch.GoogleWire
+import io.github.pahwaranger.podcasts.watch.WatchLink
+import io.github.pahwaranger.podcasts.watch.Wire
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -52,13 +61,26 @@ open class PodcastsApp : Application() {
     internal var directoryUrl = "https://itunes.apple.com/"
     val directory by lazy { PodcastDirectory(http, directoryUrl.toHttpUrl()) }
     val recentSearches by lazy { RecentSearches(getSharedPreferences("searches", MODE_PRIVATE)) }
-    open val playback: Playback by lazy { ServicePlayback(this, scope, progress) }
+    open val playback: Playback by lazy {
+        ServicePlayback(this, scope, PlaybackService::class.java) { id, position -> progress.record(id, position, null) }
+    }
 
     val adSkipper by lazy { AdSkipper(dao, settings, scope) }
     val sleepTimer by lazy { SleepTimer(playback, scope, SystemClock::elapsedRealtime) }
 
+    protected open val wire: Wire by lazy { GoogleWire(this, GoogleWire.WATCH) }
+    val watch by lazy {
+        WatchLink(wire, dao, settings, { playback }, progress, downloads, adSkipper, { sleepTimer }, MusicLoudness(this), ::smallPicture, scope)
+    }
+
+    private suspend fun smallPicture(showId: Long): ByteArray? {
+        val picture = ShowArt.load(this, dao.show(showId).first()?.imageUrl ?: return null, 128) ?: return null
+        return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        watch.start()
         scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()

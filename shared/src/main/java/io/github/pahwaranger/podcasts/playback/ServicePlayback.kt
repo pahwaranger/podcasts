@@ -2,9 +2,12 @@ package io.github.pahwaranger.podcasts.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.CoroutineScope
@@ -17,11 +20,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Talks to [PlaybackService]. Everything runs on [scope], which must use the main thread. */
+/** When the player opened the saved copy it plays, or null if it streams. Travels with the episode to the screens. */
+@get:OptIn(UnstableApi::class)
+val MediaItem.openedAt: Long?
+    get() = mediaMetadata.extras?.getLong(OPENED_AT)?.takeIf { it > 0 }
+
+/** For the extras of an episode that plays from a saved copy opened now. */
+fun openedNow() = Bundle().apply { putLong(OPENED_AT, System.currentTimeMillis()) }
+
+private const val OPENED_AT = "opened_at"
+
+/** Talks to the app's own playback [service]. Everything runs on [scope], which must use the main thread. */
 class ServicePlayback(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val progress: ProgressRecorder,
+    private val service: Class<*>,
+    /** False to leave the service off until something plays, or until it calls [follow] itself. */
+    connected: Boolean = true,
+    /** Saves the place in an episode that isn't loaded. */
+    private val record: suspend (episodeId: Long, positionMs: Long) -> Unit,
 ) : Playback {
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state
@@ -31,8 +48,11 @@ class ServicePlayback(
 
     init {
         // Audio may already be playing from before the screens were opened.
-        withPlayer { publish(it) }
+        if (connected) follow()
     }
+
+    /** Keeps [state] in step with the service from now on. */
+    fun follow() = withPlayer { publish(it) }
 
     override fun play(episodeId: Long) = withPlayer { player ->
         if (player.currentMediaItem?.mediaId != episodeId.toString() || player.playbackState == Player.STATE_ENDED) {
@@ -49,7 +69,7 @@ class ServicePlayback(
             player.seekTo(positionMs)
             publish(player)
         } else {
-            scope.launch { progress.record(episodeId, positionMs, null) }
+            scope.launch { record(episodeId, positionMs) }
         }
     }
 
@@ -69,7 +89,7 @@ class ServicePlayback(
 
     private suspend fun connect(): MediaController = connecting.withLock {
         controller?.takeIf { it.isConnected } ?: run {
-            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val token = SessionToken(context, ComponentName(context, service))
             MediaController.Builder(context, token).buildAsync().await().also { new ->
                 controller = new
                 new.addListener(object : Player.Listener {

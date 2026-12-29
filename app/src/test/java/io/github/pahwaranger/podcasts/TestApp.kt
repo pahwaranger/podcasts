@@ -10,15 +10,23 @@ import io.github.pahwaranger.podcasts.playback.AdSkipper
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
+import io.github.pahwaranger.podcasts.watch.Peer
+import io.github.pahwaranger.podcasts.watch.Wire
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -27,18 +35,34 @@ import kotlinx.coroutines.runBlocking
 class TestApp : PodcastsApp() {
     /** Always the same, so that a new version doesn't change the pictures. */
     override val version = "1.0"
-    override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).build() }
+    private val queries = Executors.newFixedThreadPool(4)
+    override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).setQueryExecutor(queries).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings, adSkipper) { sleepTimer.stopsHere() } }
     override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })
+
+    public override val wire = FakeWire()
 
     /** Simulated Android can't decode audio. This is what the emulator finds in the sample episodes. */
     override val silenceIn: suspend (File, (Float) -> Unit) -> Long = { _, _ -> 427_000 }
 
     override fun onTerminate() {
         playback.stop()
+        scope.cancel()
+        // A query that is still running when the database closes would fail the next test.
+        queries.shutdown()
+        queries.awaitTermination(5, TimeUnit.SECONDS)
         database.close()
         super.onTerminate()
     }
+}
+
+/** Holds what the phone and the watch leave for each other, and lets a test say how near they are. */
+class FakeWire : Wire {
+    override val peer = MutableStateFlow(Peer.NONE)
+    private val items = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
+    override fun item(path: String) = items.map { it[path] }.distinctUntilChanged()
+    override suspend fun put(path: String, bytes: ByteArray) = items.update { it + (path to bytes) }
+    override suspend fun ask(bytes: ByteArray): ByteArray? = null
 }
 
 /** Downloads straight away, as if there were always a connection. */

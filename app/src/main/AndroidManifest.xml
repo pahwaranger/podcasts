@@ -57,6 +57,20 @@
             android:authorities="${applicationId}.art"
             android:exported="true" />
 
+        <!-- Exported because the watch's messages come through Google Play services. -->
+        <service
+            android:name=".watch.WatchRequests"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data android:host="*" android:path="/ask" android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:host="*" android:path="/report" android:scheme="wear" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">

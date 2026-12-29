@@ -1,0 +1,66 @@
+package io.github.pahwaranger.podcasts.wear
+
+import android.app.Application
+import android.net.Network
+import android.os.SystemClock
+import androidx.wear.tiles.TileService
+import com.google.android.gms.wearable.WearableListenerService
+import io.github.pahwaranger.podcasts.data.AdChoice
+import io.github.pahwaranger.podcasts.download.AudioFiles
+import io.github.pahwaranger.podcasts.feed.SignIn
+import io.github.pahwaranger.podcasts.playback.AdJumps
+import io.github.pahwaranger.podcasts.playback.Loudness
+import io.github.pahwaranger.podcasts.playback.MusicLoudness
+import io.github.pahwaranger.podcasts.playback.Playback
+import io.github.pahwaranger.podcasts.playback.ServicePlayback
+import io.github.pahwaranger.podcasts.playback.SleepTimer
+import io.github.pahwaranger.podcasts.watch.GoogleWire
+import io.github.pahwaranger.podcasts.watch.Wire
+import java.io.File
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+
+/** Builds the watch app's shared parts. Tests replace the ones marked open. */
+open class WatchApp : Application() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    protected open val wire: Wire by lazy { GoogleWire(this, GoogleWire.PHONE, lookAgain = 15.seconds) }
+    val store by lazy { WatchStore(getSharedPreferences("watch", MODE_PRIVATE)) }
+    protected open val keepJobs: KeepJobs by lazy { WorkKeepJobs(this) }
+    private val http by lazy { OkHttpClient.Builder().addInterceptor(SignIn).build() }
+    private val files by lazy { AudioFiles(File(noBackupFilesDir, "episodes"), http) }
+    val keeper by lazy { Keeper(files, store, keepJobs, scope) }
+    open val playback: Playback by lazy {
+        ServicePlayback(this, scope, WatchPlaybackService::class.java, connected = false) { id, position ->
+            model.record(id, position, null)
+            model.tell()
+        }
+    }
+    val jumps by lazy { AdJumps(scope) { model.library.value?.ads ?: AdChoice.BUTTON } }
+    val sleepTimer by lazy { SleepTimer(playback, scope, SystemClock::elapsedRealtime) }
+    protected open val headphones: StateFlow<Boolean> by lazy { headphonesOf(this) }
+    protected open val loudness: Loudness by lazy { MusicLoudness(this) }
+    val model: WatchModel by lazy { WatchModel(wire, store, keeper, playback, jumps, sleepTimer, headphones, loudness, scope) }
+
+    fun httpOver(network: Network): OkHttpClient =
+        http.newBuilder().socketFactory(network.socketFactory).dns(Dns { network.getAllByName(it).toList() }).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            combine(model.now, model.library) { now, library -> tileOf(now, library, System.currentTimeMillis()) }.distinctUntilChanged().drop(1)
+                .collect { TileService.getUpdater(this@WatchApp).requestUpdate(PodcastsTile::class.java) }
+        }
+    }
+}
+
+/** Android starts the app for this when something changes on the phone, so that the watch saves the right episodes and the tile is up to date. */
+class PhoneNews : WearableListenerService()

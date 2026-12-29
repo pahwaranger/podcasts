@@ -36,6 +36,7 @@ import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.watch.Peer
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -201,7 +202,14 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun queueEmpty() { subscribe("press"); shoot("queue-empty", waitFor = "Subscriptions") { click("Queue") } }
+    @Test fun queueEmpty() {
+        subscribe("press")
+        shoot("queue-empty", waitFor = "Subscriptions") {
+            click("Queue")
+            // The history can come after the rest.
+            await("Episodes you play show up here.")
+        }
+    }
 
     @Test fun downloads() { subscribe(); shoot("downloads", waitFor = "Subscriptions") { openDownloads() } }
 
@@ -210,6 +218,12 @@ class ScreenshotTest {
     @Test fun downloadsMenu() { subscribe(); shoot("downloads-menu", waitFor = "Subscriptions") { openDownloads(); press("More options") } }
 
     @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
+
+    @Test fun settingsWatch() {
+        subscribe()
+        app.wire.peer.value = Peer.NEAR
+        shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
+    }
 
     @Test fun autoDownloading() {
         subscribe()
@@ -529,7 +543,7 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper, app.watch.hasWatch)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)

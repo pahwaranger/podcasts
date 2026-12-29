@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Podcasts</string>
+    <string name="queue">Queue</string>
+    <string name="up_next">Up next</string>
+    <string name="queue_empty">Your queue is empty</string>
+    <string name="queue_empty_body">Add episodes here or on your phone</string>
+    <string name="new_episodes">New episodes</string>
+    <string name="this_week">%d this week</string>
+    <string name="no_new_episodes">You’re all caught up</string>
+    <string name="shows">Shows</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="new_count">%d new</string>
+    <string name="no_answer">Your phone didn’t answer</string>
+    <string name="not_saved">Not on this watch yet</string>
+    <plurals name="episodes">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="show_count">
+        <item quantity="one">%d show</item>
+        <item quantity="other">%d shows</item>
+    </plurals>
+
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="in_your_queue">In your queue</string>
+    <string name="back_by">Back %d seconds</string>
+    <string name="forward_by">Forward %d seconds</string>
+    <string name="skip_ads">Skip ads</string>
+    <string name="ads_left">Ads · %s left</string>
+    <string name="volume">Volume %d%%</string>
+    <string name="cant_play">Can’t play this</string>
+    <string name="more">More</string>
+    <string name="speed">Playback speed</string>
+    <string name="speed_value">%.1fx</string>
+    <string name="slower">Slower</string>
+    <string name="faster">Faster</string>
+    <string name="trim_silence">Trim silence</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="off">Off</string>
+    <string name="end_of_episode">End of episode</string>
+    <string name="start">Start</string>
+    <string name="turn_off">Turn off</string>
+    <string name="less_time">5 minutes less</string>
+    <string name="more_time">5 minutes more</string>
+    <string name="episode_details">Episode details</string>
+
+    <string name="playing_on">Playing on</string>
+    <string name="play_on">Play on</string>
+    <string name="phone">Phone</string>
+    <string name="this_watch">This watch</string>
+    <string name="playing_now">Playing now</string>
+    <string name="chosen_now">Chosen</string>
+    <string name="with_headphones">With headphones</string>
+    <string name="picks_up">It picks up where you left off.</string>
+    <string name="connect_headphones">Connect headphones</string>
+    <string name="connect_headphones_body">To listen from your watch</string>
+    <string name="connect">Connect</string>
+
+    <string name="saving_queue">Saving your queue</string>
+    <string name="saving_queue_body">It will be ready when you leave</string>
+    <string name="saving_count">%1$d of %2$d</string>
+    <string name="nothing_saved">Nothing saved yet</string>
+    <string name="nothing_saved_body">Your queue saves by itself the next time this watch charges on Wi-Fi</string>
+    <string name="no_phone">Looking for your phone</string>
+    <string name="no_phone_body">Update Podcasts there, and open it once</string>
+
+    <string name="minutes">%d min</string>
+    <string name="minutes_left">%d min left</string>
+    <string name="hours">%d hr</string>
+    <string name="hours_minutes">%1$d hr %2$d min</string>
+    <string name="time_left">%s left</string>
+    <string name="seconds_short">%d sec</string>
+    <string name="minutes_seconds">%1$d min %2$d sec</string>
+    <string name="just_now">Just now</string>
+    <string name="minutes_ago">%d min ago</string>
+    <string name="hours_ago">%d hr ago</string>
+    <plurals name="days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+
+    <string name="tile_description">Carry on with your podcast</string>
+    <string name="tile_queue">Queue · %d</string>
+</resources>

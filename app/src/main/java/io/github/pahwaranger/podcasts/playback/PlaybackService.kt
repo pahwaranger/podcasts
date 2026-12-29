@@ -35,7 +35,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.pahwaranger.podcasts.MainActivity
 import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.R
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.feed.signIn
@@ -58,13 +57,6 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** When the player opened the download it plays, or null if it streams. Travels with the episode to the screens. */
-@get:OptIn(UnstableApi::class)
-internal val MediaItem.openedAt: Long?
-    get() = mediaMetadata.extras?.getLong(OPENED_AT)?.takeIf { it > 0 }
-
-private const val OPENED_AT = "opened_at"
-
 /** Keeps audio going with the app closed, and drives the notification, lock screen, headphone buttons and car. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -83,7 +75,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Whether ads that can be skipped are playing. */
     private val inAds = MutableStateFlow(false)
-    private var ads: Ads? = null
+    private var ads: AdWatcher? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -98,7 +90,7 @@ class PlaybackService : MediaLibraryService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(signingIn()))
             .build()
         player.addListener(Progress(player))
-        ads = Ads(player).also(player::addListener)
+        ads = AdWatcher(player, scope, app.adSkipper, app.adSkipper::breaks, ::say).also(player::addListener)
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -330,73 +322,15 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Follows where the ads are in the episode that plays, and jumps over them if the settings say so. */
-    private inner class Ads(private val player: Player) : Player.Listener {
-        private var item: Pair<Long, Long?>? = null
-        private var breaks: List<AdBreak> = emptyList()
-        private var finding: Job? = null
-        private var ticking: Job? = null
-        private var last: Long? = null
-
-        override fun onEvents(player: Player, events: Player.Events) {
-            val current = player.currentMediaItem
-            val now = current?.mediaId?.toLongOrNull()?.let { it to current.openedAt }
-            if (now != item) {
-                item = now
-                breaks = emptyList()
-                last = null
-                finding?.cancel()
-                finding = now?.let { (id, openedAt) ->
-                    scope.launch {
-                        app.adSkipper.breaks(id, openedAt).collect {
-                            breaks = it
-                            check()
-                        }
-                    }
-                }
-            }
-            check()
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            ticking?.cancel()
-            if (isPlaying) ticking = scope.launch {
-                while (true) {
-                    check()
-                    delay(200)
-                }
-            }
-        }
-
-        fun skip() {
-            val (id) = item ?: return
-            val position = player.currentPosition
-            val ads = breaks.at(position) ?: return
-            player.seekTo(app.adSkipper.skip(id, position, ads, length()))
-        }
-
-        private fun check() {
-            val id = item?.first
-            if (id == null || player.playbackState == Player.STATE_ENDED) return say(false)
-            val position = player.currentPosition
-            val target = app.adSkipper.automatic(id, last, position, breaks, length())
-            last = target ?: position
-            if (target != null) player.seekTo(target)
-            say(target == null && breaks.at(position) != null)
-        }
-
-        private fun length() = player.duration.takeIf { it != C.TIME_UNSET }
-
-        /** Puts "Ads" after the show's name on the lock screen, and the button to skip them beside it. */
-        private fun say(ads: Boolean) {
-            inAds.value = ads
-            val current = player.currentMediaItem ?: return
-            val show = current.mediaMetadata.albumTitle ?: return
-            val line = if (ads) getString(R.string.show_ads, show) else show.toString()
-            if (current.mediaMetadata.artist?.toString() == line) return
-            val metadata = current.mediaMetadata.buildUpon().setArtist(line).build()
-            player.replaceMediaItem(player.currentMediaItemIndex, current.buildUpon().setMediaMetadata(metadata).build())
-        }
+    /** Puts "Ads" after the show's name on the lock screen, and the button to skip them beside it. */
+    private fun say(ads: Boolean) {
+        inAds.value = ads
+        val current = player.currentMediaItem ?: return
+        val show = current.mediaMetadata.albumTitle ?: return
+        val line = if (ads) getString(R.string.show_ads, show) else show.toString()
+        if (current.mediaMetadata.artist?.toString() == line) return
+        val metadata = current.mediaMetadata.buildUpon().setArtist(line).build()
+        player.replaceMediaItem(player.currentMediaItemIndex, current.buildUpon().setMediaMetadata(metadata).build())
     }
 
     /** Answers the screens, the system and the car. */
@@ -504,7 +438,7 @@ class PlaybackService : MediaLibraryService() {
             .setAlbumTitle(showTitle)
             .setArtworkUri(showImageUrl?.toUri())
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-        if (file != null) metadata.setExtras(Bundle().apply { putLong(OPENED_AT, System.currentTimeMillis()) })
+        if (file != null) metadata.setExtras(openedNow())
         return MediaItem.Builder()
             .setMediaId(episode.id.toString())
             .setUri(file?.toUri() ?: episode.audioUrl.toUri())

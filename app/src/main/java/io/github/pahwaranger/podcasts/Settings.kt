@@ -2,6 +2,8 @@ package io.github.pahwaranger.podcasts
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.pahwaranger.podcasts.data.AdChoice
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,9 +22,6 @@ class Setting<T>(initial: T, private val save: (T) -> Unit) {
 enum class Theme { SYSTEM, LIGHT, DARK }
 
 enum class Layout { COMFORTABLE, COMPACT }
-
-/** What to do about the ads that were found in a downloaded episode. */
-enum class AdChoice { BUTTON, SKIP, PLAY }
 
 class Settings(private val store: SharedPreferences) {
     /** Downloads the new episodes of every show, whatever each show is set to. */
@@ -63,6 +62,20 @@ class Settings(private val store: SharedPreferences) {
 
     /** Days to keep a download that you haven't finished, counted from when you last played it. */
     val keepUnfinishedDays = number("keep_unfinished_days", 30)
+
+    /** Whether the watch saves what plays next, so that you can leave the phone behind. */
+    val keepOnWatch = flag("keep_on_watch", true)
+
+    /** How many episodes of the queue the watch saves. */
+    val watchEpisodes = number("watch_episodes", 5)
+
+    /** Tells this phone from another one that the watch may have known. */
+    val phoneId: String by lazy {
+        store.getString("phone_id", null) ?: UUID.randomUUID().toString().also { store.edit { putString("phone_id", it) } }
+    }
+
+    /** The last thing you did on the watch that this phone knows of, by the watch's clock. */
+    val watchSeen = Setting(store.getLong("watch_seen", 0)) { store.edit { putLong("watch_seen", it) } }
 
     /**
      * Older versions had one switch that turned off the downloads of every show. Returns true, once, if it was off:

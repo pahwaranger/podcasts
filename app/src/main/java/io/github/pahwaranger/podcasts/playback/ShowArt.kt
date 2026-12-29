@@ -32,11 +32,10 @@ class ShowArt : ContentProvider() {
         val folder = File(context.cacheDir, "car-art").apply { mkdirs() }
         val file = File(folder, "$showId-${url.hashCode()}.jpg")
         if (file.exists()) return@runBlocking file
-        val request = ImageRequest.Builder(context).data(url).size(SIZE).allowHardware(false).build()
-        val image = SingletonImageLoader.get(context).execute(request).image ?: return@runBlocking null
+        val picture = load(context, url, SIZE) ?: return@runBlocking null
         // Written elsewhere first, so that nobody reads half a picture.
         val part = File.createTempFile("art", null, folder)
-        part.outputStream().use { image.toBitmap().compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        part.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         file.takeIf { part.renameTo(it) }
     }
 
@@ -49,6 +48,12 @@ class ShowArt : ContentProvider() {
 
     companion object {
         private const val SIZE = 400
+
+        /** A show's picture, or null if it can't be loaded. */
+        suspend fun load(context: Context, url: String, size: Int): Bitmap? {
+            val request = ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
+            return SingletonImageLoader.get(context).execute(request).image?.toBitmap()
+        }
 
         fun uri(context: Context, showId: Long): Uri = Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT)
             .authority("${context.packageName}.art").appendPath(showId.toString()).build()

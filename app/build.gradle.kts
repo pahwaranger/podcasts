@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.pahwaranger.podcasts"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.11.1"
+        versionCode = 29
+        versionName = "0.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each journey starts as a fresh install, so none depends on what another left behind.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
@@ -41,6 +41,8 @@ android {
     }
 
     sourceSets {
+        // Fonts and icons that the watch app has too.
+        getByName("main").res.directories.add("../shared/res")
         // The journey tests run twice: on simulated Android (test) and on an emulator (androidTest).
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
@@ -62,6 +64,7 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 roborazzi { outputDir.set(file("src/test/screenshots")) }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.androidx.core)
@@ -79,6 +82,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.androidx.work)
     implementation(libs.coroutines.guava)
+    implementation(libs.play.services.wearable)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(libs.junit)

@@ -2,9 +2,9 @@ package io.github.pahwaranger.podcasts.playback
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.pahwaranger.podcasts.AdChoice
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.AdBreak
+import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode

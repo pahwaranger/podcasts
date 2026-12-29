@@ -102,9 +102,6 @@ data class Download(
     val ads: List<AdBreak>? = null,
 )
 
-/** A run of ads in a downloaded episode. */
-data class AdBreak(val startMs: Long, val endMs: Long)
-
 class Converters {
     @TypeConverter fun adsToText(ads: List<AdBreak>?): String? = ads?.joinToString(",") { "${it.startMs}-${it.endMs}" }
 

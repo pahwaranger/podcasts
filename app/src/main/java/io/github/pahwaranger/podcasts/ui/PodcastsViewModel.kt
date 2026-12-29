@@ -122,6 +122,8 @@ class PodcastsViewModel(
     private val progress: ProgressRecorder,
     val sleepTimer: SleepTimer,
     private val adSkipper: AdSkipper,
+    /** Whether you have a watch with the app on it. */
+    val hasWatch: StateFlow<Boolean>,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
@@ -340,9 +342,9 @@ class PodcastsViewModel(
         val ids = before.mapTo(mutableSetOf()) { it.id }
         var queued = emptyList<Queued>()
         if (played) {
-            if (loaded.episodeId in ids) {
-                progress.close(loaded.episodeId!!)
-                playback.unload(loaded.episodeId)
+            loaded.episodeId?.takeIf { it in ids }?.let {
+                progress.close(it)
+                playback.unload(it)
             }
             queued = dao.queueNow().filter { it.episodeId in ids }
             dao.removeFromQueue(queued.map { it.episodeId })
@@ -504,6 +506,7 @@ class PodcastsViewModel(
                 val app = this[APPLICATION_KEY] as PodcastsApp
                 PodcastsViewModel(
                     app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper,
+                    app.watch.hasWatch,
                 )
             }
         }

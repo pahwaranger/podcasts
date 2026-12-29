@@ -22,9 +22,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.pahwaranger.podcasts.AdChoice
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.AdBreak
+import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode

@@ -350,9 +350,11 @@ fun PodcastsRoot(
                     )
                 }
                 page(SETTINGS) {
+                    val hasWatch by model.hasWatch.collectAsStateWithLifecycle()
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
                         downloaded = downloaded.orEmpty().count { it.download.state == DownloadState.DONE },
+                        hasWatch = hasWatch,
                         onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,

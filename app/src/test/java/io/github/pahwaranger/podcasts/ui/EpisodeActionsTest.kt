@@ -1,7 +1,7 @@
 package io.github.pahwaranger.podcasts.ui
 
-import io.github.pahwaranger.podcasts.AdChoice
 import io.github.pahwaranger.podcasts.data.AdBreak
+import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import org.junit.Assert.assertEquals

@@ -28,7 +28,7 @@ class NowPlayingTest {
             val show = Show(feedUrl = "https://a.com/f", title = "S", author = "", description = "", imageUrl = null)
             app.dao.episodesOf(app.dao.addShow(show, listOf(Episode(0, 0, "A", "A", "", "", "http://localhost:1/A", 1, 100_000))).id).single().id
         }
-        val model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper)
+        val model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper, app.watch.hasWatch)
         val watching = CoroutineScope(Dispatchers.Main.immediate)
         watching.launch { model.nowPlaying.collect {} }
         fun waitFor(onPhone: Float) {

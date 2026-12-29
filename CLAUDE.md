@@ -6,8 +6,8 @@
     compact versions, unless they are what the change is about.
   - Link to one Claude page that shows every changed screen, before and after. Nobody should have to open the files one by
     one.
-  - The pictures are in `app/src/test/screenshots`. "Before" is the same file on the base branch. Add new screens to the
-    `README.md` there.
+  - The pictures are in `app/src/test/screenshots`, and the watch's in `wear/src/test/screenshots`. "Before" is the same
+    file on the base branch. Add new screens to the `README.md` there.
   - After saving a description, read it back. The connection that cloud threads use can turn pictures into text. If that
     happens, ask the coordinator to have the description saved from the owner's Mac, where pictures are kept.
 - Open pull requests as drafts, and mark them ready only when the work is finished. GitHub tests nothing before a merge,
@@ -32,6 +32,7 @@ queue: whoever's open pull request has it is merging, and everyone else waits. A
    - `versionName` goes up too: the last number for a fix or a small change (0.7 to 0.7.1), the middle one for a new
      feature (0.7.1 to 0.8).
    - Leave both alone if nothing in the installed app changes, such as when only tests or documents do.
+   - The watch app has its own two in `wear/build.gradle.kts`, which follow the same rules for what changes on the watch.
 3. **Test that commit** with both commands above. If it fails and the fix will take a while, take the label off so that
    others can go ahead, and start again from step 1.
 4. **Merge** only if `master` is still the one you brought in, and only the commit you tested:
@@ -39,3 +40,6 @@ queue: whoever's open pull request has it is merging, and everyone else waits. A
 5. **Hand over the app** if its version changed. Build the merged `master` with `./gradlew assembleDebug`, and put
    `app/build/outputs/apk/debug/app-debug.apk` in the project's shared `builds` folder as `podcasts-<versionName>.apk`.
    Cloud threads can write to it at `/mnt/project-files/builds`. Tell the coordinator, who sends it to the owner.
+   If the watch app's version changed, do the same with `./gradlew :wear:assembleRelease` and
+   `wear/build/outputs/apk/release/wear-release.apk`, as `podcasts-watch-<versionName>.apk`. A watch can't open an APK, so
+   it is installed with `adb` from the owner's Mac, as the README describes.

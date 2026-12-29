@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- How the phone app finds the watch that has this app. -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>podcasts_watch</item>
+    </string-array>
+</resources>

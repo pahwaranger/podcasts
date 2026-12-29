@@ -237,6 +237,11 @@
     <string name="start">Start</string>
     <string name="turn_off">Turn off</string>
     <string name="close">Close</string>
+    <string name="watch">Watch</string>
+    <string name="keep_on_watch">Keep my queue on my watch</string>
+    <string name="keep_on_watch_body">Saves while the watch charges on Wi-Fi</string>
+    <string name="watch_episodes">Episodes to keep</string>
+    <string name="next_episodes">Next %d</string>
     <string name="skip_back">Skip back</string>
     <string name="skip_forward">Skip forward</string>
     <string name="ads_in_downloads">Ads in downloaded episodes</string>

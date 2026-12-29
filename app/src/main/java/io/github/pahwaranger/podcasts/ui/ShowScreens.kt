@@ -51,9 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import io.github.pahwaranger.podcasts.AdChoice
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.AdBreak
+import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.notesHtml
 

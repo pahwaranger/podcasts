@@ -36,17 +36,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.pahwaranger.podcasts.AdChoice
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Theme
+import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -74,6 +74,13 @@ fun SettingsScreen(
             ChoiceRow(R.string.remove_completed, settings.keepCompletedDays, listOf(1, 7, Settings.FOREVER)) { daysLabel(it) }
             ChoiceRow(R.string.remove_unfinished, settings.keepUnfinishedDays, listOf(30, 90, Settings.FOREVER)) { daysLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (hasWatch) {
+                val keep by settings.keepOnWatch.flow.collectAsStateWithLifecycle()
+                Section(R.string.watch)
+                SwitchRow(stringResource(R.string.keep_on_watch), keep, settings.keepOnWatch::set, stringResource(R.string.keep_on_watch_body))
+                if (keep) ChoiceRow(R.string.watch_episodes, settings.watchEpisodes, listOf(3, 5, 10)) { stringResource(R.string.next_episodes, it) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
             Section(R.string.playback)
             ChoiceRow(R.string.skip_back, settings.skipBackSeconds, listOf(5, 10, 30)) { secondsLabel(it) }
             ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }

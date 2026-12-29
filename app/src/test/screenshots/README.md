@@ -93,3 +93,7 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Ads on the play buttons | Same, dark | Same, comfortable | Episode page, ads found | Episode page, none found |
 | --- | --- | --- | --- | --- |
 | ![Ads on the play buttons](home-ads.png) | ![Same, dark](home-ads-dark.png) | ![Same, comfortable](home-ads-comfortable.png) | ![Episode page, ads found](episode-ads.png) | ![Episode page, none found](episode-no-ads.png) |
+
+| Settings, with a watch |
+| --- |
+| ![Settings, with a watch](settings-watch.png) |

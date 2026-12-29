@@ -6,12 +6,9 @@ import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -19,18 +16,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 
 /**
  * Keeps episodes on the phone. The database lists what should be here, and [DownloadJobs] decides when to fetch it.
- *
- * A finished episode is a file named after its id. While it is on its way it has ".part" at the end.
  */
 class Downloads(
     private val dao: PodcastDao,
-    private val http: OkHttpClient,
-    private val folder: File,
+    http: OkHttpClient,
+    folder: File,
     private val settings: Settings,
     private val jobs: DownloadJobs,
     private val silenceIn: suspend (File, (Float) -> Unit) -> Long,
@@ -42,10 +35,11 @@ class Downloads(
     /** The same for the episodes being measured. */
     val measuring = MutableStateFlow<Map<Long, Float>>(emptyMap())
 
+    private val files = AudioFiles(folder, http)
     private val locks = ConcurrentHashMap<Long, Mutex>()
 
     /** The downloaded audio, or null if it isn't on the phone. */
-    fun file(episodeId: Long): File? = File(folder, "$episodeId").takeIf { it.exists() }
+    fun file(episodeId: Long): File? = files.file(episodeId)
 
     /** Downloads episodes, on any connection unless [wifiOnly]. Also tries again after a failure. */
     suspend fun add(episodeIds: List<Long>, wifiOnly: Boolean = false) {
@@ -105,7 +99,7 @@ class Downloads(
     /** Deletes the audio of removed episodes, except any that were downloaded again since. */
     suspend fun discard(removed: List<Download>) = withContext(Dispatchers.IO) {
         for (id in removed.map { it.episodeId }) {
-            if (dao.downloadsOf(listOf(id)).isEmpty()) Files(id).deleteAll()
+            if (dao.downloadsOf(listOf(id)).isEmpty()) files.delete(id)
         }
     }
 
@@ -125,10 +119,10 @@ class Downloads(
     /** Puts files and list back in step after a restart or a restored backup, and carries on with what was waiting. */
     suspend fun resume() = withContext(Dispatchers.IO) {
         // Files are listed first: a file always joins the list before it exists, so none is mistaken for a leftover.
-        val files = folder.listFiles().orEmpty()
+        val listed = files.all()
         val rows = dao.downloads().first().map { it.download }
         val ids = rows.mapTo(mutableSetOf()) { it.episodeId }
-        files.filter { it.name.substringBefore('.').toLongOrNull() !in ids }.forEach { it.delete() }
+        files.keepOnly(ids, listed)
         dao.deleteDownloads(rows.filter { it.state == DownloadState.DONE && file(it.episodeId) == null }.map { it.episodeId })
         rows.filter { it.state == DownloadState.WAITING }.forEach { jobs.start(it.episodeId, it.wifiOnly, restart = false) }
         // Also those from before the app could measure.
@@ -142,11 +136,10 @@ class Downloads(
             val row = dao.downloadsOf(listOf(episodeId)).firstOrNull()
             if (row?.state != DownloadState.WAITING) return@withContext true
             val audioUrl = dao.episode(episodeId).first()?.episode?.audioUrl ?: return@withContext true
-            val files = Files(episodeId)
-            val before = files.resumable()
+            val before = files.resumable(episodeId)
             try {
-                if (!files.done.exists()) load(audioUrl, files) { part -> progress.update { it + (episodeId to part) } }
-                if (dao.updateDownload(episodeId, DownloadState.DONE, now()) == 0) files.deleteAll() else jobs.measure(episodeId)
+                if (file(episodeId) == null) files.load(episodeId, audioUrl) { part -> progress.update { it + (episodeId to part) } }
+                if (dao.updateDownload(episodeId, DownloadState.DONE, now()) == 0) files.delete(episodeId) else jobs.measure(episodeId)
                 true
             } catch (_: NoSpaceException) {
                 dao.updateDownload(episodeId, DownloadState.NO_SPACE, null)
@@ -156,7 +149,7 @@ class Downloads(
                 true
             } catch (_: IOException) {
                 // A dropped connection doesn't count against it as long as each try gets further.
-                val failures = if (files.resumable() > before) 0 else row.failures + 1
+                val failures = if (files.resumable(episodeId) > before) 0 else row.failures + 1
                 val giveUp = failures >= MOST_FAILURES
                 dao.updateDownload(episodeId, if (giveUp) DownloadState.FAILED else DownloadState.WAITING, null, failures)
                 giveUp
@@ -199,86 +192,10 @@ class Downloads(
         dao.saveAds(episodeId, row.finishedAt, ads)
     }
 
-    private suspend fun load(audioUrl: String, files: Files, onProgress: (Float) -> Unit) {
-        folder.mkdirs()
-        val have = files.resumable()
-        val request = try {
-            // Asking for the audio as it is, because compression would hide its size.
-            Request.Builder().url(audioUrl).header("Accept-Encoding", "identity")
-        } catch (_: IllegalArgumentException) {
-            throw NoAudioException()
-        }
-        // Many shows put different adverts in each copy, so the rest is only wanted if it belongs to the same one.
-        if (have > 0) request.header("Range", "bytes=$have-").header("If-Range", files.version.readText())
-        http.newCall(request.build()).execute().use { response ->
-            val append = response.code == 206 && have > 0
-            if (append && response.header("Content-Range")?.startsWith("bytes $have-") != true || response.code == 416) {
-                files.deleteAll()
-                throw IOException("Can't carry on from $have")
-            }
-            if (!response.isSuccessful) {
-                if (response.code in 400..499 && response.code !in setOf(408, 425, 429)) throw NoAudioException()
-                throw IOException("HTTP ${response.code}")
-            }
-            // A sign-in page, from the show's host or from the Wi-Fi.
-            if (response.body.contentType()?.subtype == "html") throw NoAudioException()
-            if (!append) files.startOver(response.version())
-            save(response, files, if (append) have else 0, append, onProgress)
-        }
-        if (!files.part.renameTo(files.done)) throw IOException("Can't keep the file")
-        files.version.delete()
-    }
-
-    private suspend fun save(response: Response, files: Files, have: Long, append: Boolean, onProgress: (Float) -> Unit) {
-        val length = response.body.contentLength()
-        if (folder.usableSpace < length.coerceAtLeast(0) + SPARE_BYTES) throw NoSpaceException()
-        var saved = have
-        var shown = -1L
-        val buffer = ByteArray(64 * 1024)
-        FileOutputStream(files.part, append).use { out ->
-            val audio = response.body.byteStream()
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val percent = if (length > 0) saved * 100 / (have + length) else 0
-                if (percent != shown) onProgress(percent / 100f)
-                shown = percent
-                val count = audio.read(buffer)
-                if (count < 0) break
-                out.write(buffer, 0, count)
-                saved += count
-            }
-        }
-        if (saved == 0L) throw IOException("Nothing there")
-    }
-
-    private inner class Files(id: Long) {
-        val done = File(folder, "$id")
-        val part = File(folder, "$id.part")
-
-        /** What the server calls this copy of the audio. Without it, a broken download has to start over. */
-        val version = File(folder, "$id.version")
-
-        fun resumable() = if (version.exists()) part.length() else 0
-
-        fun startOver(newVersion: String?) {
-            part.delete()
-            if (newVersion == null) version.delete() else version.writeText(newVersion)
-        }
-
-        fun deleteAll() = listOf(done, part, version).forEach { it.delete() }
-    }
-
-    private fun Response.version() = header("ETag")?.takeIf { !it.startsWith("W/") } ?: header("Last-Modified")
-
-    private class NoAudioException : Exception()
-
-    private class NoSpaceException : Exception()
-
     companion object {
         /** After a long break a show may have many new episodes. This many of the newest are enough. */
         const val MOST_AT_ONCE = 5
         const val MOST_FAILURES = 5
-        private const val SPARE_BYTES = 50L * 1024 * 1024
         private const val DAY_MS = 24 * 3_600_000L
     }
 }

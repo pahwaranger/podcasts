@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "podcasts"
-include(":app")
+include(":app", ":wear", ":shared")
