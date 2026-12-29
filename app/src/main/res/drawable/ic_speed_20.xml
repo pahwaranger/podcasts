@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "2x", drawn from the Inter typeface by The Inter Project Authors, SIL Open Font License 1.1 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#000000"
+        android:pathData="M4.15 17.25H11.48V15.5H7.1V15.43L8.66 13.88C10.78 11.93 11.34 10.97 11.34 9.81C11.34 8.02 9.88 6.75 7.69 6.75C5.54 6.75 4.05 8.05 4.05 10.07H6.08C6.08 9.06 6.71 8.45 7.67 8.45C8.6 8.45 9.28 9.02 9.28 9.94C9.28 10.78 8.76 11.36 7.82 12.28L4.15 15.72ZM12.27 17.25H14.48L15.34 15.78C15.63 15.28 15.86 14.78 16.08 14.29C16.31 14.78 16.55 15.28 16.85 15.78L17.71 17.25H19.95L17.44 13.29L19.84 9.48H17.63L16.9 10.7C16.6 11.21 16.36 11.72 16.13 12.22C15.9 11.72 15.66 11.21 15.38 10.7L14.68 9.48H12.42L14.77 13.26Z" />
+</vector>

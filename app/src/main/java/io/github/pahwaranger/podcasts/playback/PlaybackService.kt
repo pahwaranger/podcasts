@@ -136,23 +136,27 @@ class PlaybackService : MediaLibraryService() {
     /** Extra buttons on the car's player. The lock screen has them too while the phone is connected to a car. */
     private fun carButtons(speed: Float, undo: Boolean) = listOfNotNull(
         if (undo) undoButton() else null,
-        CommandButton.Builder(
-            when ((speed * 10).roundToInt()) {
-                5 -> CommandButton.ICON_PLAYBACK_SPEED_0_5
-                8 -> CommandButton.ICON_PLAYBACK_SPEED_0_8
-                10 -> CommandButton.ICON_PLAYBACK_SPEED_1_0
-                12 -> CommandButton.ICON_PLAYBACK_SPEED_1_2
-                15 -> CommandButton.ICON_PLAYBACK_SPEED_1_5
-                18 -> CommandButton.ICON_PLAYBACK_SPEED_1_8
-                20 -> CommandButton.ICON_PLAYBACK_SPEED_2_0
-                else -> CommandButton.ICON_PLAYBACK_SPEED
-            },
-        ).setSessionCommand(CHANGE_SPEED).setSlots(CommandButton.SLOT_OVERFLOW)
+        speedIcon(speed).setSessionCommand(CHANGE_SPEED).setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(R.string.speed, speed)).build(),
         CommandButton.Builder(CommandButton.ICON_CHECK_CIRCLE_UNFILLED)
             .setSessionCommand(MARK_PLAYED).setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(R.string.mark_played)).build(),
     )
+
+    /** Our own numbers, because the ready-made ones are so narrow that they look squished in a car. */
+    private fun speedIcon(speed: Float): CommandButton.Builder {
+        val icon = when ((speed * 10).roundToInt()) {
+            5 -> R.drawable.ic_speed_05
+            8 -> R.drawable.ic_speed_08
+            10 -> R.drawable.ic_speed_10
+            12 -> R.drawable.ic_speed_12
+            15 -> R.drawable.ic_speed_15
+            18 -> R.drawable.ic_speed_18
+            20 -> R.drawable.ic_speed_20
+            else -> return CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
+        }
+        return CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(icon)
+    }
 
     /** Offered for a moment after ads were skipped. */
     private fun undoButton() = CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_undo)

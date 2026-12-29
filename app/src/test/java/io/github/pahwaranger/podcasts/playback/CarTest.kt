@@ -23,6 +23,7 @@ import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.test.FakeImageLoaderEngine
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
@@ -261,6 +262,10 @@ class CarTest {
 
         connect(2)
         waitFor { buttons() == listOf("change_speed", "mark_played") }
+        fun icon() = session.mediaButtonPreferences.first { it.sessionCommand == PlaybackService.CHANGE_SPEED }.iconResId
+        assertEquals(R.drawable.ic_speed_10, icon())
+        app.settings.speed.set(1.2f)
+        waitFor { icon() == R.drawable.ic_speed_12 }
         connect(0)
         waitFor { buttons().isEmpty() }
     }
