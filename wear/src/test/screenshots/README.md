@@ -2,9 +2,9 @@
 
 The screenshot tests save these pictures and compare the app with them. Plain blocks of colour stand in for show artwork.
 
-| Home | Player | Ads playing | Turning the crown |
-| --- | --- | --- | --- |
-| ![Home](home.png) | ![Player](player.png) | ![Ads playing](player-ads.png) | ![Turning the crown](volume.png) |
+| Home | Player | Turning the crown |
+| --- | --- | --- |
+| ![Home](home.png) | ![Player](player.png) | ![Turning the crown](volume.png) |
 
 | More | Playback speed | Sleep timer | Sleep timer, on |
 | --- | --- | --- | --- |

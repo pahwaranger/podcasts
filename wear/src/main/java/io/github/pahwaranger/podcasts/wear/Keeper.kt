@@ -12,8 +12,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import io.github.pahwaranger.podcasts.data.AdBreak
-import io.github.pahwaranger.podcasts.download.AdFinder
 import io.github.pahwaranger.podcasts.download.AudioFiles
 import io.github.pahwaranger.podcasts.download.NoAudioException
 import io.github.pahwaranger.podcasts.download.NoSpaceException
@@ -49,7 +47,6 @@ class Keeper(
     private val store: WatchStore,
     private val jobs: KeepJobs,
     private val scope: CoroutineScope,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private var wanted: List<WatchEpisode>? = null
     private var leave: Set<Long> = emptySet()
@@ -87,11 +84,10 @@ class Keeper(
                 val next = missing().firstOrNull { it.id !in gone } ?: return true
                 _saving.value = Saving(wanted.orEmpty().count { file(it.id) != null }, wanted.orEmpty().size)
                 try {
-                    val ads = withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         if (files.file(next.id) == null) files.load(next.id, next.audioUrl!!, http) { }
-                        findAds(next)
                     }
-                    store.saved.run { set(value.filter { it.episode.id != next.id } + Saved(next, clock(), ads)) }
+                    store.saved.run { set(value.filter { it.episode.id != next.id } + Saved(next)) }
                 } catch (_: NoAudioException) {
                     gone += next.id
                 } catch (_: NoSpaceException) {
@@ -104,13 +100,6 @@ class Keeper(
         } finally {
             _saving.value = null
         }
-    }
-
-    private suspend fun findAds(episode: WatchEpisode): List<AdBreak> = try {
-        val audio = files.file(episode.id)
-        if (audio == null || episode.feedBytes == null) emptyList() else AdFinder.find(audio, episode.feedBytes!!)
-    } catch (_: IOException) {
-        emptyList()
     }
 }
 

@@ -2,7 +2,6 @@ package io.github.pahwaranger.podcasts.wear
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.watch.Report
 import io.github.pahwaranger.podcasts.watch.WatchEpisode
 import io.github.pahwaranger.podcasts.watch.WatchJson
@@ -14,7 +13,7 @@ import kotlinx.serialization.builtins.ListSerializer
 
 /** An episode whose audio is on the watch. */
 @Serializable
-data class Saved(val episode: WatchEpisode, val at: Long, val ads: List<AdBreak> = emptyList())
+data class Saved(val episode: WatchEpisode)
 
 /** What the watch has to remember by itself. Everything else comes from the phone. */
 class WatchStore(private val store: SharedPreferences) {

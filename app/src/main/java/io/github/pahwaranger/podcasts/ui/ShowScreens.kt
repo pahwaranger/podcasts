@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,8 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.pahwaranger.podcasts.R
-import io.github.pahwaranger.podcasts.data.AdBreak
-import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.notesHtml
 
@@ -217,29 +214,10 @@ fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack
                     episode.title, Modifier.padding(top = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                val status = actions.status(episode.id)
-                EpisodeButtons(episode, status, Modifier.padding(top = 9.dp))
-                status.ads?.let { AdsFound(it, skipped = actions.adChoice == AdChoice.SKIP) }
+                EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
                 Notes(episode.notes)
             }
         }
-    }
-}
-
-/** Says in words what the circle of the play button shows, and also that there is nothing to show. */
-@Composable
-private fun AdsFound(ads: List<AdBreak>, skipped: Boolean) {
-    val style = MaterialTheme.typography.bodyMedium
-    val modifier = Modifier.padding(top = 9.dp)
-    if (ads.isEmpty()) {
-        Text(stringResource(R.string.no_ads_found), modifier, MaterialTheme.colorScheme.onSurfaceVariant, style = style)
-        return
-    }
-    Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_skip_next), null, Modifier.size(20.dp), adColor)
-        val length = savedLabel(ads.sumOf { it.endMs - it.startMs })
-        val text = if (skipped) R.plurals.ads_found_skipped else R.plurals.ads_found
-        Text(pluralStringResource(text, ads.size, ads.size, length), color = adTextColor, style = style)
     }
 }
 

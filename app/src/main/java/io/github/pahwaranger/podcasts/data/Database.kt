@@ -4,6 +4,7 @@ import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.DeleteColumn
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -14,8 +15,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
-import androidx.room.TypeConverter
-import androidx.room.TypeConverters
+import androidx.room.migration.AutoMigrationSpec
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "shows", indices = [Index("feedUrl", unique = true)])
@@ -57,8 +57,6 @@ data class Episode(
     val lastPlayedAt: Long? = null,
     /** When it was finished or marked as played, or null if it isn't played. */
     val playedAt: Long? = null,
-    /** How big the feed says the audio is, or null if it doesn't. Ads inserted at download time come on top of it. */
-    val feedBytes: Long? = null,
 )
 
 /** Everything that marking an episode as played changes, so that it can be undone. */
@@ -98,17 +96,7 @@ data class Download(
      * It belongs to the download, because each copy of an episode can have different adverts.
      */
     val trimmedMs: Long? = null,
-    /** The ads in this copy. Null until it is searched for them, and empty if none were found. */
-    val ads: List<AdBreak>? = null,
 )
-
-class Converters {
-    @TypeConverter fun adsToText(ads: List<AdBreak>?): String? = ads?.joinToString(",") { "${it.startMs}-${it.endMs}" }
-
-    @TypeConverter fun adsFromText(text: String?): List<AdBreak>? = text?.split(",")?.filter { it.isNotEmpty() }?.map {
-        AdBreak(it.substringBefore("-").toLong(), it.substringAfter("-").toLong())
-    }
-}
 
 data class DownloadRow(@Embedded val row: EpisodeWithShow, @Embedded(prefix = "download_") val download: Download)
 
@@ -131,7 +119,7 @@ interface PodcastDao {
     /** Everything a show has published, newest first. Leaves the full notes out, because lists don't show them. */
     @Query(
         "SELECT id, showId, guid, title, '' AS notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, " +
-            "lastPlayedAt, playedAt, feedBytes FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
+            "lastPlayedAt, playedAt FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
     )
     fun catalogue(showId: Long): Flow<List<Episode>>
 
@@ -253,7 +241,7 @@ interface PodcastDao {
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl, " +
             "d.episodeId AS download_episodeId, d.state AS download_state, d.wifiOnly AS download_wifiOnly, " +
             "d.addedAt AS download_addedAt, d.finishedAt AS download_finishedAt, d.failures AS download_failures, " +
-            "d.trimmedMs AS download_trimmedMs, d.ads AS download_ads " +
+            "d.trimmedMs AS download_trimmedMs " +
             "FROM downloads d JOIN episodes e ON e.id = d.episodeId JOIN shows s ON s.id = e.showId " +
             "ORDER BY d.addedAt DESC, e.publishedAt DESC, e.id",
     )
@@ -264,13 +252,6 @@ interface PodcastDao {
 
     @Query("SELECT * FROM downloads WHERE episodeId = :id")
     fun download(id: Long): Flow<Download?>
-
-    /** Finished downloads that can be searched for ads and haven't been. */
-    @Query(
-        "SELECT d.episodeId FROM downloads d JOIN episodes e ON e.id = d.episodeId " +
-            "WHERE d.state = 'DONE' AND d.ads IS NULL AND e.feedBytes IS NOT NULL ORDER BY d.addedAt DESC",
-    )
-    fun unsearchedDownloads(): Flow<List<Long>>
 
     @Query("SELECT * FROM downloads WHERE state = 'WAITING'")
     suspend fun waitingDownloads(): List<Download>
@@ -288,10 +269,6 @@ interface PodcastDao {
     /** Does nothing if the copy that finished at [finishedAt] has been removed or replaced since. */
     @Query("UPDATE downloads SET trimmedMs = :trimmedMs WHERE episodeId = :id AND finishedAt IS :finishedAt")
     suspend fun saveTrimmed(id: Long, finishedAt: Long?, trimmedMs: Long)
-
-    /** Does nothing if that copy is gone, like [saveTrimmed]. */
-    @Query("UPDATE downloads SET ads = :ads WHERE episodeId = :id AND finishedAt IS :finishedAt")
-    suspend fun saveAds(id: Long, finishedAt: Long?, ads: List<AdBreak>)
 
     @Query("UPDATE downloads SET wifiOnly = 0 WHERE state = 'WAITING'")
     suspend fun allowDownloadsOnMobileData()
@@ -315,11 +292,9 @@ interface PodcastDao {
 
     @Query(
         "UPDATE episodes SET title = :title, notes = :notes, summary = :summary, audioUrl = :audioUrl, " +
-            "publishedAt = :publishedAt, feedBytes = :feedBytes WHERE id = :id",
+            "publishedAt = :publishedAt WHERE id = :id",
     )
-    suspend fun updateFromFeed(
-        id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long, feedBytes: Long?,
-    )
+    suspend fun updateFromFeed(id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long)
 
     /**
      * Adds what is new and corrects what changed, without touching where you are in an episode.
@@ -336,8 +311,8 @@ interface PodcastDao {
         for (new in incoming) {
             val old = known[new.guid] ?: continue
             val changed = old.title != new.title || old.notes != new.notes ||
-                old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt || old.feedBytes != new.feedBytes
-            if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt, new.feedBytes)
+                old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt
+            if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt)
         }
         return added.zip(ids).filter { (episode, _) -> episode.publishedAt > latest }
             .sortedByDescending { (episode, _) -> episode.publishedAt }.map { (_, id) -> id }
@@ -378,13 +353,17 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
-        AutoMigration(6, 7),
+        AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class),
     ],
 )
-@TypeConverters(Converters::class)
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
 }
+
+/** The app no longer looks for ads, so what it noted about them goes. */
+@DeleteColumn(tableName = "episodes", columnName = "feedBytes")
+@DeleteColumn(tableName = "downloads", columnName = "ads")
+class DropAds : AutoMigrationSpec

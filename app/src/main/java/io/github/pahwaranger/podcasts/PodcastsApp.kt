@@ -14,7 +14,6 @@ import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.download.SilenceMeter
 import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
 import io.github.pahwaranger.podcasts.feed.SignIn
-import io.github.pahwaranger.podcasts.playback.AdSkipper
 import io.github.pahwaranger.podcasts.playback.MusicLoudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackService
@@ -65,12 +64,11 @@ open class PodcastsApp : Application() {
         ServicePlayback(this, scope, PlaybackService::class.java) { id, position -> progress.record(id, position, null) }
     }
 
-    val adSkipper by lazy { AdSkipper(dao, settings, scope) }
     val sleepTimer by lazy { SleepTimer(playback, scope, SystemClock::elapsedRealtime) }
 
     protected open val wire: Wire by lazy { GoogleWire(this, GoogleWire.WATCH) }
     val watch by lazy {
-        WatchLink(wire, dao, settings, { playback }, progress, downloads, adSkipper, { sleepTimer }, MusicLoudness(this), ::smallPicture, scope)
+        WatchLink(wire, dao, settings, { playback }, progress, downloads, { sleepTimer }, MusicLoudness(this), ::smallPicture, scope)
     }
 
     private suspend fun smallPicture(showId: Long): ByteArray? {
@@ -86,8 +84,6 @@ open class PodcastsApp : Application() {
             downloads.resume()
             dao.forgetPreviews()
         }
-        // Also those from before the app looked for ads, once their feed has said how big they are.
-        scope.launch { dao.unsearchedDownloads().distinctUntilChanged().collect { ids -> ids.forEach { downloads.findAds(it) } } }
         scope.launch {
             combine(settings.autoDownloadAll.flow, settings.wifiOnly.flow, dao.shows()) { all, wifiOnly, shows ->
                 if (shows.any { all || it.autoDownload || it.autoQueue }) RegularCheck.On(wifiOnly) else RegularCheck.Off

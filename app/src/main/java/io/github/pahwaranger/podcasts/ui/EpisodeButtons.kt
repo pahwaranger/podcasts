@@ -23,8 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
-import io.github.pahwaranger.podcasts.data.AdBreak
-import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -41,7 +39,6 @@ class EpisodeActions(
     val onMenu: (Long) -> Unit,
     /** Lists show one short row for each episode. */
     val compact: Boolean = false,
-    val adChoice: AdChoice = AdChoice.BUTTON,
 ) {
     fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
 
@@ -56,7 +53,6 @@ class EpisodeActions(
         onDownload = { withId(onDownload) },
         onMenu = { withId(onMenu) },
         compact = compact,
-        ads = downloads[id]?.takeIf { it.state == DownloadState.DONE && adChoice != AdChoice.PLAY }?.ads,
     )
 }
 
@@ -70,8 +66,6 @@ class EpisodeStatus(
     val onDownload: () -> Unit,
     val onMenu: () -> Unit,
     val compact: Boolean,
-    /** Null when the episode hasn't been searched for ads, or they shouldn't be marked. */
-    val ads: List<AdBreak>?,
 )
 
 /** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */
@@ -86,7 +80,7 @@ fun EpisodeButtons(
         if (unplay != null) {
             DonePill(episode, unplay)
         } else {
-            PlayPill(episode, status, Modifier.padding(end = 8.5.dp))
+            PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
             QueueButton(episode, status, Modifier.width(CLOSE))
             DownloadButton(episode, status, Modifier.width(CLOSE), onDownloads)
         }

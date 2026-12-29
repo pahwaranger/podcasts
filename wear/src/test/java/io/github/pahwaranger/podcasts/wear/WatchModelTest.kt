@@ -3,7 +3,6 @@ package io.github.pahwaranger.podcasts.wear
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.watch.Ask
 import io.github.pahwaranger.podcasts.watch.Library
 import io.github.pahwaranger.podcasts.watch.Peer
@@ -34,10 +33,10 @@ class WatchModelTest {
     private fun settle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** Puts episodes on the watch as if it had charged. */
-    private fun save(vararg episodes: io.github.pahwaranger.podcasts.watch.WatchEpisode, ads: List<AdBreak> = emptyList()) {
+    private fun save(vararg episodes: io.github.pahwaranger.podcasts.watch.WatchEpisode) {
         val folder = File(app.noBackupFilesDir, "episodes").apply { mkdirs() }
         episodes.forEach { File(folder, "${it.id}").writeText("audio") }
-        app.store.saved.set(episodes.map { Saved(it, 1, ads) })
+        app.store.saved.set(episodes.map { Saved(it) })
         settle()
     }
 
@@ -191,14 +190,10 @@ class WatchModelTest {
         assertEquals("new", app.store.report.value.phone)
     }
 
-    @Test fun `ads in the saved copy can be skipped`() {
-        save(keeper, ads = listOf(AdBreak(60_000, 120_000)))
-        leaveHome()
-        model.play(1)
-        app.playback.state.value = app.playback.state.value.copy(positionMs = 61_000, openedAt = 5)
-        settle()
-        model.skipAds()
-        settle()
-        assertEquals(120_000L, app.playback.state.value.positionMs)
+    @Test fun `episodes that version 0_1 saved, with ads, are still here`() {
+        val store = app.getSharedPreferences("old", android.content.Context.MODE_PRIVATE)
+        val old = """[{"episode":{"id":1,"showId":2,"title":"A","show":"S","publishedAt":3,"feedBytes":4},"at":5,"ads":[{"startMs":0,"endMs":60000}]}]"""
+        store.edit().putString("saved", old).commit()
+        assertEquals(listOf(1L), WatchStore(store).saved.value.map { it.episode.id })
     }
 }

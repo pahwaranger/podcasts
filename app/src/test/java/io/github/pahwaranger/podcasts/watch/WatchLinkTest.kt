@@ -4,12 +4,8 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.TestApp
-import io.github.pahwaranger.podcasts.data.AdBreak
-import io.github.pahwaranger.podcasts.data.Download
-import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.Show
-import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -102,24 +98,6 @@ class WatchLinkTest {
         ask(Ask.Queue(ids[1], true))
         await("one in the queue") { queue() == listOf("B") }
         assertEquals(listOf("A", "B", "C"), ask(Ask.Episodes(1)).read<List<WatchEpisode>>()!!.map { it.title })
-    }
-
-    @Test fun `the watch skips ads that the phone found`() {
-        // Without a file, the app takes the download off the list when it starts.
-        File(app.noBackupFilesDir, "episodes").apply { mkdirs() }.resolve("${ids[0]}").writeText("audio")
-        runBlocking {
-            // Downloaded just now, because the app deletes old ones when it starts.
-            val now = System.currentTimeMillis()
-            dao.saveDownloads(listOf(Download(ids[0], DownloadState.DONE, addedAt = now, finishedAt = now, ads = listOf(AdBreak(60_000, 120_000)))))
-            dao.saveProgress(ids[0], 70_000, 5)
-        }
-        app.wire.peer.value = Peer.NEAR
-        ask(Ask.Look)
-        ask(Ask.Play(ids[0]))
-        ask(Ask.Pause)
-        await("the ads") { told<Now>(Paths.NOW)?.ads?.isNotEmpty() == true }
-        ask(Ask.SkipAds)
-        await("past the ads") { app.playback.state.value.positionMs == 120_000L }
     }
 
     @Test fun `places from the watch count if they are newer`() {

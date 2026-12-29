@@ -103,7 +103,7 @@ class MigrationTest {
         database.close()
     }
 
-    @Test fun `version 6 keeps its downloads, not searched for ads yet`() = runTest {
+    @Test fun `version 6 keeps its downloads and places`() = runTest {
         createVersion(6) {
             execSQL("INSERT INTO shows (id, feedUrl, title, author, description) VALUES (5, 'https://a.com/f', 'Tides', '', '')")
             execSQL(
@@ -114,8 +114,31 @@ class MigrationTest {
         }
         val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
         val kept = database.podcasts().downloads().first().single()
-        assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3, ads = null), kept.download)
-        assertEquals(42_000L to null, kept.row.episode.run { positionMs to feedBytes })
+        assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3), kept.download)
+        assertEquals(42_000L, kept.row.episode.positionMs)
+        database.close()
+    }
+
+    @Test fun `version 7 forgets the ads, and keeps its queue, downloads and places`() = runTest {
+        createVersion(7) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description, autoDownload) VALUES (5, 'https://a.com/f', 'Tides', '', '', 1)")
+            execSQL(
+                "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, lastPlayedAt, feedBytes) " +
+                    "VALUES (9, 5, 'g', 'Keeper', 'n', 's', 'a', 1, 90000, 42000, 0, 7, 1234)",
+            )
+            execSQL("INSERT INTO queue VALUES (9, 1)")
+            execSQL(
+                "INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, finishedAt, failures, trimmedMs, ads) " +
+                    "VALUES (9, 'DONE', 0, 1, 2, 0, 3, '0-60000')",
+            )
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val dao = database.podcasts()
+        val kept = dao.downloads().first().single()
+        assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3), kept.download)
+        assertEquals(Episode(9, 5, "g", "Keeper", "n", "s", "a", 1, 90_000, 42_000, lastPlayedAt = 7), kept.row.episode)
+        assertEquals(listOf(9L), dao.queue().first().map { it.episode.id })
+        assertEquals(listOf(true), dao.allShows().map { it.autoDownload })
         database.close()
     }
 

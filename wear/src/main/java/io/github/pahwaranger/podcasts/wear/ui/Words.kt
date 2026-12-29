@@ -28,12 +28,6 @@ fun Resources.lengthOf(durationMs: Long?, positionMs: Long): String? = when {
     else -> length(durationMs)
 }
 
-/** A short time to the second: "1 min 12 sec". */
-fun Resources.countdown(ms: Long): String {
-    val seconds = ((ms + 999) / 1_000).toInt().coerceAtLeast(0)
-    return if (seconds < 60) getString(R.string.seconds_short, seconds) else getString(R.string.minutes_seconds, seconds / 60, seconds % 60)
-}
-
 private fun Resources.age(publishedAt: Long, now: Long): String? =
     when (val age = ageOf(publishedAt, now, ZoneId.systemDefault(), Locale.getDefault())) {
         null -> null

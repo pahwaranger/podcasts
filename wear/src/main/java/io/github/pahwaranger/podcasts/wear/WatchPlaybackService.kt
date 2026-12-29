@@ -20,9 +20,7 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.pahwaranger.podcasts.feed.signIn
-import io.github.pahwaranger.podcasts.playback.AdWatcher
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
-import io.github.pahwaranger.podcasts.playback.openedNow
 import io.github.pahwaranger.podcasts.watch.WatchEpisode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +30,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,12 +60,6 @@ class WatchPlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(signingIn))
             .build()
         player.addListener(Progress())
-        player.addListener(
-            AdWatcher(player, scope, app.jumps, { id, openedAt ->
-                if (openedAt == null) flowOf(emptyList())
-                else model.saved.map { saved -> saved.firstOrNull { it.episode.id == id && it.at <= openedAt }?.ads.orEmpty() }
-            }) { },
-        )
         val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         session = MediaSession.Builder(this, player).setCallback(Requests()).setSessionActivity(openApp).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_notification) })
@@ -168,7 +158,6 @@ class WatchPlaybackService : MediaSessionService() {
         val file = app.keeper.file(id)
         val metadata = MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.show)
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-        if (file != null) metadata.setExtras(openedNow())
         return MediaItem.Builder().setMediaId(id.toString()).setUri(file?.toUri() ?: episode.audioUrl?.toUri() ?: return null)
             .setMediaMetadata(metadata.build()).build()
     }

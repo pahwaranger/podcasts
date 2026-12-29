@@ -1,7 +1,5 @@
 package io.github.pahwaranger.podcasts.watch
 
-import io.github.pahwaranger.podcasts.data.AdBreak
-import io.github.pahwaranger.podcasts.data.AdChoice
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -22,7 +20,6 @@ data class WatchEpisode(
     val positionMs: Long = 0,
     /** Only for episodes that the watch may play itself. */
     val audioUrl: String? = null,
-    val feedBytes: Long? = null,
 )
 
 @Serializable
@@ -43,7 +40,6 @@ data class Library(
     val playNext: Boolean = true,
     val skipBackSeconds: Int = 10,
     val skipForwardSeconds: Int = 30,
-    val ads: AdChoice = AdChoice.BUTTON,
     val speed: Float = 1f,
     val trimSilence: Boolean = false,
     /** The [Report.at] of the last report that is part of all this. */
@@ -61,7 +57,6 @@ data class Now(
     val asOf: Long = 0,
     val durationMs: Long? = null,
     val failed: Boolean = false,
-    val ads: List<AdBreak> = emptyList(),
     val speed: Float = 1f,
     val trimSilence: Boolean = false,
     /** When the sleep timer stops it. */
@@ -100,7 +95,6 @@ sealed interface Ask {
     @Serializable data class Play(val id: Long, val from: Place? = null) : Ask
     @Serializable data object Pause : Ask
     @Serializable data class Seek(val id: Long, val positionMs: Long) : Ask
-    @Serializable data object SkipAds : Ask
     @Serializable data class Speed(val speed: Float) : Ask
     @Serializable data class TrimSilence(val on: Boolean) : Ask
 

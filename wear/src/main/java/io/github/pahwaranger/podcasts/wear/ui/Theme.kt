@@ -25,10 +25,6 @@ val WatchColors = ColorScheme(
 /** Something is done: queued, or here. */
 val DoneColor = Color(0xFF6FD787)
 
-/** Marks where the ads are. */
-val AdColor = Color(0xFFF5B94A)
-val OnAdColor = Color(0xFF2B1B00)
-
 private val GoogleSans = FontFamily(
     Font(R.font.google_sans_regular, FontWeight.Normal),
     Font(R.font.google_sans_medium, FontWeight.Medium),

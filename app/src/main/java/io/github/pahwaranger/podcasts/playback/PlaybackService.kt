@@ -73,10 +73,6 @@ class PlaybackService : MediaLibraryService() {
     private val current = MutableStateFlow<Long?>(null)
     private val library by lazy { CarLibrary(this, app.dao, current) }
 
-    /** Whether ads that can be skipped are playing. */
-    private val inAds = MutableStateFlow(false)
-    private var ads: AdWatcher? = null
-
     override fun onCreate() {
         super.onCreate()
         val speech = AudioAttributes.Builder()
@@ -90,11 +86,10 @@ class PlaybackService : MediaLibraryService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(signingIn()))
             .build()
         player.addListener(Progress(player))
-        ads = AdWatcher(player, scope, app.adSkipper, app.adSkipper::breaks, ::say).also(player::addListener)
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val shown = SessionPlayer(player, ::pick) { if (inAds.value) ads?.skip() else player.seekForward() }
+        val shown = SessionPlayer(player, ::pick)
         session = MediaLibrarySession.Builder(this, shown, Requests()).setSessionActivity(openApp).build()
         scope.launch {
             app.dao.queue().collect {
@@ -115,19 +110,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { settings.trimSilence.flow.collect { player.skipSilenceEnabled = it } }
         scope.launch {
             combine(
-                combine(settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, ::Pair), inAds, settings.speed.flow,
-                app.adSkipper.skipped, carConnected(this@PlaybackService),
-            ) { (back, forward), inAds, speed, skipped, inCar ->
+                settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, settings.speed.flow, carConnected(this@PlaybackService),
+            ) { back, forward, speed, inCar ->
                 player.setSeekBackIncrementMs(back * 1_000L)
                 player.setSeekForwardIncrementMs(forward * 1_000L)
-                mediaButtons(back, forward, inAds) + if (inCar) carButtons(speed, undo = skipped != null) else emptyList()
+                mediaButtons(back, forward) + if (inCar) carButtons(speed) else emptyList()
             }.collect { session?.setMediaButtonPreferences(it) }
         }
     }
 
     /** Extra buttons on the car's player. The lock screen has them too while the phone is connected to a car. */
-    private fun carButtons(speed: Float, undo: Boolean) = listOfNotNull(
-        if (undo) undoButton() else null,
+    private fun carButtons(speed: Float) = listOf(
         speedIcon(speed).setSessionCommand(CHANGE_SPEED).setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(R.string.speed, speed)).build(),
         CommandButton.Builder(CommandButton.ICON_CHECK_CIRCLE_UNFILLED)
@@ -148,17 +141,6 @@ class PlaybackService : MediaLibraryService() {
             else -> return CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
         }
         return CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(icon)
-    }
-
-    /** Offered for a moment after ads were skipped. */
-    private fun undoButton() = CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_undo)
-        .setSessionCommand(UNDO_SKIP).setSlots(CommandButton.SLOT_OVERFLOW)
-        .setDisplayName(getString(R.string.undo)).build()
-
-    /** Goes back to where ads were skipped, and plays them. */
-    private fun undoSkip() {
-        val skipped = app.adSkipper.undo() ?: return
-        if (skipped.episodeId == current.value) player.seekTo(skipped.fromMs)
     }
 
     /** Goes to the next faster speed, and from the fastest back to normal. */
@@ -207,8 +189,7 @@ class PlaybackService : MediaLibraryService() {
     ).build()
 
     /** Skips within the episode from the notification and lock screen, in place of Android's previous and next. */
-    private fun mediaButtons(back: Int, forward: Int, inAds: Boolean) =
-        listOf(backButton(back), if (inAds) skipAdsButton() else forwardButton(forward))
+    private fun mediaButtons(back: Int, forward: Int) = listOf(backButton(back), forwardButton(forward))
 
     private fun backButton(seconds: Int) = CommandButton.Builder(
         when (seconds) {
@@ -223,10 +204,6 @@ class PlaybackService : MediaLibraryService() {
         CommandButton.Builder(if (seconds == 10) CommandButton.ICON_SKIP_FORWARD_10 else CommandButton.ICON_SKIP_FORWARD_30)
             .setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_FORWARD)
             .setDisplayName(getString(R.string.skip_forward_by, seconds)).build()
-
-    private fun skipAdsButton() = CommandButton.Builder(CommandButton.ICON_NEXT)
-        .setSessionCommand(SKIP_ADS).setSlots(CommandButton.SLOT_FORWARD)
-        .setDisplayName(getString(R.string.skip_ads)).build()
 
     /** The player ignores a name and password in a link, so they are sent the way servers expect. */
     private fun signingIn() = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { request ->
@@ -322,17 +299,6 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Puts "Ads" after the show's name on the lock screen, and the button to skip them beside it. */
-    private fun say(ads: Boolean) {
-        inAds.value = ads
-        val current = player.currentMediaItem ?: return
-        val show = current.mediaMetadata.albumTitle ?: return
-        val line = if (ads) getString(R.string.show_ads, show) else show.toString()
-        if (current.mediaMetadata.artist?.toString() == line) return
-        val metadata = current.mediaMetadata.buildUpon().setArtist(line).build()
-        player.replaceMediaItem(player.currentMediaItemIndex, current.buildUpon().setMediaMetadata(metadata).build())
-    }
-
     /** Answers the screens, the system and the car. */
     private inner class Requests : MediaLibrarySession.Callback {
         private val watched = mutableSetOf<String>()
@@ -346,7 +312,7 @@ class PlaybackService : MediaLibraryService() {
                 val commands = ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                     // Without this, a car offers a search that finds nothing.
                     .remove(SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
-                    .add(SKIP_ADS).add(UNDO_SKIP).add(CHANGE_SPEED).add(MARK_PLAYED).build()
+                    .add(CHANGE_SPEED).add(MARK_PLAYED).build()
                 result.setAvailableSessionCommands(commands).setAvailablePlayerCommands(ConnectionResult.DEFAULT_PLAYER_COMMANDS)
             } else {
                 result.setAvailableSessionCommands(ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
@@ -358,8 +324,6 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
         ): ListenableFuture<SessionResult> {
             when (customCommand) {
-                SKIP_ADS -> ads?.skip()
-                UNDO_SKIP -> undoSkip()
                 CHANGE_SPEED -> changeSpeed()
                 MARK_PLAYED -> markPlayed()
                 else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
@@ -435,10 +399,8 @@ class PlaybackService : MediaLibraryService() {
         val metadata = MediaMetadata.Builder()
             .setTitle(episode.title)
             .setArtist(showTitle)
-            .setAlbumTitle(showTitle)
             .setArtworkUri(showImageUrl?.toUri())
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-        if (file != null) metadata.setExtras(openedNow())
         return MediaItem.Builder()
             .setMediaId(episode.id.toString())
             .setUri(file?.toUri() ?: episode.audioUrl.toUri())
@@ -447,10 +409,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        val SKIP_ADS = SessionCommand("skip_ads", Bundle.EMPTY)
-
         /** The buttons that only a car shows. */
-        val UNDO_SKIP = SessionCommand("undo_skip", Bundle.EMPTY)
         val CHANGE_SPEED = SessionCommand("change_speed", Bundle.EMPTY)
         val MARK_PLAYED = SessionCommand("mark_played", Bundle.EMPTY)
 

@@ -13,13 +13,10 @@ import com.google.common.util.concurrent.ListenableFuture
  * The player as cars, headphones and the lock screen see it.
  *
  * The real player holds only the episode that is playing. This one lists the queue after it, so that a car can show it.
- * Next and previous skip within the episode, because a steering wheel has no other buttons for that. During
- * ads, next goes to the end of them.
+ * Next and previous skip within the episode, because a steering wheel has no other buttons for that.
  */
 @OptIn(UnstableApi::class)
-class SessionPlayer(
-    player: Player, private val onPick: (Long) -> Unit, private val onNext: () -> Unit,
-) : ForwardingSimpleBasePlayer(player) {
+class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : ForwardingSimpleBasePlayer(player) {
     /** The queue. The episode that is playing may be in it, and is left out. */
     var queue: List<MediaItem> = emptyList()
         set(value) {
@@ -44,7 +41,7 @@ class SessionPlayer(
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT -> onNext()
+            Player.COMMAND_SEEK_TO_NEXT -> player.seekForward()
             Player.COMMAND_SEEK_TO_PREVIOUS -> player.seekBack()
             Player.COMMAND_SEEK_TO_MEDIA_ITEM -> when {
                 mediaItemIndex > 0 -> upNext().getOrNull(mediaItemIndex - 1)?.let { onPick(it.mediaId.toLong()) }

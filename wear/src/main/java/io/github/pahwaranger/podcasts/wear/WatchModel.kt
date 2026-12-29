@@ -1,11 +1,9 @@
 package io.github.pahwaranger.podcasts.wear
 
-import io.github.pahwaranger.podcasts.playback.AdJumps
 import io.github.pahwaranger.podcasts.playback.Loudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.Sleep
 import io.github.pahwaranger.podcasts.playback.SleepTimer
-import io.github.pahwaranger.podcasts.playback.at
 import io.github.pahwaranger.podcasts.watch.Ask
 import io.github.pahwaranger.podcasts.watch.Library
 import io.github.pahwaranger.podcasts.watch.Now
@@ -45,7 +43,6 @@ class WatchModel(
     private val keeper: Keeper,
     /** The player on the watch. */
     private val local: Playback,
-    private val jumps: AdJumps,
     private val sleepTimer: SleepTimer,
     private val headphones: StateFlow<Boolean>,
     private val loudness: Loudness,
@@ -88,7 +85,6 @@ class WatchModel(
                 asOf = clock(),
                 durationMs = (if (loaded) player.durationMs else null) ?: it.durationMs,
                 failed = loaded && player.failed,
-                ads = if (loaded && player.openedAt == null) emptyList() else saved.firstOrNull { s -> s.episode.id == it.id }?.ads.orEmpty(),
                 speed = library?.speed ?: 1f,
                 trimSilence = library?.trimSilence ?: false,
                 sleepAt = (sleep as? Sleep.After)?.let { s -> clock() + s.at - sleepTimer.clock() },
@@ -251,23 +247,10 @@ class WatchModel(
         val current = now.value ?: return
         val target = (current.positionAt(clock()) + seconds * 1_000L).coerceIn(0, current.durationMs ?: Long.MAX_VALUE)
         if (here.value) {
-            jumps.dismiss()
             local.seekTo(current.episode.id, target)
         } else {
             expect(current.copy(positionMs = target, asOf = clock()), moved = true)
             ask(Ask.Seek(current.episode.id, target))
-        }
-    }
-
-    fun skipAds() {
-        val current = now.value ?: return
-        val position = current.positionAt(clock())
-        val ads = current.ads.at(position) ?: return
-        if (here.value) {
-            local.seekTo(current.episode.id, jumps.skip(current.episode.id, position, ads, current.durationMs))
-        } else {
-            expect(current.copy(positionMs = ads.endMs, asOf = clock()), moved = true)
-            ask(Ask.SkipAds)
         }
     }
 

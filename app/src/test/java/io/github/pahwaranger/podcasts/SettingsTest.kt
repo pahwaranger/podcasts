@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.pahwaranger.podcasts.data.AdChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,12 +18,6 @@ class SettingsTest {
         assertEquals(Layout.COMFORTABLE, Settings(store).layout.value)
         Settings(store).layout.set(Layout.COMPACT)
         assertEquals(Layout.COMPACT, Settings(store).layout.value)
-    }
-
-    @Test fun `ads get a button until you choose otherwise`() {
-        assertEquals(AdChoice.BUTTON, Settings(store).ads.value)
-        Settings(store).ads.set(AdChoice.SKIP)
-        assertEquals(AdChoice.SKIP, Settings(store).ads.value)
     }
 
     @Test fun `the old switch for downloads counts once, and never turns on every show`() {

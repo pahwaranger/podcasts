@@ -5,10 +5,8 @@ import android.net.Network
 import android.os.SystemClock
 import androidx.wear.tiles.TileService
 import com.google.android.gms.wearable.WearableListenerService
-import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.download.AudioFiles
 import io.github.pahwaranger.podcasts.feed.SignIn
-import io.github.pahwaranger.podcasts.playback.AdJumps
 import io.github.pahwaranger.podcasts.playback.Loudness
 import io.github.pahwaranger.podcasts.playback.MusicLoudness
 import io.github.pahwaranger.podcasts.playback.Playback
@@ -44,11 +42,10 @@ open class WatchApp : Application() {
             model.tell()
         }
     }
-    val jumps by lazy { AdJumps(scope) { model.library.value?.ads ?: AdChoice.BUTTON } }
     val sleepTimer by lazy { SleepTimer(playback, scope, SystemClock::elapsedRealtime) }
     protected open val headphones: StateFlow<Boolean> by lazy { headphonesOf(this) }
     protected open val loudness: Loudness by lazy { MusicLoudness(this) }
-    val model: WatchModel by lazy { WatchModel(wire, store, keeper, playback, jumps, sleepTimer, headphones, loudness, scope) }
+    val model: WatchModel by lazy { WatchModel(wire, store, keeper, playback, sleepTimer, headphones, loudness, scope) }
 
     fun httpOver(network: Network): OkHttpClient =
         http.newBuilder().socketFactory(network.socketFactory).dns(Dns { network.getAllByName(it).toList() }).build()

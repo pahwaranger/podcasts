@@ -177,21 +177,6 @@ class Downloads(
         }
     }
 
-    /** Searches a finished download for ads, once for each copy. Needs the size that the feed gives. */
-    suspend fun findAds(episodeId: Long) {
-        val row = dao.downloadsOf(listOf(episodeId)).firstOrNull()
-        if (row?.state != DownloadState.DONE || row.ads != null) return
-        val feedBytes = dao.episode(episodeId).first()?.episode?.feedBytes ?: return
-        val audio = file(episodeId) ?: return
-        val ads = try {
-            AdFinder.find(audio, feedBytes)
-        } catch (e: IOException) {
-            Log.w("Downloads", "Can't look for ads in episode $episodeId", e)
-            emptyList()
-        }
-        dao.saveAds(episodeId, row.finishedAt, ads)
-    }
-
     companion object {
         /** After a long break a show may have many new episodes. This many of the newest are enough. */
         const val MOST_AT_ONCE = 5

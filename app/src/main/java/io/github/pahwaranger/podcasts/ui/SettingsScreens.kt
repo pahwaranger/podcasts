@@ -41,7 +41,6 @@ import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Theme
-import io.github.pahwaranger.podcasts.data.AdChoice
 import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
@@ -84,7 +83,6 @@ fun SettingsScreen(
             Section(R.string.playback)
             ChoiceRow(R.string.skip_back, settings.skipBackSeconds, listOf(5, 10, 30)) { secondsLabel(it) }
             ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }
-            ChoiceRow(R.string.ads_in_downloads, settings.ads, AdChoice.entries, { adsBody(it) }) { adsLabel(it) }
             SwitchRow(stringResource(R.string.play_next), playNext, settings.playNext::set, stringResource(R.string.play_next_body))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Section(R.string.your_subscriptions)
@@ -203,24 +201,6 @@ private fun <T> ChoiceRow(
         confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }
-
-@Composable
-private fun adsLabel(choice: AdChoice) = stringResource(
-    when (choice) {
-        AdChoice.BUTTON -> R.string.ads_button
-        AdChoice.SKIP -> R.string.ads_skip
-        AdChoice.PLAY -> R.string.ads_play
-    },
-)
-
-@Composable
-private fun adsBody(choice: AdChoice) = stringResource(
-    when (choice) {
-        AdChoice.BUTTON -> R.string.ads_button_body
-        AdChoice.SKIP -> R.string.ads_skip_body
-        AdChoice.PLAY -> R.string.ads_play_body
-    },
-)
 
 @Composable
 private fun secondsLabel(seconds: Int) = stringResource(R.string.seconds, seconds)

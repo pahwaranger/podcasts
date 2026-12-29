@@ -4,13 +4,11 @@ import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.download.Downloads
-import io.github.pahwaranger.podcasts.playback.AdSkipper
 import io.github.pahwaranger.podcasts.playback.Loudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.Sleep
 import io.github.pahwaranger.podcasts.playback.SleepTimer
-import io.github.pahwaranger.podcasts.playback.at
 import io.github.pahwaranger.podcasts.ui.WEEK
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +28,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -46,7 +43,6 @@ class WatchLink(
     playback: () -> Playback,
     private val progress: ProgressRecorder,
     private val downloads: Downloads,
-    private val adSkipper: AdSkipper,
     sleepTimer: () -> SleepTimer,
     private val loudness: Loudness,
     /** A show's picture as a small JPEG, or null if there is none. */
@@ -85,7 +81,7 @@ class WatchLink(
         merge(
             dao.queue(), dao.newEpisodes(), dao.shows(), playback.state.map { if (it.playing) it.episodeId else null }.distinctUntilChanged(),
             settings.keepOnWatch.flow, settings.watchEpisodes.flow, settings.playNext.flow, settings.skipBackSeconds.flow,
-            settings.skipForwardSeconds.flow, settings.ads.flow, settings.speed.flow, settings.trimSilence.flow, settings.watchSeen.flow,
+            settings.skipForwardSeconds.flow, settings.speed.flow, settings.trimSilence.flow, settings.watchSeen.flow,
         ).map { }.debounce(300).collect {
             val library = library()
             if (library != lastLibrary) wire.put(Paths.LIBRARY, library.toBytes())
@@ -114,7 +110,6 @@ class WatchLink(
             playNext = settings.playNext.value,
             skipBackSeconds = settings.skipBackSeconds.value,
             skipForwardSeconds = settings.skipForwardSeconds.value,
-            ads = settings.ads.value,
             speed = settings.speed.value,
             trimSilence = settings.trimSilence.value,
             seen = seen,
@@ -129,11 +124,8 @@ class WatchLink(
     }
 
     private suspend fun sendNow() {
-        val loaded = playback.state.map { it.episodeId to it.openedAt }.distinctUntilChanged().flatMapLatest { (id, openedAt) ->
-            (if (id == null) dao.lastPlayed() else dao.episode(id)).flatMapLatest { row ->
-                if (row == null) flowOf(null)
-                else adSkipper.breaks(row.episode.id, if (id == null) Long.MAX_VALUE else openedAt).map { row to it }
-            }
+        val loaded = playback.state.map { it.episodeId }.distinctUntilChanged().flatMapLatest { id ->
+            if (id == null) dao.lastPlayed() else dao.episode(id)
         }
         // Nothing tells an app that the volume changed, so it looks for as long as someone does.
         val volume: Flow<Int> = looks.flatMapLatest {
@@ -145,8 +137,8 @@ class WatchLink(
             }
         }.distinctUntilChanged()
         val choices = combine(settings.speed.flow, settings.trimSilence.flow, sleepTimer.state, ::Triple)
-        combine(playback.state, loaded, choices, volume) { state, loaded, (speed, trim, sleep), volume ->
-            val (row, ads) = loaded ?: return@combine null
+        combine(playback.state, loaded, choices, volume) { state, row, (speed, trim, sleep), volume ->
+            if (row == null) return@combine null
             val here = state.episodeId == row.episode.id
             Now(
                 episode = row.told(audio = true).copy(positionMs = 0),
@@ -155,7 +147,6 @@ class WatchLink(
                 asOf = clock(),
                 durationMs = (if (here) state.durationMs else null) ?: row.episode.durationMs,
                 failed = here && state.failed,
-                ads = ads,
                 speed = speed,
                 trimSilence = trim,
                 sleepAt = (sleep as? Sleep.After)?.let { clock() + it.at - sleepTimer.clock() },
@@ -219,11 +210,7 @@ class WatchLink(
                 withTimeoutOrNull(5_000) { playback.state.first { it.playing && it.episodeId == ask.id } }
             }
             Ask.Pause -> playback.pause()
-            is Ask.Seek -> {
-                adSkipper.dismiss()
-                playback.seekTo(ask.id, ask.positionMs)
-            }
-            Ask.SkipAds -> skipAds()
+            is Ask.Seek -> playback.seekTo(ask.id, ask.positionMs)
             is Ask.Speed -> settings.speed.set(ask.speed)
             is Ask.TrimSilence -> settings.trimSilence.set(ask.on)
             is Ask.Sleep -> if (ask.minutes > 0) sleepTimer.start(ask.minutes) else sleepTimer.cancel()
@@ -240,14 +227,6 @@ class WatchLink(
         return ByteArray(0)
     }
 
-    private fun skipAds() {
-        val now = sent ?: return
-        val state = playback.state.value
-        if (state.episodeId != now.episode.id) return
-        val ads = now.ads.at(state.positionMs) ?: return
-        playback.seekTo(now.episode.id, adSkipper.skip(now.episode.id, state.positionMs, ads, state.durationMs))
-    }
-
     private suspend fun episodes(showId: Long): List<WatchEpisode> {
         val show = dao.show(showId).first() ?: return emptyList()
         return dao.catalogue(showId).first().filter { !it.played }.take(MOST_LISTED)
@@ -256,7 +235,7 @@ class WatchLink(
 
     private fun EpisodeWithShow.told(audio: Boolean) = WatchEpisode(
         episode.id, episode.showId, episode.title, showTitle, episode.publishedAt, episode.durationMs, episode.positionMs,
-        if (audio) episode.audioUrl else null, episode.feedBytes,
+        if (audio) episode.audioUrl else null,
     )
 
     private companion object {

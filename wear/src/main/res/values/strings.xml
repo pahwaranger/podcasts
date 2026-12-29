@@ -28,8 +28,6 @@
     <string name="in_your_queue">In your queue</string>
     <string name="back_by">Back %d seconds</string>
     <string name="forward_by">Forward %d seconds</string>
-    <string name="skip_ads">Skip ads</string>
-    <string name="ads_left">Ads · %s left</string>
     <string name="volume">Volume %d%%</string>
     <string name="cant_play">Can’t play this</string>
     <string name="more">More</string>
@@ -72,8 +70,6 @@
     <string name="hours">%d hr</string>
     <string name="hours_minutes">%1$d hr %2$d min</string>
     <string name="time_left">%s left</string>
-    <string name="seconds_short">%d sec</string>
-    <string name="minutes_seconds">%1$d min %2$d sec</string>
     <string name="just_now">Just now</string>
     <string name="minutes_ago">%d min ago</string>
     <string name="hours_ago">%d hr ago</string>

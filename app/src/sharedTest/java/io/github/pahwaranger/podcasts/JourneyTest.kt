@@ -607,48 +607,6 @@ class JourneyTest {
         see("Saves 4 min on this episode")
     }
 
-    @Test fun journey3_skipAds() {
-        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3, ads = true)))
-        tap(hasContentDescription("Download Lisbon"))
-        see(hasContentDescription("Remove download of Lisbon"))
-        // The play button shows that there are ads, before anything plays.
-        see(hasContentDescription("has ads", substring = true))
-        tap(hasContentDescription("Play Lisbon", substring = true))
-        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
-        // The episode starts with two minutes of ads.
-        see("Ads ·", substring = true)
-        waitFor("the audio to move") { elapsed() >= 1 }
-        tap(inPlayer("Pause"))
-        see(inPlayer("Play"))
-        val before = elapsed()
-        tap(hasText("Skip ads") and hasAnyAncestor(hasTestTag("player")))
-        see("of ads", substring = true)
-        waitFor("the ads to be over") { elapsed() in 119..121 }
-        tap(hasText("Undo"))
-        waitFor("the ads to be back") { elapsed() in before - 1..before + 1 }
-        tap(hasText("Skip ads") and hasAnyAncestor(hasTestTag("player")))
-        waitFor("the ads to be over again") { elapsed() in 119..121 }
-        app.close()
-        launch()
-
-        // From here on it happens by itself. The next ads are from 5:00 to 7:00.
-        tap(hasText("Settings"))
-        tap(hasText("Ads in downloaded episodes"))
-        tap(hasText("Skip automatically"))
-        tap(hasText("Home"))
-        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
-        repeat(5) {
-            val at = elapsed()
-            tap(inPlayer("Forward 30 seconds"))
-            waitFor("30 seconds to be skipped") { elapsed() >= at + 29 }
-        }
-        tap(inPlayer("Play"))
-        waitFor("the ads to be skipped", 60_000) { elapsed() >= 419 }
-        see("Skipped 2:00 of ads")
-        compose.onAllNodesWithText("Skip ads").assertCountEquals(0)
-        tap(inPlayer("Pause"))
-    }
-
     @Test fun journey3_fallAsleep() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         tap(hasContentDescription("Add Vienna to queue"))

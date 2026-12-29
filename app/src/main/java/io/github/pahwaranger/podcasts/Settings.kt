@@ -2,7 +2,6 @@ package io.github.pahwaranger.podcasts
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import io.github.pahwaranger.podcasts.data.AdChoice
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,9 +37,6 @@ class Settings(private val store: SharedPreferences) {
     /** How fast every episode plays, where 1 is as recorded. */
     val speed = Setting(store.getFloat("speed", 1f)) { store.edit { putFloat("speed", it) } }
     val trimSilence = flag("trim_silence", false)
-    val ads = Setting(AdChoice.entries.firstOrNull { it.name == store.getString("ads", null) } ?: AdChoice.BUTTON) {
-        store.edit { putString("ads", it.name) }
-    }
     val theme = Setting(Theme.entries.firstOrNull { it.name == store.getString("theme", null) } ?: Theme.SYSTEM) {
         store.edit { putString("theme", it.name) }
     }

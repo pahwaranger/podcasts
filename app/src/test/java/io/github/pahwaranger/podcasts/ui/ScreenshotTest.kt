@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -29,7 +28,6 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -145,45 +143,6 @@ class ScreenshotTest {
     @Test fun playerDownloading() { subscribe(); shoot("player-downloading", waitFor = "Subscriptions") { downloading(); openPlayer() } }
 
     @Test fun playerDownloadingDark() { subscribe(); shoot("player-downloading-dark", dark = true, waitFor = "Subscriptions") { downloading(); openPlayer() } }
-
-    @Test fun playerAdsMarked() { subscribe(); shoot("player-ads-marked", waitFor = "Subscriptions") { ads(29 * 60_000L to 31 * 60_000L); openPlayer() } }
-
-    @Test fun playerAds() { subscribe(); shoot("player-ads", waitFor = "Subscriptions") { inAds(); openPlayer() } }
-
-    @Test fun playerAdsDark() { subscribe(); shoot("player-ads-dark", dark = true, waitFor = "Subscriptions") { inAds(); openPlayer() } }
-
-    @Test fun playerAdsLargeText() { subscribe(); shoot("player-ads-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { inAds(); openPlayer() } }
-
-    @Test fun playerAdsSkipped() { subscribe(); shoot("player-ads-skipped", waitFor = "Subscriptions") { inAds(); openPlayer(); skipped() } }
-
-    @Test fun miniPlayerAds() { subscribe(); shoot("mini-player-ads", waitFor = "Subscriptions") { inAds() } }
-
-    @Test fun miniPlayerAdsSkipped() { subscribe(); shoot("mini-player-ads-skipped", waitFor = "Subscriptions") { inAds(); skipped() } }
-
-    @Test fun homeAds() { compact(); shoot("home-ads", waitFor = "Subscriptions") { adsHere() } }
-
-    @Test fun homeAdsDark() { compact(); shoot("home-ads-dark", dark = true, waitFor = "Subscriptions") { adsHere() } }
-
-    @Test fun homeAdsComfortable() { subscribe(); shoot("home-ads-comfortable", waitFor = "Subscriptions") { adsHere() } }
-
-    @Test fun episodeAds() { subscribe(); shoot("episode-ads", waitFor = "Subscriptions") { adsHere(); openEpisode(); await("3 ad breaks, 4 min in all. You can skip them.") } }
-
-    @Test fun episodeNoAds() {
-        compact()
-        shoot("episode-no-ads", waitFor = "Subscriptions") {
-            adsHere()
-            clickFirst("Who owns the beach?")
-            await("No skippable ads found in this download.")
-        }
-    }
-
-    @Test fun adChoice() {
-        subscribe()
-        shoot("ad-choice", waitFor = "Subscriptions") {
-            click("Settings")
-            click("Ads in downloaded episodes")
-        }
-    }
 
     @Test fun queue() { subscribe(); shoot("queue", waitFor = "Subscriptions") { openQueue() } }
 
@@ -432,12 +391,6 @@ class ScreenshotTest {
         )
     }
 
-    /** The lighthouse episode, which stopped at 17:00 of 74:00, is on the phone with ads at both ends and one more run of them. */
-    private fun ads(more: Pair<Long, Long>) {
-        val ads = listOf(AdBreak(0, 60_000), AdBreak(more.first, more.second), AdBreak(73 * 60_000, 74 * 60_000))
-        runBlocking { app.dao.saveDownloads(listOf(Download(id("The lighthouse"), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads))) }
-    }
-
     /** The lighthouse episode is on its way to the phone. */
     private fun downloading() {
         val id = id("The lighthouse")
@@ -447,34 +400,6 @@ class ScreenshotTest {
             compose.waitForIdle()
             model.nowPlaying.value?.onPhone == 0.6f
         }
-    }
-
-    /** Ads in one that was started and in one that wasn't, and none in a third. */
-    private fun adsHere() {
-        fun here(title: String, vararg ads: AdBreak) = Download(id(title), DownloadState.DONE, addedAt = 1, trimmedMs = 0, ads = ads.toList())
-        val minute = 60_000L
-        runBlocking {
-            app.dao.saveDownloads(
-                listOf(
-                    here("The lighthouse", AdBreak(0, minute), AdBreak(29 * minute, 31 * minute), AdBreak(73 * minute, 74 * minute)),
-                    here("Why your bread", AdBreak(0, 15_000), AdBreak(12 * minute, 13 * minute)),
-                    here("Who owns"),
-                ),
-            )
-        }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("has ads", substring = true)).fetchSemanticsNodes().size >= 2 }
-    }
-
-    private fun inAds() {
-        ads(16 * 60_000 + 38_000L to 18 * 60_000 + 13_000L)
-        await("Ads · 1:13 left")
-    }
-
-    /** With the player open, its button comes after the small player's. */
-    private fun skipped() {
-        compose.onAllNodes(hasText("Skip ads")).onLast().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Ads ·", substring = true)).fetchSemanticsNodes().isEmpty() }
     }
 
     private fun openSpeed() {
@@ -543,7 +468,7 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper, app.watch.hasWatch)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)

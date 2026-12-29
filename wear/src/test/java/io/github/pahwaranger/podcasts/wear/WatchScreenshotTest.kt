@@ -31,7 +31,6 @@ import androidx.wear.tiles.renderer.TileRenderer
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.watch.Peer
 import io.github.pahwaranger.podcasts.watch.WatchEpisode
 import io.github.pahwaranger.podcasts.wear.ui.WatchRoot
@@ -66,11 +65,6 @@ class WatchScreenshotTest {
     @Test fun home() = shoot("home")
 
     @Test fun player() = shoot("player") { openPlayer() }
-
-    @Test fun playerAds() {
-        app.wire.tell(sampleNow.copy(positionMs = 31 * 60_000 + 48_000, ads = listOf(AdBreak(31 * 60_000, 33 * 60_000))))
-        shoot("player-ads") { openPlayer() }
-    }
 
     @Test fun volume() {
         // Paused, because turning the crown sets its place going again.
@@ -173,7 +167,7 @@ class WatchScreenshotTest {
         app.wire.tell(sampleNow.copy(playing = false))
         shadowOf(Looper.getMainLooper()).idle()
         saved.forEach { File(folder, "${it.id}").writeText("audio") }
-        app.store.saved.set(saved.map { Saved(it, 1) })
+        app.store.saved.set(saved.map { Saved(it) })
         app.wire.peer.value = Peer.AWAY
     }
 

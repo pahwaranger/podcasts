@@ -19,7 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.rules.ExternalResource
 
-data class SampleEpisode(val title: String, val hoursAgo: Long, val notes: String = "Notes for $title", val ads: Boolean = false)
+data class SampleEpisode(val title: String, val hoursAgo: Long, val notes: String = "Notes for $title")
 
 /** A podcast host that lives inside the test, so journeys never need the internet. */
 class SampleFeeds : ExternalResource() {
@@ -43,9 +43,8 @@ class SampleFeeds : ExternalResource() {
                     path == "/search" -> MockResponse(body = search(request.url))
                     path == "/lookup" -> MockResponse(body = results(listed.map(::show) + listed.map { found(it, it.episodes.first()) }))
                     "/rss/toppodcasts/" in path -> MockResponse(body = chart())
-                    (path.endsWith(".wav") || path.endsWith(".mp3")) && audioOffline -> MockResponse(code = 503)
-                    path.endsWith(".wav") -> audio(wav, "audio/wav", request.headers["Range"])
-                    path.endsWith(".mp3") -> audio(mp3, "audio/mpeg", request.headers["Range"])
+                    path.endsWith(".wav") && audioOffline -> MockResponse(code = 503)
+                    path.endsWith(".wav") -> audio(request.headers["Range"])
                     path == "/page" -> MockResponse(body = "<html><body>Just a web page</body></html>")
                     else -> MockResponse(code = 404)
                 }
@@ -124,7 +123,7 @@ class SampleFeeds : ExternalResource() {
 
     private fun pathOf(name: String) = "/" + name.lowercase().replace(' ', '-') + ".xml"
 
-    private fun audioLink(episode: SampleEpisode, folder: String = "/") = link(folder + episode.title.replace(' ', '-') + if (episode.ads) ".mp3" else ".wav")
+    private fun audioLink(episode: SampleEpisode, folder: String = "/") = link(folder + episode.title.replace(' ', '-') + ".wav")
 
     /** A few minutes past the hour, because the app's own clock moves once a minute. */
     private fun published(episode: SampleEpisode) =
@@ -134,21 +133,20 @@ class SampleFeeds : ExternalResource() {
         return """<item><title>${episode.title}</title><guid>${episode.title}</guid><description>${episode.notes}</description>
             <pubDate>${published(episode).format(DateTimeFormatter.RFC_1123_DATE_TIME)}</pubDate>
             <itunes:duration>$AUDIO_SECONDS</itunes:duration>
-            <enclosure url="${audioLink(episode, folder)}" type="${if (episode.ads) "audio/mpeg" else "audio/wav"}"
-            length="${if (episode.ads) SampleMp3.bytes(SHOW_SECONDS) else wav.size}"/></item>"""
+            <enclosure url="${audioLink(episode, folder)}" type="audio/wav" length="${wav.size}"/></item>"""
     }
 
     /** Serves parts of the file on request, as real podcast hosts do, so skipping ahead works. */
-    private fun audio(file: ByteArray, type: String, range: String?): MockResponse {
+    private fun audio(range: String?): MockResponse {
         val start = range?.removePrefix("bytes=")?.substringBefore("-")?.toIntOrNull() ?: 0
-        val end = range?.substringAfter("-")?.toIntOrNull() ?: (file.size - 1)
+        val end = range?.substringAfter("-")?.toIntOrNull() ?: (wav.size - 1)
         val response = MockResponse.Builder()
             .code(if (range == null) 200 else 206)
-            .addHeader("Content-Type", type)
+            .addHeader("Content-Type", "audio/wav")
             .addHeader("Accept-Ranges", "bytes")
             .addHeader("ETag", "\"silence\"")
-            .body(Buffer().write(file, start, end - start + 1))
-        if (range != null) response.addHeader("Content-Range", "bytes $start-$end/${file.size}")
+            .body(Buffer().write(wav, start, end - start + 1))
+        if (range != null) response.addHeader("Content-Range", "bytes $start-$end/${wav.size}")
         return response.build()
     }
 
@@ -156,14 +154,6 @@ class SampleFeeds : ExternalResource() {
         const val AUDIO_SECONDS = 600
         private val SIGN_IN = Credentials.basic("amy", "s3cret")
         private const val RATE = 8_000
-
-        /** What is left of the episodes with ads without them. The feed gives the size of that. */
-        private const val SHOW_SECONDS = 360
-
-        /** Ten minutes too, with ads in the first two and from 5:00 to 7:00. */
-        private val mp3: ByteArray by lazy {
-            SampleMp3.run { of(ads(60), ads(60), show(180), ads(120), show(SHOW_SECONDS - 180)) }
-        }
 
         /**
          * Ten minutes of a one-second beep, then nine seconds of silence: 8-bit mono PCM after the standard 44-byte

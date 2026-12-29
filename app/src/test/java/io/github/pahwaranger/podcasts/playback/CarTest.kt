@@ -25,7 +25,6 @@ import coil3.test.FakeImageLoaderEngine
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.TestApp
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -97,10 +96,10 @@ class CarTest {
     }
 
     /** With a file, and recent, because the app starts by forgetting other downloads. */
-    private fun download(id: Long, vararg ads: AdBreak) = runBlocking {
+    private fun download(id: Long) = runBlocking {
         val now = System.currentTimeMillis()
         File(app.noBackupFilesDir, "episodes").apply { mkdirs() }.resolve("$id").writeText("audio")
-        dao.saveDownloads(listOf(Download(id, DownloadState.DONE, addedAt = now, finishedAt = now, ads = ads.toList())))
+        dao.saveDownloads(listOf(Download(id, DownloadState.DONE, addedAt = now, finishedAt = now)))
     }
 
     private fun list(parent: String) = car.getChildren(parent, 0, Int.MAX_VALUE, null).result().value!!
@@ -199,21 +198,6 @@ class CarTest {
         player.seekToPrevious()
         assertEquals(5 * minute + 20_000, player.currentPosition)
         assertEquals("${ids["A"]}", player.currentMediaItem!!.mediaId)
-    }
-
-    @Test fun `during ads, next goes to the end of them, and the car offers to undo it`() {
-        val id = subscribe("S", "A").getValue("A")
-        download(id, AdBreak(5 * minute, 7 * minute))
-        runBlocking { dao.saveProgress(id, 6 * minute, 1) }
-        connect(2)
-        play(id)
-        waitFor { buttons() == listOf("skip_ads", "change_speed", "mark_played") }
-        session.player.seekToNext()
-        assertEquals(7 * minute, session.player.currentPosition)
-        waitFor { buttons() == listOf("undo_skip", "change_speed", "mark_played") }
-        car.sendCustomCommand(PlaybackService.UNDO_SKIP, Bundle.EMPTY).result()
-        assertEquals(6 * minute, session.player.currentPosition)
-        waitFor { buttons() == listOf("skip_ads", "change_speed", "mark_played") }
     }
 
     @Test fun `the car's queue shows what is next, and plays what you choose`() {

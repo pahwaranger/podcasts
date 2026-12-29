@@ -114,7 +114,6 @@ fun PodcastsRoot(
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
-    val adChoice by model.settings.ads.flow.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -240,7 +239,6 @@ fun PodcastsRoot(
         onDownload = model::toggleDownload,
         onMenu = { episodeMenu = it },
         compact = layout == Layout.COMPACT,
-        adChoice = adChoice,
     )
     val found = FoundActions(
         subscribed = subscribed,
@@ -264,13 +262,7 @@ fun PodcastsRoot(
         bottomBar = {
             Column {
                 nowPlaying?.let { now ->
-                    MiniPlayer(
-                        now,
-                        onOpen = { playerOpen = true },
-                        onToggle = { model.togglePlay(now.row.episode.id) },
-                        onSkipAds = model::skipAds,
-                        onUndoSkip = model::undoSkipAds,
-                    )
+                    MiniPlayer(now, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     NavigationBarItem(
@@ -447,8 +439,6 @@ fun PodcastsRoot(
                 onBack = model::skipBack,
                 onForward = model::skipForward,
                 onSeek = model::seekTo,
-                onSkipAds = model::skipAds,
-                onUndoSkip = model::undoSkipAds,
                 onEpisode = { playerOpen = false; openEpisode(current.row.episode.id) },
                 onShow = { playerOpen = false; openShow(current.row.showFeedUrl) },
                 onQueue = {

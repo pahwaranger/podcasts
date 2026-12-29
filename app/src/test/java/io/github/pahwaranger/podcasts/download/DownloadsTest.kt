@@ -3,10 +3,8 @@ package io.github.pahwaranger.podcasts.download
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.pahwaranger.podcasts.SampleMp3
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.TestApp
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -118,35 +116,6 @@ class DownloadsTest {
         downloads.measure(id)
         downloads.resume()
         assertEquals(listOf(id), jobs.measured)
-    }
-
-    @Test fun `each copy is searched for ads once, when the feed says how big it is`() = runTest {
-        val (id) = store("a")
-        suspend fun ads() = dao.downloads().first().single().download.ads
-        val copy = SampleMp3.of(SampleMp3.show(60), SampleMp3.ads(30), SampleMp3.show(60))
-        suspend fun load(audio: ByteArray) {
-            server.enqueue(MockResponse.Builder().body(Buffer().write(audio)).build())
-            downloads.add(listOf(id))
-            downloads.fetch(id)
-        }
-        load(copy)
-        downloads.findAds(id)
-        assertNull("The feed gives no size", ads())
-        assertEquals(emptyList<Long>(), dao.unsearchedDownloads().first())
-
-        val episode = dao.episode(id).first()!!.episode
-        dao.updateFromFeed(id, "a", "", "", episode.audioUrl, 1, SampleMp3.bytes(120).toLong())
-        assertEquals(listOf(id), dao.unsearchedDownloads().first())
-        downloads.findAds(id)
-        assertEquals(listOf(AdBreak(60_000, 90_000)), ads())
-        assertEquals(emptyList<Long>(), dao.unsearchedDownloads().first())
-
-        downloads.discard(downloads.remove(listOf(id)))
-        load(audio)
-        assertNull("A new copy", ads())
-        downloads.findAds(id)
-        assertEquals(emptyList<AdBreak>(), ads())
-        assertEquals(emptyList<Long>(), dao.unsearchedDownloads().first())
     }
 
     @Test fun `says how far along the measuring is, until it stops`() = runTest {

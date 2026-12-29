@@ -2,12 +2,9 @@ package io.github.pahwaranger.podcasts.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.Bundle
-import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.CoroutineScope
@@ -19,16 +16,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-/** When the player opened the saved copy it plays, or null if it streams. Travels with the episode to the screens. */
-@get:OptIn(UnstableApi::class)
-val MediaItem.openedAt: Long?
-    get() = mediaMetadata.extras?.getLong(OPENED_AT)?.takeIf { it > 0 }
-
-/** For the extras of an episode that plays from a saved copy opened now. */
-fun openedNow() = Bundle().apply { putLong(OPENED_AT, System.currentTimeMillis()) }
-
-private const val OPENED_AT = "opened_at"
 
 /** Talks to the app's own playback [service]. Everything runs on [scope], which must use the main thread. */
 class ServicePlayback(
@@ -117,7 +104,6 @@ class ServicePlayback(
                 positionMs = player.currentPosition,
                 durationMs = player.duration.takeIf { it != C.TIME_UNSET },
                 failed = player.playerError != null,
-                openedAt = player.currentMediaItem?.openedAt,
                 loadedMs = player.bufferedPosition,
             )
         }

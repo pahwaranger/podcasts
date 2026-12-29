@@ -76,21 +76,6 @@
     <string name="open_player">Open player</string>
     <string name="skip_back_by">Back %1$d seconds</string>
     <string name="skip_forward_by">Forward %1$d seconds</string>
-    <string name="skip_ads">Skip ads</string>
-    <string name="ads_left">Ads · %1$s left</string>
-    <string name="show_ads">%1$s · Ads</string>
-    <string name="skipped_ads">Skipped %1$s of ads</string>
-    <string name="has_ads">has ads</string>
-    <string name="no_ads_found">No skippable ads found in this download.</string>
-    <plurals name="ads_found">
-        <item quantity="one">%1$d ad break, %2$s long. You can skip it.</item>
-        <item quantity="other">%1$d ad breaks, %2$s in all. You can skip them.</item>
-    </plurals>
-    <plurals name="ads_found_skipped">
-        <item quantity="one">%1$d ad break, %2$s long. It is skipped for you.</item>
-        <item quantity="other">%1$d ad breaks, %2$s in all. They are skipped for you.</item>
-    </plurals>
-    <string name="undo_skip">Undo skip</string>
     <string name="position">Position</string>
     <string name="has_new">%1$s, new episodes</string>
     <string name="cant_play">Couldn’t play this episode. Check your connection, then try again.</string>
@@ -244,13 +229,6 @@
     <string name="next_episodes">Next %d</string>
     <string name="skip_back">Skip back</string>
     <string name="skip_forward">Skip forward</string>
-    <string name="ads_in_downloads">Ads in downloaded episodes</string>
-    <string name="ads_button">Show a skip button</string>
-    <string name="ads_button_body">Ads play until you tap Skip ads</string>
-    <string name="ads_skip">Skip automatically</string>
-    <string name="ads_skip_body">You can undo each skip</string>
-    <string name="ads_play">Play them</string>
-    <string name="ads_play_body">Nothing is marked</string>
     <string name="seconds">%1$d seconds</string>
     <string name="import_body">From another podcast app, as an OPML file</string>
     <string name="export_subscriptions">Export subscriptions</string>

@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,8 +48,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.IconButtonDefaults
@@ -60,7 +57,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
-import io.github.pahwaranger.podcasts.playback.at
 import io.github.pahwaranger.podcasts.watch.Now
 import io.github.pahwaranger.podcasts.wear.R
 import io.github.pahwaranger.podcasts.wear.WatchModel
@@ -90,7 +86,6 @@ fun PlayerScreen(model: WatchModel, go: (String) -> Unit) {
     val library by model.library.collectAsStateWithLifecycle()
     val current = now ?: return
     val position by positionOf(current)
-    val ads = current.ads.at(position)
 
     // Counts the turns of the crown, so that the volume shows for a while after each.
     var turns by remember { mutableIntStateOf(0) }
@@ -130,11 +125,10 @@ fun PlayerScreen(model: WatchModel, go: (String) -> Unit) {
                     when {
                         current.failed -> stringResource(R.string.cant_play)
                         showVolume -> stringResource(R.string.volume, current.volume * 100 / current.maxVolume.coerceAtLeast(1))
-                        ads != null -> stringResource(R.string.ads_left, LocalResources.current.countdown(((ads.endMs - position) / current.speed).toLong()))
                         else -> current.episode.show
                     },
                     Modifier.padding(horizontal = width * 0.1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (ads != null && !showVolume && !current.failed) AdColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(Modifier.align(Alignment.Center).fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
@@ -145,27 +139,15 @@ fun PlayerScreen(model: WatchModel, go: (String) -> Unit) {
                 PlayButton(current, position, ring, wide) { model.toggle() }
                 Symbol(side, forwardIcon(forward), stringResource(R.string.forward_by, forward), if (wide) 32.dp else 28.dp) { model.skip(forward) }
             }
-            Row(
-                Modifier.align(Alignment.Center).offset(y = ring / 2 + (if (ads == null) 27.dp else 31.dp)), Arrangement.Center,
-            ) {
-                if (ads != null) {
-                    Button(
-                        { model.skipAds() }, Modifier.height(48.dp), contentPadding = PaddingValues(horizontal = 18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AdColor, contentColor = OnAdColor),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_skip_next), null, Modifier.size(20.dp).align(Alignment.CenterVertically))
-                        Text(stringResource(R.string.skip_ads), Modifier.padding(start = 6.dp).align(Alignment.CenterVertically))
-                    }
-                } else {
-                    val small = Modifier.size(if (wide) 52.dp else 56.dp, 48.dp)
-                    if (wide) TextButton({ go(SPEED) }, small) { Text(stringResource(R.string.speed_value, current.speed), style = MaterialTheme.typography.labelMedium) }
-                    // The middle one has more room below it.
-                    Symbol(small.offset(y = if (wide) 8.dp else 2.dp), R.drawable.ic_playlist_play, stringResource(R.string.queue), 26.dp) { go(QUEUE) }
-                    Symbol(
-                        small.offset(y = if (wide) 0.dp else 2.dp), if (here) R.drawable.ic_headphones else R.drawable.ic_more_horiz,
-                        stringResource(R.string.more), 24.dp,
-                    ) { go(MORE) }
-                }
+            Row(Modifier.align(Alignment.Center).offset(y = ring / 2 + 27.dp), Arrangement.Center) {
+                val small = Modifier.size(if (wide) 52.dp else 56.dp, 48.dp)
+                if (wide) TextButton({ go(SPEED) }, small) { Text(stringResource(R.string.speed_value, current.speed), style = MaterialTheme.typography.labelMedium) }
+                // The middle one has more room below it.
+                Symbol(small.offset(y = if (wide) 8.dp else 2.dp), R.drawable.ic_playlist_play, stringResource(R.string.queue), 26.dp) { go(QUEUE) }
+                Symbol(
+                    small.offset(y = if (wide) 0.dp else 2.dp), if (here) R.drawable.ic_headphones else R.drawable.ic_more_horiz,
+                    stringResource(R.string.more), 24.dp,
+                ) { go(MORE) }
             }
             if (showVolume) LevelIndicator({ current.volume.toFloat() / current.maxVolume.coerceAtLeast(1) }, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), colors = LevelIndicatorDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary))
         }
@@ -193,7 +175,6 @@ private fun PlayButton(now: Now, position: Long, ring: Dp, wide: Boolean, onClic
             arc(0f, 1f, track)
             val length = now.durationMs?.takeIf { it > 0 } ?: return@Canvas
             if (position > 0) arc(0f, (position.toFloat() / length).coerceIn(0f, 1f), done)
-            now.ads.forEach { arc((it.startMs.toFloat() / length).coerceIn(0f, 1f), (it.endMs.toFloat() / length).coerceIn(0f, 1f), AdColor) }
         }
         IconButton(
             onClick, Modifier.size(if (wide) 70.dp else 54.dp),

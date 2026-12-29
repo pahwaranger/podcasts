@@ -7,7 +7,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.Settings
-import io.github.pahwaranger.podcasts.data.AdBreak
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadRow
 import io.github.pahwaranger.podcasts.data.DownloadState
@@ -24,12 +23,9 @@ import io.github.pahwaranger.podcasts.download.Downloads
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotASubscriptionListException
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
-import io.github.pahwaranger.podcasts.playback.AdSkipper
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
-import io.github.pahwaranger.podcasts.playback.SkippedAds
 import io.github.pahwaranger.podcasts.playback.SleepTimer
-import io.github.pahwaranger.podcasts.playback.at
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -64,14 +60,9 @@ data class NowPlaying(
     val positionMs: Long,
     val durationMs: Long?,
     val failed: Boolean,
-    /** Where the ads are, if the player uses a download in which they were found. */
-    val ads: List<AdBreak> = emptyList(),
-    /** Ads that were just skipped in this episode. */
-    val skipped: SkippedAds? = null,
     /** How much of the episode is on the phone, from 0 to 1: its download, or what has loaded while it streams. */
     val onPhone: Float = 0f,
 ) {
-    val ad get() = ads.at(positionMs)
     val progress get() = part(positionMs, durationMs)
 }
 
@@ -121,7 +112,6 @@ class PodcastsViewModel(
     val settings: Settings,
     private val progress: ProgressRecorder,
     val sleepTimer: SleepTimer,
-    private val adSkipper: AdSkipper,
     /** Whether you have a watch with the app on it. */
     val hasWatch: StateFlow<Boolean>,
     private val now: () -> Long = System::currentTimeMillis,
@@ -141,28 +131,22 @@ class PodcastsViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val nowPlaying: StateFlow<NowPlaying?> = combine(
         playback.state,
-        playback.state.map { it.episodeId to it.openedAt }.distinctUntilChanged().flatMapLatest { (id, openedAt) ->
-            // An episode that isn't loaded would play from its download, if it has one.
+        playback.state.map { it.episodeId }.distinctUntilChanged().flatMapLatest { id ->
             (if (id == null) dao.lastPlayed() else dao.episode(id)).flatMapLatest { row ->
-                if (row == null) flowOf(Triple(null, emptyList(), 0f))
-                else combine(
-                    adSkipper.breaks(row.episode.id, if (id == null) Long.MAX_VALUE else openedAt), downloadedPart(row.episode.id),
-                ) { ads, downloaded -> Triple(row, ads, downloaded) }
+                if (row == null) flowOf(null to 0f) else downloadedPart(row.episode.id).map { row to it }
             }
         },
-        adSkipper.skipped,
-    ) { state, (row, ads, downloaded), skipped ->
-        val skippedHere = skipped?.takeIf { it.episodeId == row?.episode?.id }
+    ) { state, (row, downloaded) ->
         when {
             row == null -> null
             state.episodeId == row.episode.id -> {
                 val length = state.durationMs ?: row.episode.durationMs
                 NowPlaying(
-                    row, state.playing, state.positionMs, length, state.failed, ads, skippedHere,
+                    row, state.playing, state.positionMs, length, state.failed,
                     onPhone = maxOf(downloaded, part(state.loadedMs, length)),
                 )
             }
-            else -> NowPlaying(row, false, row.episode.positionMs, row.episode.durationMs, false, ads, skippedHere, downloaded)
+            else -> NowPlaying(row, false, row.episode.positionMs, row.episode.durationMs, false, downloaded)
         }
     }.state(null)
 
@@ -481,20 +465,7 @@ class PodcastsViewModel(
     fun seekTo(positionMs: Long) {
         val current = nowPlaying.value ?: return
         val target = positionMs.coerceIn(0, current.durationMs ?: Long.MAX_VALUE)
-        adSkipper.dismiss()
         playback.seekTo(current.row.episode.id, target)
-    }
-
-    /** Goes to the end of the ads that are playing. */
-    fun skipAds() {
-        val current = nowPlaying.value ?: return
-        val id = current.row.episode.id
-        playback.seekTo(id, adSkipper.skip(id, current.positionMs, current.ad ?: return, current.durationMs))
-    }
-
-    fun undoSkipAds() {
-        val skipped = adSkipper.undo() ?: return
-        playback.seekTo(skipped.episodeId, skipped.fromMs)
     }
 
     private fun <T> Flow<T>.state(initial: T) =
@@ -505,7 +476,7 @@ class PodcastsViewModel(
             initializer {
                 val app = this[APPLICATION_KEY] as PodcastsApp
                 PodcastsViewModel(
-                    app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.adSkipper,
+                    app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer,
                     app.watch.hasWatch,
                 )
             }
