@@ -104,7 +104,7 @@ class PodcastDirectoryTest {
             }
         }
         val found = directory().popular().found
-        assertEquals(listOf("Show 7", "Show 3"), found.shows.map { it.title })
+        assertEquals(listOf("Show 7" to 1, "Show 3" to 2), found.shows.map { it.title to it.rank })
         assertEquals(listOf("Episode 7", "Episode 3"), found.episodes.map { it.title })
     }
 
@@ -115,14 +115,15 @@ class PodcastDirectoryTest {
                 MockResponse(body = (1..70).joinToString(prefix = "{\"feed\":{\"entry\":[", postfix = "]}}") { "{\"id\":{\"attributes\":{\"im:id\":\"$it\"}}}" })
             } else {
                 val ids = request.url.queryParameter("id")!!.split(",").also(asked::add)
-                MockResponse(body = results(*ids.map { show(it.toInt()) }.toTypedArray()))
+                // The directory doesn't know number 5.
+                MockResponse(body = results(*(ids - "5").map { show(it.toInt()) }.toTypedArray()))
             }
         }
         val directory = directory()
         var popular = directory.popular()
-        assertEquals((1..30).map { "Show $it" }, popular.found.shows.map { it.title })
+        assertEquals(((1..30) - 5).map { "Show $it" to it }, popular.found.shows.map { it.title to it.rank })
         while (popular.left.isNotEmpty()) popular = directory.more(popular)
-        assertEquals((1..70).map { "Show $it" }, popular.found.shows.map { it.title })
+        assertEquals(((1..70) - 5).map { "Show $it" to it }, popular.found.shows.map { it.title to it.rank })
         assertEquals(listOf(30, 30, 10), asked.map { it.size })
     }
 

@@ -19,7 +19,8 @@ import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
 
-data class FoundShow(val feedUrl: String, val title: String, val author: String, val imageUrl: String?)
+/** [rank] is its place in the chart, if that is where it was found. */
+data class FoundShow(val feedUrl: String, val title: String, val author: String, val imageUrl: String?, val rank: Int? = null)
 
 /** An episode the directory knows about. It may belong to a show that isn't stored in the app yet. */
 data class FoundEpisode(
@@ -69,8 +70,8 @@ data class Found(val shows: List<FoundShow> = emptyList(), val episodes: List<Fo
     val isEmpty get() = shows.isEmpty() && episodes.isEmpty()
 }
 
-/** The top of the chart, as far as it has been looked up, and the directory's ids for the shows after that. */
-data class Popular(val found: Found, val left: List<Long>)
+/** The top of the chart as far as it has been looked up, which is [reached] places, and the directory's ids for the shows after that. */
+data class Popular(val found: Found, val left: List<Long>, val reached: Int = 0)
 
 /**
  * Finds shows in the Apple Podcasts directory, which needs no key or account.
@@ -121,11 +122,11 @@ class PodcastDirectory(
         val details = base.newBuilder().addPathSegment("lookup").addQueryParameter("id", ids.joinToString(","))
             .addQueryParameter("country", country).addQueryParameter("entity", "podcastEpisode")
             .addQueryParameter("limit", "1").build()
-        val next = get(details) { DirectoryParser.results(it, ids) }
+        val next = get(details) { DirectoryParser.results(it, ids, popular.reached) }
         val found = Found(
             (popular.found.shows + next.shows).distinctBy { it.feedUrl }, (popular.found.episodes + next.episodes).distinctBy { it.audioUrl },
         )
-        return Popular(found, popular.left.drop(PAGE))
+        return Popular(found, popular.left.drop(PAGE), popular.reached + ids.size)
     }
 
     private fun searchUrl(term: String, entity: String) = base.newBuilder().addPathSegment("search")
@@ -165,14 +166,19 @@ object DirectoryParser {
         }
     }
 
-    /** Shows and episodes in the order given, or in the order of [ids] when a chart decides it. */
-    fun results(json: String, ids: List<Long> = emptyList()): Found {
+    /**
+     * Shows and episodes in the order given, or in the order of [ids] when a chart decides it. Those come after the first
+     * [above] places. A show that is left out keeps its place, so the ranks of the others are still the chart's.
+     */
+    fun results(json: String, ids: List<Long> = emptyList(), above: Int = 0): Found {
         val list = JSONObject(json).getJSONArray("results")
         val items = (0 until list.length()).map(list::getJSONObject)
             .sortedBy { ids.indexOf(it.optLong("collectionId")) }
         val (episodes, shows) = items.partition { it.optString("kind") == "podcast-episode" }
         return Found(
-            shows = shows.mapNotNull(::show).distinctBy { it.feedUrl },
+            shows = shows.mapNotNull { item ->
+                show(item)?.copy(rank = ids.indexOf(item.optLong("collectionId")).takeIf { it >= 0 }?.let { above + it + 1 })
+            }.distinctBy { it.feedUrl },
             episodes = episodes.mapNotNull(::episode).distinctBy { it.audioUrl },
         )
     }

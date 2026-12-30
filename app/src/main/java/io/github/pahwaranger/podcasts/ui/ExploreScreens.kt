@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -145,7 +147,7 @@ fun PopularScreen(model: ExploreViewModel, actions: FoundActions, onBack: () -> 
                     GridCells.Adaptive(120.dp), Modifier.fillMaxSize().testTag("popular"), grid, PaddingValues(top = 11.dp, bottom = 11.dp),
                 ) {
                     items(found.shows, key = { it.feedUrl }) { show ->
-                        ShowTile(show, 114.dp, actions, canSubscribe = true, Modifier.padding(start = 11.dp, end = 11.dp, bottom = 18.dp))
+                        ShowTile(show, 114.dp, actions, canSubscribe = true, Modifier.padding(start = 11.dp, end = 11.dp, bottom = 18.dp), ranked = true)
                     }
                     if (left.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -282,7 +284,9 @@ private fun Tiles(title: Int, shows: List<FoundShow>, actions: FoundActions, can
 }
 
 @Composable
-private fun ShowTile(show: FoundShow, size: Dp, actions: FoundActions, canSubscribe: Boolean, modifier: Modifier = Modifier) {
+private fun ShowTile(
+    show: FoundShow, size: Dp, actions: FoundActions, canSubscribe: Boolean, modifier: Modifier = Modifier, ranked: Boolean = false,
+) {
     Box(modifier.width(size)) {
         Column(Modifier.clickable { actions.onShow(show.feedUrl) }) {
             Artwork(show.imageUrl, size)
@@ -296,6 +300,21 @@ private fun ShowTile(show: FoundShow, size: Dp, actions: FoundActions, canSubscr
             )
         }
         if (canSubscribe) SubscribeDot(show, actions, Modifier.offset(size - 44.dp, size - 44.dp))
+        if (ranked && show.rank != null) RankBadge(show.rank, Modifier.offset((-7).dp, (-7).dp))
+    }
+}
+
+/** A place in the chart. It hangs off the corner, to hide as little of the cover as it can. */
+@Composable
+private fun RankBadge(rank: Int, modifier: Modifier) {
+    val label = stringResource(R.string.chart_rank, rank)
+    Box(
+        modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(3.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape).heightIn(min = 28.dp).widthIn(min = 28.dp).padding(horizontal = 8.dp)
+            .clearAndSetSemantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("$rank", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleSmall)
     }
 }
 

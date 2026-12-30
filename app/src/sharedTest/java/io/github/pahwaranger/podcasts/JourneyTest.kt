@@ -177,11 +177,13 @@ class JourneyTest {
         see("Popular & trending")
         tap(hasText("See more"))
         see("Show 1")
+        see(hasContentDescription("Number 1 in the chart"))
         for (reached in listOf(30, 60, 70)) {
             waitFor("Show $reached to load") {
                 runCatching { compose.onNode(hasTestTag("popular")).performScrollToNode(hasText("Show $reached")) }.isSuccess
             }
         }
+        see(hasContentDescription("Number 70 in the chart"))
         tap(hasContentDescription("Subscribe to Show 70"))
         see("Subscribed to Show 70")
         tap(hasText("Show 70"))

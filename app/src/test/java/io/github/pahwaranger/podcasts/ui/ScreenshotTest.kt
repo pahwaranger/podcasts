@@ -109,6 +109,8 @@ class ScreenshotTest {
 
     @Test fun popular() = shoot("popular") { longChart = true; openExplore(); click("See more"); await("Penny Lane Audio") }
 
+    @Test fun popularDark() = shoot("popular-dark", dark = true) { longChart = true; openExplore(); click("See more"); await("Penny Lane Audio") }
+
     @Test fun searchPlayed() { hear(); shoot("search-played") { search("the"); awaitDone() } }
 
     @Test fun searchPlayedCompact() { compact("tides"); hear(); shoot("search-played-compact") { search("the"); awaitDone() } }
