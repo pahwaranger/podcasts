@@ -217,29 +217,28 @@ fun EpisodeLayout(
 
 /**
  * One episode on its own show's page, where naming the show again would be noise.
- * A completed one looks finished, and marking it as unplayed is all its button does.
+ * A completed one looks finished and keeps its buttons, as in History.
  */
 @Composable
-fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit, onUnplayed: () -> Unit) {
-    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
-    val done = unplay != null
+fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
+    val done = episode.played && !status.playing
     Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
         EpisodeDivider(done)
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, onUnplayed = unplay)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, done = done)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
             Column(Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
-                AgeAndLength(episode, now, done)
+                AgeAndLength(episode, now, done = false)
                 EpisodeText(episode, ink = episodeInk(done))
             }
-            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }
 
-/** The play button, which usually says the length, is gone from a completed episode. */
+/** The play button usually says the length. It is gone from an episode that is [done]. */
 @Composable
 private fun AgeAndLength(episode: Episode, now: Long, done: Boolean) {
     val details = listOfNotNull(ageLabel(episode.publishedAt, now), episode.durationMs?.takeIf { done }?.let { lengthLabel(it) })
