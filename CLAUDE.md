@@ -37,13 +37,11 @@ queue: whoever's open pull request has it is merging, and everyone else waits. A
    others can go ahead, and start again from step 1.
 4. **Merge** only if `master` is still the one you brought in, and only the commit you tested:
    `gh pr merge <number> --squash --match-head-commit <commit>`. Then take the label off.
-5. **Hand over the app** if its version changed. It has to be built on the owner's Mac, which has the private signing key (see
-   the README): an APK built in the cloud won't install over the last one. Never copy the key or its password off the Mac,
-   or print them. Threads in the cloud ask the coordinator to have the merged `master` built there.
-   Build it with `./gradlew assembleDebug`, and put `app/build/outputs/apk/debug/app-debug.apk` in the project's shared
-   `builds` folder as `podcasts-<versionName>.apk`. Cloud threads can write to it at `/mnt/project-files/builds`. Before
-   handing it over, check that `apksigner verify --print-certs` shows the certificate fingerprint given in the README. Tell
-   the coordinator, who sends it to the owner.
-   If the watch app's version changed, do the same with `./gradlew :wear:assembleRelease` and
-   `wear/build/outputs/apk/release/wear-release.apk`, as `podcasts-watch-<versionName>.apk`. A watch can't open an APK, so
-   it is installed with `adb` from the owner's Mac, as the README describes.
+5. **Hand over the app** if its version changed. On the merged `master`, run `./build-apks /mnt/project-files/builds`, which
+   builds the phone app, checks that it has the right signing key, and saves it in the project's shared `builds` folder as
+   `podcasts-<versionName>.apk`. Tell the coordinator, who sends it to the owner.
+   If the watch app's version changed, also run `./build-apks --watch /mnt/project-files/builds`. A watch can't open an APK,
+   so it is installed with `adb` from the owner's Mac, as the README describes.
+   If it says that the signing key is missing, ask the coordinator to have it built on the owner's Mac, which has the key. An APK
+   built without the key won't install over the last one. Never print the key or its password, or write them to the
+   repository, a message, a log or the shared folder.

@@ -1,0 +1,52 @@
+#!/bin/bash
+# Builds the app to hand over, signed with the private key, and checks that it really has that key.
+#
+#   ./build-apks <folder>            the phone app, saved in the folder as podcasts-<version>.apk
+#   ./build-apks --watch <folder>    the watch app, saved as podcasts-watch-<version>.apk
+#
+# The key comes from the environment variables SIGNING_KEYSTORE_BASE64 and SIGNING_PASSWORD, which cloud
+# sessions have, or else from the folder that podcastsSigning in ~/.gradle/gradle.properties names. See the README.
+# This never prints the key or its password. Don't add `set -x`, which would.
+set -euo pipefail
+
+FINGERPRINT=655799eb7595fe5bbb7208ad0bd96b2a0997fd4c58b4a071bb888ea60d84b8bf
+
+fail() { echo "$*" >&2; exit 1; }
+
+task=:app:assembleDebug out=app/build/outputs/apk/debug apk=app-debug.apk name=podcasts
+if [ "${1:-}" = --watch ]; then
+  shift
+  task=:wear:assembleRelease out=wear/build/outputs/apk/release apk=wear-release.apk name=podcasts-watch
+fi
+[ $# = 1 ] && [ -d "$1" ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 1; }
+folder=$(cd "$1" && pwd)
+cd "$(dirname "$0")"
+
+sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' local.properties 2>/dev/null || true)}
+export ANDROID_HOME=${sdk:-$HOME/Library/Android/sdk}
+
+signing=()
+if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ] && [ -n "${SIGNING_PASSWORD:-}" ]; then
+  # Outside the repository, readable only by this user, and gone when this ends.
+  key=$(umask 077 && mktemp -d)
+  trap 'rm -rf "$key"' EXIT
+  (umask 077
+    printf %s "$SIGNING_KEYSTORE_BASE64" | openssl base64 -d -A > "$key/podcasts.p12"
+    printf %s "$SIGNING_PASSWORD" > "$key/password.txt")
+  signing=("-PpodcastsSigning=$key")
+elif ! grep -qs '^podcastsSigning=' "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"; then
+  fail "This machine doesn't have the signing key. The README says how to add it."
+fi
+unset SIGNING_KEYSTORE_BASE64 SIGNING_PASSWORD
+
+# Without the configuration cache, which would keep a copy of the password.
+./gradlew --no-configuration-cache "$task" ${signing[@]+"${signing[@]}"}
+
+apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+"$apksigner" verify --print-certs "$out/$apk" 2>/dev/null | grep -q "SHA-256 digest: $FINGERPRINT" ||
+  fail "The APK isn't signed with the right key, so it wouldn't install over the last one. Nothing was saved."
+
+version=$(sed -n 's/.*"versionName": *"\([^"]*\)".*/\1/p' "$out/output-metadata.json")
+[ -n "$version" ] || fail "Couldn't read the version of the APK. Nothing was saved."
+cp "$out/$apk" "$folder/$name-$version.apk"
+echo "Saved $folder/$name-$version.apk, signed with the private key."

@@ -32,9 +32,14 @@ and `~/.gradle/gradle.properties` there tells the build where it is:
 
     podcastsSigning=/Users/<you>/.podcasts-signing
 
-GitHub has the same two files as the secrets `SIGNING_KEYSTORE_BASE64` and `SIGNING_PASSWORD`, but secrets can't be read
-back, so keep a copy of the folder somewhere safe. Without the key, a build uses the machine's own debug key. That is fine
-for tests and the emulator, but the result can't update the app on your phone or talk to the watch app.
+`./build-apks <folder>` builds the phone app with that key and checks the result, and `./build-apks --watch <folder>` the
+watch app. Cloud sessions and GitHub have no such folder, so they get the key as `SIGNING_KEYSTORE_BASE64`, which is
+`podcasts.p12` as one line of base64, and `SIGNING_PASSWORD`. In the cloud these are environment variables in the settings
+of the cloud environment, and every session that uses it can read them. On GitHub they are secrets.
+
+Secrets can't be read back, so keep a copy of the folder somewhere safe. Without the key, a build uses the machine's own
+debug key. That is fine for tests and the emulator, but the result can't update the app on your phone or talk to the watch
+app.
 
 To see which key signed an APK, run `apksigner verify --print-certs` on it. The right one has this SHA-256 fingerprint, which
 is public:
