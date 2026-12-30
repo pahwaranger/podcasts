@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -38,11 +39,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,37 +91,41 @@ class FoundActions(
 /** How many popular shows Explore lists, and how many episodes. */
 private const val POPULAR_SHOWN = 20
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit, onMore: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
+    val refreshing by model.refreshing.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadPopular() }
     val found = (popular as? Load.Done)?.value?.found
     val unplayed = found?.episodes.orEmpty().filter { actions.stored(it)?.played != true }.take(POPULAR_SHOWN)
     // Makes up for the episodes you have played.
-    LaunchedEffect(popular, unplayed.size) { if (unplayed.size < POPULAR_SHOWN) model.loadMorePopular() }
+    LaunchedEffect(popular, unplayed.size, refreshing) { if (!refreshing && unplayed.size < POPULAR_SHOWN) model.loadMorePopular() }
     Column(Modifier.fillMaxSize()) {
         MainBar()
-        LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
-            item {
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Row(
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 11.dp).fillMaxWidth().heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onSearch)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)).padding(horizontal = 21.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), muted)
-                    Text(stringResource(R.string.search_podcasts), style = MaterialTheme.typography.bodyLarge, color = muted)
+        PullToRefreshBox(refreshing, model::refreshPopular, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
+                item {
+                    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 11.dp).fillMaxWidth().heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onSearch)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)).padding(horizontal = 21.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), muted)
+                        Text(stringResource(R.string.search_podcasts), style = MaterialTheme.typography.bodyLarge, color = muted)
+                    }
                 }
-            }
-            when (val state = popular) {
-                null, Load.Loading -> item { Loading() }
-                Load.Failed -> item { Failed(stringResource(R.string.popular_failed), model::loadPopular) }
-                is Load.Done -> {
-                    if (state.value.found.isEmpty) return@LazyColumn
-                    item { Tiles(R.string.popular, state.value.found.shows.take(POPULAR_SHOWN), actions, canSubscribe = true, onMore) }
-                    items(unplayed, key = { it.audioUrl }) { FoundCard(it, actions) }
+                when (val state = popular) {
+                    null, Load.Loading -> item { Loading() }
+                    Load.Failed -> item { Failed(stringResource(R.string.popular_failed), model::loadPopular) }
+                    is Load.Done -> {
+                        if (state.value.found.isEmpty) return@LazyColumn
+                        item { Tiles(R.string.popular, state.value.found.shows.take(POPULAR_SHOWN), actions, canSubscribe = true, onMore) }
+                        items(unplayed, key = { it.audioUrl }) { FoundCard(it, actions) }
+                    }
                 }
             }
         }
@@ -275,6 +282,8 @@ private fun Tiles(title: Int, shows: List<FoundShow>, actions: FoundActions, can
             if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.see_more)) }
         }
         LazyRow(
+            // Back to the start when another show comes first. It would be out of view, before the one that was.
+            state = rememberSaveable(shows.firstOrNull()?.feedUrl, saver = LazyListState.Saver) { LazyListState() },
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

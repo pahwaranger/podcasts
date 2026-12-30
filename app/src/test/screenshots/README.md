@@ -62,9 +62,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Popular shows, ranked](popular.png) | ![Explore, an episode played](explore-played.png) | ![Search, played and started](search-played.png) | ![Same, compact](search-played-compact.png) |
 
-| Popular shows, dark |
-| --- |
-| ![Popular shows, dark](popular-dark.png) |
+| Popular shows, dark | Explore, refreshing |
+| --- | --- |
+| ![Popular shows, dark](popular-dark.png) | ![Explore, refreshing](explore-refreshing.png) |
 
 | Partway through a back swipe | Back swipe, dark | Partway from Queue to Home |
 | --- | --- | --- |

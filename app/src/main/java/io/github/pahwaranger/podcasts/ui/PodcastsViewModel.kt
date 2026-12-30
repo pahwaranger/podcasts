@@ -78,6 +78,7 @@ sealed interface Message {
     data class Subscribed(val title: String) : Message
     data class AlreadySubscribed(val title: String) : Message
     data class RefreshFailed(val shows: Int) : Message
+    data object PopularFailed : Message
     data class Unsubscribed(val showId: Long, val title: String) : Message
     data object SubscribeFailed : Message
     data object EpisodeUnavailable : Message
@@ -459,10 +460,11 @@ class PodcastsViewModel(
 
     fun refresh(quiet: Boolean = false) {
         if (refreshing.value) return
-        refreshing.value = !quiet
+        // A quiet one can still be going when you pull down, and leaves the spinner to that one.
+        if (!quiet) refreshing.value = true
         refreshedAt = now()
         viewModelScope.launch {
-            val failed = try { repository.refreshAll() } finally { refreshing.value = false }
+            val failed = try { repository.refreshAll() } finally { if (!quiet) refreshing.value = false }
             if (failed > 0 && !quiet) _messages.send(Message.RefreshFailed(failed))
         }
     }

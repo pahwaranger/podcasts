@@ -30,6 +30,9 @@ class SampleFeeds : ExternalResource() {
     /** Makes every episode impossible to stream or download, as if the connection had gone. */
     @Volatile var audioOffline = false
 
+    /** Makes the podcast directory impossible to reach. */
+    @Volatile var directoryOffline = false
+
     private class Listing(val name: String, val episodes: List<SampleEpisode>)
 
     override fun before() {
@@ -40,6 +43,7 @@ class SampleFeeds : ExternalResource() {
                 return when {
                     path.startsWith("/private/") && request.headers["Authorization"] != SIGN_IN -> MockResponse(code = 401)
                     feed != null -> MockResponse(body = feed)
+                    directoryOffline && (path == "/search" || path == "/lookup" || "/rss/" in path) -> MockResponse(code = 503)
                     path == "/search" -> MockResponse(body = search(request.url))
                     path == "/lookup" -> {
                         val asked = request.url.queryParameter("id")!!.split(",").map { listed[it.toInt() - 1] }

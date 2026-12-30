@@ -64,6 +64,7 @@ class ScreenshotTest {
 
     private val server = MockWebServer()
     private lateinit var model: PodcastsViewModel
+    private lateinit var explore: ExploreViewModel
     private var longChart = false
 
     @Before fun startDirectory() {
@@ -111,6 +112,8 @@ class ScreenshotTest {
     @Test fun exploreDark() { subscribe("tides"); shoot("explore-dark", dark = true) { openExplore() } }
 
     @Test fun search() = shoot("search") { search("the") }
+
+    @Test fun exploreRefreshing() { subscribe("tides"); shoot("explore-refreshing") { openExplore(); explore.refreshing.value = true } }
 
     /** One of the two popular episodes is played, so Explore leaves it out. */
     @Test fun explorePlayed() { subscribe("tides"); hear(); shoot("explore-played") { openExplore(); await("The night the presses stopped") } }
@@ -537,7 +540,7 @@ class ScreenshotTest {
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
         model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch, app.casting)
-        val explore = ExploreViewModel(app.directory, app.recentSearches)
+        explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)
         // The mini player loads by itself, and can come after the rest.

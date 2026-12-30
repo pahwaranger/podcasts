@@ -194,6 +194,27 @@ class JourneyTest {
         see("Search podcasts")
     }
 
+    @Test fun journey6_pullDownForWhatIsPopularNow() {
+        feeds.list("Night Trains", SampleEpisode("Lisbon", 3))
+        tap(hasText("Explore"))
+        see("Lisbon")
+        feeds.list("Slow Cooking", SampleEpisode("Beans", 1))
+        compose.onNode(hasTestTag("explore")).performTouchInput { swipeDown() }
+        see("Slow Cooking")
+        see("Beans")
+
+        // Without a connection, what was there stays.
+        feeds.directoryOffline = true
+        compose.onNode(hasTestTag("explore")).performTouchInput { swipeDown() }
+        see("Couldn’t load popular shows")
+        see("Beans")
+
+        feeds.directoryOffline = false
+        feeds.list("Tides", SampleEpisode("Neap", 2))
+        compose.onNode(hasTestTag("explore")).performTouchInput { swipeDown() }
+        see("Tides")
+    }
+
     @Test fun journey6_playedEpisodesLeaveExploreButCanBeFound() {
         feeds.list("Night Trains", SampleEpisode("Lisbon", 3))
         tap(hasText("Explore"))

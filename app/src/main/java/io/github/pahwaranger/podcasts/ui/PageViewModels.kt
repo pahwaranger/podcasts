@@ -20,6 +20,8 @@ import io.github.pahwaranger.podcasts.directory.RecentSearches
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,6 +51,12 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
 
     /** The next shows of the chart, while they load or if they couldn't. */
     val morePopular = MutableStateFlow<Load<Nothing>?>(null)
+    private var loadingMore: Job? = null
+
+    /** Whether the popular shows are being asked for again, because you pulled down. */
+    val refreshing = MutableStateFlow(false)
+    private val _messages = Channel<Message>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
     val query = TextFieldState()
     val recentSearches: StateFlow<List<String>> = recent.all
     private val attempts = MutableStateFlow(0)
@@ -72,12 +81,29 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
         viewModelScope.launch { popular.value = load { directory.popular() } }
     }
 
+    /** Asks for the popular shows again. What is there stays until the answer comes, and also if none does. */
+    fun refreshPopular() {
+        if (refreshing.value || popular.value == Load.Loading) return
+        refreshing.value = true
+        viewModelScope.launch {
+            val fresh = try { load { directory.popular() } } finally { refreshing.value = false }
+            if (fresh is Load.Done) {
+                // It would add to the old chart.
+                loadingMore?.cancel()
+                morePopular.value = null
+                popular.value = fresh
+            } else {
+                _messages.send(Message.PopularFailed)
+            }
+        }
+    }
+
     /** Looks up the next shows of the chart. After a failure it waits for a [retry], or for Explore to be opened again. */
     fun loadMorePopular(retry: Boolean = false) {
         val soFar = (popular.value as? Load.Done)?.value ?: return
         if (soFar.left.isEmpty() || morePopular.value == Load.Loading || (morePopular.value == Load.Failed && !retry)) return
         morePopular.value = Load.Loading
-        viewModelScope.launch {
+        loadingMore = viewModelScope.launch {
             val longer = load { directory.more(soFar) }
             if (longer is Load.Done) popular.value = longer
             morePopular.value = if (longer is Load.Done) null else Load.Failed

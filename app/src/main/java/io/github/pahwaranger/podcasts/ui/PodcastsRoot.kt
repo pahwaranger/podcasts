@@ -81,6 +81,7 @@ import io.github.pahwaranger.podcasts.directory.StoredEpisodes
 import io.github.pahwaranger.podcasts.playback.FASTEST_ON_SPEAKER
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
 
 private const val EXPLORE = "explore"
 private const val POPULAR = "popular"
@@ -140,13 +141,14 @@ fun PodcastsRoot(
         model.refreshIfStale()
         onStopOrDispose {}
     }
-    LaunchedEffect(model) {
-        model.messages.collectLatest { message ->
+    LaunchedEffect(model, explore) {
+        merge(model.messages, explore.messages).collectLatest { message ->
             val text = when (message) {
                 is Message.Subscribed -> resources.getString(R.string.subscribed_to, message.title)
                 is Message.AlreadySubscribed -> resources.getString(R.string.already_subscribed, message.title)
                 is Message.RefreshFailed ->
                     resources.getQuantityString(R.plurals.refresh_failed, message.shows, message.shows)
+                Message.PopularFailed -> resources.getString(R.string.popular_failed)
                 is Message.Unsubscribed -> resources.getString(R.string.unsubscribed_from, message.title)
                 Message.SubscribeFailed -> resources.getString(R.string.subscribe_failed)
                 Message.EpisodeUnavailable -> resources.getString(R.string.episode_failed)
