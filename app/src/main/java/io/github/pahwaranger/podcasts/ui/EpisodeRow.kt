@@ -32,7 +32,7 @@ import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 /**
  * One episode in the compact layout. Pressing and holding it opens the menu, which has the buttons that don't fit.
  * [show] is null on the show's own page. The queue has a [handle] in place of its button. A completed episode on its show's
- * page has [onUnplayed] in place of both buttons. One in History keeps them, and only looks [done].
+ * page or in a search has [onUnplayed] in place of both buttons. One in History keeps them, and only looks [done].
  * [onDownloads], the buttons remove the download and queue the episode, and the first also shows how the download is going.
  */
 @Composable

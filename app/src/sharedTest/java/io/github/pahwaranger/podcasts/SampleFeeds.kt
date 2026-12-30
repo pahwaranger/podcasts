@@ -41,7 +41,10 @@ class SampleFeeds : ExternalResource() {
                     path.startsWith("/private/") && request.headers["Authorization"] != SIGN_IN -> MockResponse(code = 401)
                     feed != null -> MockResponse(body = feed)
                     path == "/search" -> MockResponse(body = search(request.url))
-                    path == "/lookup" -> MockResponse(body = results(listed.map(::show) + listed.map { found(it, it.episodes.first()) }))
+                    path == "/lookup" -> {
+                        val asked = request.url.queryParameter("id")!!.split(",").map { listed[it.toInt() - 1] }
+                        MockResponse(body = results(asked.map(::show) + asked.map { found(it, it.episodes.first()) }))
+                    }
                     "/rss/toppodcasts/" in path -> MockResponse(body = chart())
                     path.endsWith(".wav") && audioOffline -> MockResponse(code = 503)
                     path.endsWith(".wav") -> audio(request.headers["Range"])

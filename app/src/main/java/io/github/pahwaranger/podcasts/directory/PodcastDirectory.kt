@@ -2,6 +2,7 @@ package io.github.pahwaranger.podcasts.directory
 
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.feedKey
 import io.github.pahwaranger.podcasts.data.feedUrl
 import io.github.pahwaranger.podcasts.feed.parseFeedDate
 import io.github.pahwaranger.podcasts.feed.plainText
@@ -37,15 +38,39 @@ data class FoundEpisode(
         audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs,
     )
 
-    /** The directory and the feed can disagree on the audio address, when either adds tracking to it. */
-    fun isSameAs(episode: Episode) = episode.guid == guid || episode.audioUrl == audioUrl
+    /** As a list shows it, with your place in it if it is [stored]. */
+    fun toRow(stored: Episode? = null): EpisodeWithShow {
+        val episode = toEpisode()
+        return EpisodeWithShow(
+            if (stored == null) episode else episode.copy(
+                id = stored.id, durationMs = stored.durationMs ?: durationMs, positionMs = stored.positionMs, played = stored.played,
+            ),
+            showTitle, showImageUrl, feedUrl,
+        )
+    }
+}
 
-    fun toRow() = EpisodeWithShow(toEpisode(), showTitle, showImageUrl, feedUrl)
+/** Finds the stored episode that one from the directory is, among [rows]. */
+class StoredEpisodes(rows: List<EpisodeWithShow>) {
+    private val byGuid = rows.groupBy { it.episode.guid }
+    private val byAudio = rows.associateBy { it.episode.audioUrl }
+
+    /**
+     * The directory and the feed can disagree on the audio address, when either adds tracking to it. Some feeds only number
+     * their episodes, so the same guid must also have the same show, or the same title if the show's feed has moved.
+     */
+    fun find(found: FoundEpisode): Episode? = (
+        byGuid[found.guid]?.firstOrNull { feedKey(it.showFeedUrl) == feedKey(found.feedUrl) || it.episode.title == found.title }
+            ?: byAudio[found.audioUrl]
+        )?.episode
 }
 
 data class Found(val shows: List<FoundShow> = emptyList(), val episodes: List<FoundEpisode> = emptyList()) {
     val isEmpty get() = shows.isEmpty() && episodes.isEmpty()
 }
+
+/** The top of the chart, as far as it has been looked up, and the directory's ids for the shows after that. */
+data class Popular(val found: Found, val left: List<Long>)
 
 /**
  * Finds shows in the Apple Podcasts directory, which needs no key or account.
@@ -84,14 +109,23 @@ class PodcastDirectory(
     }
 
     /** What is popular in this country: the shows in chart order, and the latest episode of each. */
-    suspend fun popular(): Found {
-        val chart = base.newBuilder().addPathSegments("$country/rss/toppodcasts/limit=$POPULAR/json").build()
-        val ids = get(chart) { DirectoryParser.chart(it) }
-        if (ids.isEmpty()) return Found()
+    suspend fun popular(): Popular {
+        val chart = base.newBuilder().addPathSegments("$country/rss/toppodcasts/limit=$CHART/json").build()
+        return more(Popular(Found(), get(chart) { DirectoryParser.chart(it) }))
+    }
+
+    /** Adds the shows that come next in the chart. */
+    suspend fun more(popular: Popular): Popular {
+        val ids = popular.left.take(PAGE)
+        if (ids.isEmpty()) return popular
         val details = base.newBuilder().addPathSegment("lookup").addQueryParameter("id", ids.joinToString(","))
             .addQueryParameter("country", country).addQueryParameter("entity", "podcastEpisode")
             .addQueryParameter("limit", "1").build()
-        return get(details) { DirectoryParser.results(it, ids) }
+        val next = get(details) { DirectoryParser.results(it, ids) }
+        val found = Found(
+            (popular.found.shows + next.shows).distinctBy { it.feedUrl }, (popular.found.episodes + next.episodes).distinctBy { it.audioUrl },
+        )
+        return Popular(found, popular.left.drop(PAGE))
     }
 
     private fun searchUrl(term: String, entity: String) = base.newBuilder().addPathSegment("search")
@@ -112,7 +146,9 @@ class PodcastDirectory(
     }
 
     private companion object {
-        const val POPULAR = 20
+        /** The most that Apple gives. It is only a list of ids, so the shows are looked up a page at a time. */
+        const val CHART = 200
+        const val PAGE = 30
     }
 }
 

@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.pahwaranger.podcasts"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
-        versionName = "0.14.1"
+        versionCode = 33
+        versionName = "0.15"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each journey starts as a fresh install, so none depends on what another left behind.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"

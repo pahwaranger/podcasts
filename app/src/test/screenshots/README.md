@@ -58,6 +58,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
 
+| Popular shows | Explore, an episode played | Search, played and started | Same, compact |
+| --- | --- | --- | --- |
+| ![Popular shows](popular.png) | ![Explore, an episode played](explore-played.png) | ![Search, played and started](search-played.png) | ![Same, compact](search-played-compact.png) |
+
 | Partway through a back swipe | Back swipe, dark | Partway from Queue to Home |
 | --- | --- | --- |
 | ![Partway through a back swipe](back-swipe.png) | ![Back swipe, dark](back-swipe-dark.png) | ![Partway from Queue to Home](tab-switch.png) |

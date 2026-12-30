@@ -144,6 +144,14 @@ interface PodcastDao {
     )
     fun newEpisodes(): Flow<List<EpisodeWithShow>>
 
+    /** Every episode you have played or started, of any show. Leaves the full notes out, like [catalogue]. */
+    @Query(
+        "SELECT e.id, e.showId, e.guid, e.title, '' AS notes, e.summary, e.audioUrl, e.publishedAt, e.durationMs, e.positionMs, e.played, " +
+            "e.lastPlayedAt, e.playedAt, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
+            "FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.played OR e.positionMs > 0",
+    )
+    fun heard(): Flow<List<EpisodeWithShow>>
+
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
             "WHERE e.id = :id",

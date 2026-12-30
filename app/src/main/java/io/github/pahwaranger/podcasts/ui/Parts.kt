@@ -160,14 +160,21 @@ fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.s
     EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), onClick = onRetry)
 }
 
-/** One episode in a feed: who and when, the title, two lines of notes, and the play button. */
+/**
+ * One episode in a feed: who and when, the title, two lines of notes, and the play button.
+ * With [onUnplayed], a completed episode looks finished, and that is all its button does.
+ */
 @Composable
-fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit) {
+fun EpisodeCard(
+    row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit, onUnplayed: (() -> Unit)? = null,
+) {
     val episode = row.episode
-    Column(Modifier.fillMaxWidth()) {
-        EpisodeDivider(done = false)
+    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
+    val done = unplay != null
+    Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
+        EpisodeDivider(done)
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row, onUnplayed = unplay)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
@@ -176,14 +183,17 @@ fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Artwork(row.showImageUrl, 36.dp, corner = 4.dp)
+                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
                 Column {
-                    Text(row.showTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    AgeAndLength(episode, now, done = false)
+                    Text(
+                        row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    AgeAndLength(episode, now, done)
                 }
             }
-            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
-            EpisodeButtons(episode, status, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp), episodeInk(done))
+            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }

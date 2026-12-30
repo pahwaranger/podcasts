@@ -170,6 +170,9 @@ class PodcastsViewModel(
 
     val downloaded: StateFlow<List<DownloadRow>?> = dao.downloads().state(null)
 
+    /** What you have played or started. */
+    val heard: StateFlow<List<EpisodeWithShow>> = dao.heard().state(emptyList())
+
     /** What you listened to, the latest first. Null until the first read finishes. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val history: StateFlow<List<EpisodeWithShow>?> = settings.historyClearedAt.flow.flatMapLatest(dao::history).state(null)

@@ -76,11 +76,13 @@ import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
+import io.github.pahwaranger.podcasts.directory.StoredEpisodes
 import io.github.pahwaranger.podcasts.playback.FASTEST_ON_SPEAKER
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 private const val EXPLORE = "explore"
+private const val POPULAR = "popular"
 private const val SEARCH = "search"
 private const val SHOW = "show?feed={feed}"
 private const val EPISODE = "episode/{id}"
@@ -114,6 +116,7 @@ fun PodcastsRoot(
     val importOffer by model.importOffer.collectAsStateWithLifecycle()
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
+    val heard by model.heard.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
     val speaker by model.casting.speaker.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
@@ -233,7 +236,8 @@ fun PodcastsRoot(
     }
     val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
-    val playing = nowPlaying?.takeIf { it.playing }?.row?.episode
+    val playingRow = nowPlaying?.takeIf { it.playing }?.row
+    val playing = playingRow?.episode
     val episodes = EpisodeActions(
         playingId = playing?.id,
         queued = remember(queue) { queue.orEmpty().mapTo(mutableSetOf()) { it.episode.id } },
@@ -248,17 +252,16 @@ fun PodcastsRoot(
     val found = FoundActions(
         subscribed = subscribed,
         subscribing = subscribing,
-        stored = { found ->
-            playing?.takeIf(found::isSameAs)
-                ?: queue?.firstOrNull { found.isSameAs(it.episode) }?.episode
-                ?: downloaded?.firstOrNull { found.isSameAs(it.row.episode) }?.row?.episode
-        },
+        stored = remember(playingRow, queue, downloaded, heard) {
+            StoredEpisodes(listOfNotNull(playingRow) + queue.orEmpty() + downloaded.orEmpty().map { it.row } + heard)
+        }::find,
         episodes = episodes,
         now = minute,
         onShow = openShow,
         onSubscribe = model::toggleSubscription,
         withEpisode = model::withEpisode,
         onOpen = openEpisode,
+        onUnplayed = { model.markPlayed(it, false) },
     )
 
     Scaffold(
@@ -378,11 +381,16 @@ fun PodcastsRoot(
                     )
                 }
                 page(EXPLORE) {
-                    ExploreScreen(explore, found, onSearch = {
-                        explore.query.clearText()
-                        navigation.navigate(SEARCH) { launchSingleTop = true }
-                    })
+                    ExploreScreen(
+                        explore, found,
+                        onSearch = {
+                            explore.query.clearText()
+                            navigation.navigate(SEARCH) { launchSingleTop = true }
+                        },
+                        onMore = { navigation.navigate(POPULAR) { launchSingleTop = true } },
+                    )
                 }
+                page(POPULAR) { PopularScreen(explore, found, onBack = { navigation.popBackStack() }) }
                 page(SEARCH) {
                     SearchScreen(explore, found, onBack = { navigation.popBackStack() }, onAddByRss = model::openRssDialog)
                 }

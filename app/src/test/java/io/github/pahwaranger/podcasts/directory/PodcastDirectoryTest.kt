@@ -3,6 +3,8 @@ package io.github.pahwaranger.podcasts.directory
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -13,6 +15,7 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -93,16 +96,34 @@ class PodcastDirectoryTest {
 
     @Test fun `popular shows keep the chart's order`() = runTest {
         answer = { request ->
-            if (request.url.encodedPath == "/gb/rss/toppodcasts/limit=20/json") {
+            if (request.url.encodedPath == "/gb/rss/toppodcasts/limit=200/json") {
                 MockResponse(body = """{"feed":{"entry":[{"id":{"label":"x","attributes":{"im:id":"7"}}},{"id":{"attributes":{"im:id":"3"}}}]}}""")
             } else {
                 assertEquals("7,3", request.url.queryParameter("id"))
                 MockResponse(body = results(show(3), episode(3), show(7), episode(7)))
             }
         }
-        val found = directory().popular()
+        val found = directory().popular().found
         assertEquals(listOf("Show 7", "Show 3"), found.shows.map { it.title })
         assertEquals(listOf("Episode 7", "Episode 3"), found.episodes.map { it.title })
+    }
+
+    @Test fun `the chart is looked up a page at a time`() = runTest {
+        val asked = mutableListOf<List<String>>()
+        answer = { request ->
+            if ("toppodcasts" in request.url.encodedPath) {
+                MockResponse(body = (1..70).joinToString(prefix = "{\"feed\":{\"entry\":[", postfix = "]}}") { "{\"id\":{\"attributes\":{\"im:id\":\"$it\"}}}" })
+            } else {
+                val ids = request.url.queryParameter("id")!!.split(",").also(asked::add)
+                MockResponse(body = results(*ids.map { show(it.toInt()) }.toTypedArray()))
+            }
+        }
+        val directory = directory()
+        var popular = directory.popular()
+        assertEquals((1..30).map { "Show $it" }, popular.found.shows.map { it.title })
+        while (popular.left.isNotEmpty()) popular = directory.more(popular)
+        assertEquals((1..70).map { "Show $it" }, popular.found.shows.map { it.title })
+        assertEquals(listOf(30, 30, 10), asked.map { it.size })
     }
 
     @Test fun `a chart may have one show or none`() {
@@ -113,7 +134,7 @@ class PodcastDirectoryTest {
     @Test fun `trouble is an IOException, whatever its shape`() = runTest {
         for (response in listOf(MockResponse(code = 403), MockResponse(body = "<html>"), MockResponse(body = "{}"))) {
             answer = { response }
-            for (ask in listOf<suspend () -> Found>({ directory().search("trains") }, { directory().popular() })) {
+            for (ask in listOf<suspend () -> Found>({ directory().search("trains") }, { directory().popular().found })) {
                 try {
                     val found = ask()
                     fail("Should have failed, but found $found")
@@ -126,8 +147,22 @@ class PodcastDirectoryTest {
     @Test fun `an unknown country falls back to the US chart`() = runTest {
         var asked = ""
         answer = { asked = it.url.encodedPath; MockResponse(body = """{"feed":{}}""") }
-        assertTrue(directory(country = "").popular().isEmpty)
-        assertEquals("/us/rss/toppodcasts/limit=20/json", asked)
+        assertTrue(directory(country = "").popular().found.isEmpty)
+        assertEquals("/us/rss/toppodcasts/limit=200/json", asked)
+    }
+
+    @Test fun `finds the stored episode that a found one is`() {
+        val found = FoundEpisode("https://a.com/feed", "1", "Lisbon", "", "https://a.com/1.mp3", 5, 60_000, "Trains", null)
+        fun row(feed: String, guid: String, title: String, audio: String) =
+            EpisodeWithShow(Episode(7, 1, guid, title, "", "", audio, 5, null, positionMs = 9), "Trains", null, feed)
+        fun finds(row: EpisodeWithShow) = StoredEpisodes(listOf(row)).find(found) != null
+        assertTrue("other audio address", finds(row("http://a.com/feed", "1", "Lisbon, again", "https://b.com/1.mp3")))
+        assertTrue("moved feed", finds(row("https://b.com/feed", "1", "Lisbon", "https://b.com/1.mp3")))
+        assertTrue("other guid", finds(row("https://b.com/feed", "x", "Lisbon", "https://a.com/1.mp3")))
+        assertFalse("another show that numbers its episodes", finds(row("https://b.com/feed", "1", "Soup", "https://b.com/1.mp3")))
+
+        val shown = found.toRow(row("https://a.com/feed", "1", "Lisbon", "").episode).episode
+        assertEquals(listOf<Any?>(7L, 9L, 60_000L), listOf(shown.id, shown.positionMs, shown.durationMs))
     }
 
     @Test fun `remembers recent searches, newest first and each once`() {

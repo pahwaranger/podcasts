@@ -15,6 +15,7 @@ import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.directory.Found
 import io.github.pahwaranger.podcasts.directory.PodcastDirectory
+import io.github.pahwaranger.podcasts.directory.Popular
 import io.github.pahwaranger.podcasts.directory.RecentSearches
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,7 +44,10 @@ sealed interface Load<out T> {
 
 /** Explore and its search. */
 class ExploreViewModel(private val directory: PodcastDirectory, private val recent: RecentSearches) : ViewModel() {
-    val popular = MutableStateFlow<Load<Found>?>(null)
+    val popular = MutableStateFlow<Load<Popular>?>(null)
+
+    /** The next shows of the chart, while they load or if they couldn't. */
+    val morePopular = MutableStateFlow<Load<Nothing>?>(null)
     val query = TextFieldState()
     val recentSearches: StateFlow<List<String>> = recent.all
     private val attempts = MutableStateFlow(0)
@@ -62,9 +66,22 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
 
     /** Asks for the popular shows when Explore opens, unless it has them or is already asking. */
     fun loadPopular() {
+        if (morePopular.value == Load.Failed) morePopular.value = null
         if (popular.value is Load.Loading || popular.value is Load.Done) return
         popular.value = Load.Loading
         viewModelScope.launch { popular.value = load { directory.popular() } }
+    }
+
+    /** Looks up the next shows of the chart. After a failure it waits for a [retry], or for Explore to be opened again. */
+    fun loadMorePopular(retry: Boolean = false) {
+        val soFar = (popular.value as? Load.Done)?.value ?: return
+        if (soFar.left.isEmpty() || morePopular.value == Load.Loading || (morePopular.value == Load.Failed && !retry)) return
+        morePopular.value = Load.Loading
+        viewModelScope.launch {
+            val longer = load { directory.more(soFar) }
+            if (longer is Load.Done) popular.value = longer
+            morePopular.value = if (longer is Load.Done) null else Load.Failed
+        }
     }
 
     fun searchAgain() = attempts.update { it + 1 }
@@ -72,7 +89,7 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
     /** Remembers the search once it has proved useful. */
     fun keepSearch() = recent.add(query.text.toString())
 
-    private suspend fun load(ask: suspend () -> Found): Load<Found> =
+    private suspend fun <T> load(ask: suspend () -> T): Load<T> =
         try { Load.Done(ask()) } catch (_: IOException) { Load.Failed }
 
     companion object {

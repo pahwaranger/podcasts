@@ -170,6 +170,48 @@ class JourneyTest {
         see("Your new episodes go here")
     }
 
+    @Test fun journey6_seeMoreOfWhatIsPopular() {
+        // Three pages, and the podcasts after the first one only load as you scroll.
+        (1..70).forEach { feeds.list("Show $it", SampleEpisode("Episode $it", it.toLong())) }
+        tap(hasText("Explore"))
+        see("Popular & trending")
+        tap(hasText("See more"))
+        see("Show 1")
+        for (reached in listOf(30, 60, 70)) {
+            waitFor("Show $reached to load") {
+                runCatching { compose.onNode(hasTestTag("popular")).performScrollToNode(hasText("Show $reached")) }.isSuccess
+            }
+        }
+        tap(hasContentDescription("Subscribe to Show 70"))
+        see("Subscribed to Show 70")
+        tap(hasText("Show 70"))
+        see("Show 70 team")
+        tap(hasContentDescription("Back"))
+        see("Show 70")
+        tap(hasContentDescription("Back"))
+        see("Search podcasts")
+    }
+
+    @Test fun journey6_playedEpisodesLeaveExploreButCanBeFound() {
+        feeds.list("Night Trains", SampleEpisode("Lisbon", 3))
+        tap(hasText("Explore"))
+        tap(hasContentDescription("Options for Lisbon"))
+        tap(hasText("Mark as played"))
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Undo"))
+        see(hasContentDescription("Play Lisbon, 10 min"))
+        tap(hasContentDescription("Options for Lisbon"))
+        tap(hasText("Mark as played"))
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
+
+        tap(hasText("Search podcasts"))
+        search("lisbon")
+        tap(hasContentDescription("Done, mark Lisbon as unplayed"))
+        see(hasContentDescription("Play Lisbon, 10 min"))
+        tap(hasContentDescription("Back"))
+        see(hasContentDescription("Play Lisbon, 10 min"))
+    }
+
     @Test fun journey7_goThroughTheBackCatalogue() {
         val episodes = (1..30).map { SampleEpisode("Stop $it", it * 24L * 8, "Notes for stop $it. Read &lt;a href=\"https://example.com\"&gt;more&lt;/a&gt;.") }
         subscribe(feeds.host("Night Trains", *episodes.toTypedArray()))

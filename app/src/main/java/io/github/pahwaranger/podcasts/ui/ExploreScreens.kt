@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +35,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pahwaranger.podcasts.R
@@ -63,7 +71,7 @@ import io.github.pahwaranger.podcasts.directory.FoundShow
 class FoundActions(
     val subscribed: Set<String>,
     val subscribing: Set<String>,
-    /** The stored episode that a found one is, if it is playing, queued or downloaded. */
+    /** The stored episode that a found one is, if it is playing, queued, downloaded, started or played. */
     val stored: (FoundEpisode) -> Episode?,
     val episodes: EpisodeActions,
     val now: Long,
@@ -72,12 +80,20 @@ class FoundActions(
     /** Stores the episode if need be, then does something with its id. */
     val withEpisode: (FoundEpisode, (Long) -> Unit) -> Unit,
     val onOpen: (Long) -> Unit,
+    val onUnplayed: (Long) -> Unit,
 )
 
+/** How many popular shows Explore lists, and how many episodes. */
+private const val POPULAR_SHOWN = 20
+
 @Composable
-fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit) {
+fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit, onMore: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadPopular() }
+    val found = (popular as? Load.Done)?.value?.found
+    val unplayed = found?.episodes.orEmpty().filter { actions.stored(it)?.played != true }.take(POPULAR_SHOWN)
+    // Makes up for the episodes you have played.
+    LaunchedEffect(popular, unplayed.size) { if (unplayed.size < POPULAR_SHOWN) model.loadMorePopular() }
     Column(Modifier.fillMaxSize()) {
         MainBar()
         LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
@@ -98,14 +114,56 @@ fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -
                 null, Load.Loading -> item { Loading() }
                 Load.Failed -> item { Failed(stringResource(R.string.popular_failed), model::loadPopular) }
                 is Load.Done -> {
-                    if (state.value.isEmpty) return@LazyColumn
-                    item { Tiles(R.string.popular, state.value.shows, actions, canSubscribe = true) }
-                    items(state.value.episodes, key = { it.audioUrl }) { FoundCard(it, actions) }
+                    if (state.value.found.isEmpty) return@LazyColumn
+                    item { Tiles(R.string.popular, state.value.found.shows.take(POPULAR_SHOWN), actions, canSubscribe = true, onMore) }
+                    items(unplayed, key = { it.audioUrl }) { FoundCard(it, actions) }
                 }
             }
         }
     }
 }
+
+/** The whole chart of popular shows, which gets longer as you scroll. */
+@Composable
+fun PopularScreen(model: ExploreViewModel, actions: FoundActions, onBack: () -> Unit) {
+    val popular by model.popular.collectAsStateWithLifecycle()
+    val more by model.morePopular.collectAsStateWithLifecycle()
+    LaunchedEffect(model) { model.loadPopular() }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(stringResource(R.string.popular), onBack)
+        when (val state = popular) {
+            null, Load.Loading -> Loading()
+            Load.Failed -> Failed(stringResource(R.string.popular_failed), model::loadPopular)
+            is Load.Done -> {
+                val (found, left) = state.value
+                val grid = rememberLazyGridState()
+                val nearEnd by remember(found) {
+                    derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= found.shows.size - LOAD_AHEAD }
+                }
+                LaunchedEffect(nearEnd, left) { if (nearEnd) model.loadMorePopular() }
+                LazyVerticalGrid(
+                    GridCells.Adaptive(120.dp), Modifier.fillMaxSize().testTag("popular"), grid, PaddingValues(top = 11.dp, bottom = 11.dp),
+                ) {
+                    items(found.shows, key = { it.feedUrl }) { show ->
+                        ShowTile(show, 114.dp, actions, canSubscribe = true, Modifier.padding(start = 11.dp, end = 11.dp, bottom = 18.dp))
+                    }
+                    if (left.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
+                                if (more == Load.Failed) {
+                                    EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), main = false) { model.loadMorePopular(retry = true) }
+                                } else CircularProgressIndicator()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** How many shows before the end of the list the next ones start to load. */
+private const val LOAD_AHEAD = 12
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,6 +180,7 @@ fun SearchScreen(model: ExploreViewModel, actions: FoundActions, onBack: () -> U
         onSubscribe = { model.keepSearch(); actions.onSubscribe(it) },
         withEpisode = { found, action -> model.keepSearch(); actions.withEpisode(found, action) },
         onOpen = actions.onOpen,
+        onUnplayed = actions.onUnplayed,
     )
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -207,41 +266,47 @@ private fun SectionTitle(text: Int) = Box(
 }
 
 @Composable
-private fun Tiles(title: Int, shows: List<FoundShow>, actions: FoundActions, canSubscribe: Boolean = false) {
+private fun Tiles(title: Int, shows: List<FoundShow>, actions: FoundActions, canSubscribe: Boolean = false, onMore: (() -> Unit)? = null) {
     Column {
-        SectionTitle(title)
+        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionTitle(title) }
+            if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.see_more)) }
+        }
         LazyRow(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(shows, key = { it.feedUrl }) { show ->
-                Box(Modifier.width(92.dp)) {
-                    Column(Modifier.clickable { actions.onShow(show.feedUrl) }) {
-                        Artwork(show.imageUrl, 92.dp)
-                        Text(
-                            show.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            show.author, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (canSubscribe) SubscribeDot(show, actions)
-                }
-            }
+            items(shows, key = { it.feedUrl }) { ShowTile(it, 92.dp, actions, canSubscribe) }
         }
+    }
+}
+
+@Composable
+private fun ShowTile(show: FoundShow, size: Dp, actions: FoundActions, canSubscribe: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.width(size)) {
+        Column(Modifier.clickable { actions.onShow(show.feedUrl) }) {
+            Artwork(show.imageUrl, size)
+            Text(
+                show.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                show.author, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (canSubscribe) SubscribeDot(show, actions, Modifier.offset(size - 44.dp, size - 44.dp))
     }
 }
 
 /** The small round button on a cover. It looks 32 dp wide, inside a 48 dp touch area. */
 @Composable
-private fun SubscribeDot(show: FoundShow, actions: FoundActions) {
+private fun SubscribeDot(show: FoundShow, actions: FoundActions, modifier: Modifier) {
     val key = feedKey(show.feedUrl)
     val on = key in actions.subscribed
     val label = stringResource(if (on) R.string.unsubscribe_from else R.string.subscribe_to, show.title)
     Box(
-        Modifier.offset(48.dp, 48.dp).size(48.dp).clip(CircleShape)
+        modifier.size(48.dp).clip(CircleShape)
             .clickable(role = Role.Button) { actions.onSubscribe(show.feedUrl) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -262,11 +327,16 @@ private fun SubscribeDot(show: FoundShow, actions: FoundActions) {
     }
 }
 
+/** A completed episode looks as it does on its show's page. Explore leaves those out, so only a search finds them. */
 @Composable
-private fun FoundCard(found: FoundEpisode, actions: FoundActions) = EpisodeCard(
-    remember(found) { found.toRow() },
-    actions.episodes.status(actions.stored(found)?.id) { action -> actions.withEpisode(found, action) },
-    actions.now,
-    onShow = { actions.onShow(found.feedUrl) },
-    onOpen = { actions.withEpisode(found, actions.onOpen) },
-)
+private fun FoundCard(found: FoundEpisode, actions: FoundActions) {
+    val stored = actions.stored(found)
+    EpisodeCard(
+        remember(found, stored) { found.toRow(stored) },
+        actions.episodes.status(stored?.id) { action -> actions.withEpisode(found, action) },
+        actions.now,
+        onShow = { actions.onShow(found.feedUrl) },
+        onOpen = { actions.withEpisode(found, actions.onOpen) },
+        onUnplayed = stored?.let { { actions.onUnplayed(it.id) } },
+    )
+}

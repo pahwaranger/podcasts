@@ -63,6 +63,7 @@ class ScreenshotTest {
 
     private val server = MockWebServer()
     private lateinit var model: PodcastsViewModel
+    private var longChart = false
 
     @Before fun startDirectory() {
         server.dispatcher = object : Dispatcher() {
@@ -102,6 +103,15 @@ class ScreenshotTest {
     @Test fun exploreDark() { subscribe("tides"); shoot("explore-dark", dark = true) { openExplore() } }
 
     @Test fun search() = shoot("search") { search("the") }
+
+    /** One of the two popular episodes is played, so Explore leaves it out. */
+    @Test fun explorePlayed() { subscribe("tides"); hear(); shoot("explore-played") { openExplore(); await("The night the presses stopped") } }
+
+    @Test fun popular() = shoot("popular") { longChart = true; openExplore(); click("See more"); await("Penny Lane Audio") }
+
+    @Test fun searchPlayed() { hear(); shoot("search-played") { search("the"); awaitDone() } }
+
+    @Test fun searchPlayedCompact() { compact("tides"); hear(); shoot("search-played-compact") { search("the"); awaitDone() } }
 
     @Test fun searchNothingFound() = shoot("search-nothing-found") { search("zebra") }
 
@@ -372,10 +382,28 @@ class ScreenshotTest {
         shoot("home-all-completed", waitFor = "You’re all caught up")
     }
 
+    /** Of the episodes that the directory finds, one is played and one is started. */
+    private fun hear() = runBlocking {
+        suspend fun store(name: String, feedUrl: String): Long {
+            val audio = "https://example.com/$name.mp3"
+            val show = Show(feedUrl = feedUrl, title = name, author = "", description = "", imageUrl = null, subscribed = false)
+            return app.dao.episodesOf(app.dao.addShow(show, listOf(Episode(0, 0, audio, name, "", "", audio, 1, 2_940_000))).id).single().id
+        }
+        app.dao.setPlayedStates(
+            listOf(
+                PlayedState(store("garden", server.url("/garden.xml").toString()), 0, played = true, playedAt = 1),
+                PlayedState(store("press", "http://localhost:1/press"), 1_200_000, played = false, playedAt = null),
+            ),
+        )
+    }
+
     private fun markPlayed(title: String) = runBlocking {
         val ids = app.dao.newEpisodes().first().map { it.episode }.filter { it.title.startsWith(title) }.map { it.id }
         app.dao.setPlayedStates(ids.map { PlayedState(it, 0, played = true, playedAt = 1) })
     }
+
+    private fun awaitDone() =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Done, mark", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun compact(vararg only: String) {
         subscribe(*only)
@@ -573,7 +601,14 @@ class ScreenshotTest {
         return when {
             path == "/garden.xml" -> MockResponse(body = gardenFeed)
             "toppodcasts" in path -> MockResponse(
-                body = """{"feed":{"entry":[${authors.keys.indices.joinToString { """{"id":{"attributes":{"im:id":"${it + 1}"}}}""" }}]}}""",
+                body = """{"feed":{"entry":[${(0 until if (longChart) 45 else authors.size).joinToString { """{"id":{"attributes":{"im:id":"${it + 1}"}}}""" }}]}}""",
+            )
+            path == "/lookup" && longChart -> results(
+                request.url.queryParameter("id")!!.split(",").map { id ->
+                    // The same few shows again and again, at other addresses.
+                    val show = shows[(id.toInt() - 1) % shows.size]
+                    JSONObject(show.toString()).put("collectionId", id.toInt()).put("feedUrl", "${show["feedUrl"]}?$id")
+                },
             )
             path == "/lookup" -> results(shows + episodes)
             request.url.queryParameter("term") == "zebra" -> results(emptyList())

@@ -36,6 +36,15 @@ class PlayedTest {
         assertEquals(listOf("B"), dao.newEpisodes().first().map { it.episode.title })
     }
 
+    @Test fun `what you have heard is what you played or started, of any show`() = runTest {
+        val (a, b) = store("A", "B", "C")
+        val (other) = store("Other", subscribed = false)
+        dao.setPlayedStates(listOf(PlayedState(a, 0, played = true, playedAt = 5)))
+        dao.saveProgress(b, 1_000, now = 10)
+        dao.finishEpisode(other, now = 20)
+        assertEquals(setOf("A", "B", "Other"), dao.heard().first().map { it.episode.title }.toSet())
+    }
+
     @Test fun `the player's last word doesn't undo marking an episode`() = runTest {
         val (a) = store("A")
         app.progress.close(a)
