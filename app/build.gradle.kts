@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.pahwaranger.podcasts"
         minSdk = 26
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.13"
+        versionCode = 31
+        versionName = "0.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each journey starts as a fresh install, so none depends on what another left behind.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

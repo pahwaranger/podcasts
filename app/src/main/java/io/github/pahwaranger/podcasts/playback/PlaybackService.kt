@@ -11,7 +11,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.PlayerTransferState
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -47,10 +49,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
@@ -63,8 +67,21 @@ class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val app get() = application as PodcastsApp
     private var session: MediaLibrarySession? = null
-    private lateinit var player: ExoPlayer
+    /** Plays on the phone, or on the speaker you cast to. */
+    private lateinit var player: Player
+
+    /** What was playing when the connection to a speaker broke, to go on with if it comes back. */
+    private var cutOff = false
+
+    /** The episode that is over. Its last place must not be saved, because that would make it unplayed. */
+    private var finished: Long? = null
     private var saving: Job? = null
+
+    /** Addresses of the copies that were downloaded, for a speaker. Null for one that isn't known or didn't play. */
+    private val copies = mutableMapOf<Long, String?>()
+
+    /** The last episode in the player. A speaker that fails forgets it. */
+    private var latest: Long? = null
 
     /** Kept at hand, so the next episode starts before the phone can fall asleep. */
     private var queue: List<EpisodeWithShow> = emptyList()
@@ -79,12 +96,13 @@ class PlaybackService : MediaLibraryService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .build()
-        player = ExoPlayer.Builder(this)
+        val phone = ExoPlayer.Builder(this)
             .setAudioAttributes(speech, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMediaSourceFactory(DefaultMediaSourceFactory(signingIn()))
             .build()
+        player = app.casting.join(phone, ::handOver)
         player.addListener(Progress(player))
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -100,20 +118,72 @@ class PlaybackService : MediaLibraryService() {
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_notification) },
         )
-        followSettings(player)
+        followSettings(phone, shown)
+        scope.launch { app.casting.finished.collect(::ended) }
+        followSpeaker()
+    }
+
+    /** Finds copies for the speaker before they are needed, and does without if one doesn't play. */
+    private fun followSpeaker() {
+        val casting = app.casting.speaker.map { it != null }.distinctUntilChanged()
+        scope.launch {
+            combine(casting, current, app.dao.queue()) { on, id, queue -> if (on) id to queue else null to queue }.collectLatest { (id, queue) ->
+                if (id == null) return@collectLatest
+                app.dao.episode(id).first()?.let { findCopy(it) }
+                queue.firstOrNull { it.episode.id != id }?.let { findCopy(it) }
+            }
+        }
+        scope.launch { casting.collect { on -> if (!on) copies.clear() } }
+        scope.launch {
+            app.casting.speaker.map { it?.failed == true }.distinctUntilChanged().filter { it }.collect {
+                val id = latest ?: return@collect
+                if (copies[id] == null) return@collect
+                copies[id] = null
+                app.dao.episode(id).first()?.let(::load)
+            }
+        }
+    }
+
+    /** A show can send a speaker other adverts than are in the download, and then the place in one is wrong in the other. */
+    private suspend fun findCopy(row: EpisodeWithShow) {
+        val id = row.episode.id
+        if (id in copies || app.downloads.file(id) == null) return
+        copies[id] = app.downloads.copy(row.episode.audioUrl)
+    }
+
+    /** Carries on in the same place on a speaker, or back on the phone. */
+    private fun handOver(move: HandOver) {
+        val state = PlayerTransferState.fromPlayer(move.from)
+        val items = state.mediaItems.map { if (move.toSpeaker) it.forSpeaker(copies[it.mediaId.toLongOrNull()]) else it.forPhone() }
+        val playing = state.playWhenReady
+        // A lost connection must not make the phone play out loud.
+        val play = move.toSpeaker && (playing || (move.returning && cutOff))
+        state.buildUpon().setMediaItems(items).setPlayWhenReady(play)
+            .setPlaybackParameters(PlaybackParameters(speedOn(move.toSpeaker))).build().setToPlayer(move.to)
+        cutOff = !move.toSpeaker && playing
+        if (cutOff) move.ifYouLeft {
+            cutOff = false
+            player.play()
+        }
+    }
+
+    private fun speedOn(speaker: Boolean) = app.settings.speed.value.let { if (speaker) it.coerceAtMost(FASTEST_ON_SPEAKER) else it }
+
+    private fun MediaItem.forPhone(): MediaItem {
+        val file = mediaId.toLongOrNull()?.let(app.downloads::file) ?: return this
+        return buildUpon().setUri(file.toUri()).setMimeType(null).build()
     }
 
     /** Applies each choice at once, also while something plays. */
-    private fun followSettings(player: ExoPlayer) {
+    private fun followSettings(phone: ExoPlayer, shown: SessionPlayer) {
         val settings = app.settings
-        scope.launch { settings.speed.flow.collect(player::setPlaybackSpeed) }
-        scope.launch { settings.trimSilence.flow.collect { player.skipSilenceEnabled = it } }
+        scope.launch { settings.speed.flow.collect { player.setPlaybackSpeed(speedOn(player.onSpeaker)) } }
+        scope.launch { settings.trimSilence.flow.collect { phone.skipSilenceEnabled = it } }
         scope.launch {
             combine(
                 settings.skipBackSeconds.flow, settings.skipForwardSeconds.flow, settings.speed.flow, carConnected(this@PlaybackService),
             ) { back, forward, speed, inCar ->
-                player.setSeekBackIncrementMs(back * 1_000L)
-                player.setSeekForwardIncrementMs(forward * 1_000L)
+                shown.setSkips(back * 1_000L, forward * 1_000L)
                 mediaButtons(back, forward) + if (inCar) carButtons(speed) else emptyList()
             }.collect { session?.setMediaButtonPreferences(it) }
         }
@@ -224,20 +294,33 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /** Notes that an episode is over, and plays the next. */
+    private fun ended(id: Long) {
+        finished = id
+        saving?.cancel()
+        app.scope.launch { app.progress.finish(id) }
+        val next = if (app.sleepTimer.stopsHere()) null else nextAfter(id)
+        // A speaker would keep the episode, as if it had been paused.
+        if (next != null) load(next) else if (player.onSpeaker) player.clearMediaItems()
+    }
+
     /** Saves on the app's own scope, so a save that has begun outlives this service. */
     private fun save(player: Player) {
         val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
         if (player.playbackState == Player.STATE_ENDED) return
+        // A speaker that has stopped no longer knows the place.
+        if (player.onSpeaker && player.playbackState == Player.STATE_IDLE) return
         val position = player.currentPosition
+        // While it loads, it says 0 before it goes to the place it was given.
+        if (player.onSpeaker && player.playbackState == Player.STATE_BUFFERING && position == 0L) return
         val duration = player.duration.takeIf { it != C.TIME_UNSET }
         app.scope.launch { app.progress.record(id, position, duration) }
     }
 
     private inner class Progress(private val player: Player) : Player.Listener {
-        private var finished: Long? = null
-
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             current.value = mediaItem?.mediaId?.toLongOrNull()
+            latest = current.value ?: latest
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -264,6 +347,8 @@ class PlaybackService : MediaLibraryService() {
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) save(player)
             // Starting another episode leaves this one: keep the place it had reached.
+            // A speaker that empties its list has gone back to the start.
+            if (player.onSpeaker && oldPosition.positionMs == 0L) return
             val left = oldPosition.mediaItem?.mediaId?.toLongOrNull()
             if (reason == Player.DISCONTINUITY_REASON_REMOVE && left != null && left != finished) {
                 app.scope.launch { app.progress.record(left, oldPosition.positionMs, null) }
@@ -272,15 +357,17 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState != Player.STATE_ENDED) {
-                if (playbackState == Player.STATE_READY) finished = null
+                if (playbackState != Player.STATE_READY) return
+                finished = null
+                // A speaker starts every episode at normal speed.
+                val speed = speedOn(player.onSpeaker)
+                if (player.onSpeaker && player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+                // An episode that was paused while it loaded.
+                if (player.onSpeaker) save(player)
                 return
             }
             val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
-            finished = id
-            saving?.cancel()
-            app.scope.launch { app.progress.finish(id) }
-            if (app.sleepTimer.stopsHere()) return
-            load(nextAfter(id) ?: return)
+            ended(id)
         }
 
         /** Streams the rest when a download is removed while it plays, and turns to a download that came while it streamed. */
@@ -377,7 +464,9 @@ class PlaybackService : MediaLibraryService() {
             val spoken = asked?.requestMetadata?.searchQuery
             val found = if (spoken != null) app.dao.spoken(spoken)
             else asked?.mediaId?.toLongOrNull()?.let { app.dao.episode(it).first() }
-            startAt(requireNotNull(found) { "No such episode" })
+            requireNotNull(found) { "No such episode" }
+            if (player.onSpeaker) findCopy(found)
+            startAt(found)
         }
 
         /** Play pressed on headphones or the system's media card after the app was closed. */
@@ -393,7 +482,7 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Plays the download if there is one, and otherwise streams. */
+    /** Plays the download if there is one, and otherwise streams. A speaker always streams. */
     private fun EpisodeWithShow.toMediaItem(): MediaItem {
         val file = app.downloads.file(episode.id)
         val metadata = MediaMetadata.Builder()
@@ -401,11 +490,13 @@ class PlaybackService : MediaLibraryService() {
             .setArtist(showTitle)
             .setArtworkUri(showImageUrl?.toUri())
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-        return MediaItem.Builder()
+        val item = MediaItem.Builder()
             .setMediaId(episode.id.toString())
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(episode.audioUrl.toUri()).build())
             .setUri(file?.toUri() ?: episode.audioUrl.toUri())
             .setMediaMetadata(metadata.build())
             .build()
+        return if (player.onSpeaker) item.forSpeaker(copies[episode.id]) else item
     }
 
     companion object {

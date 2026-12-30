@@ -61,9 +61,10 @@ fun HomeScreen(
     onEpisode: (Long) -> Unit,
     onUnplayed: (Long) -> Unit,
     onShowCompleted: () -> Unit,
+    castButton: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        MainBar(version = version)
+        MainBar(version = version, actions = castButton)
         if (home == null) return@Column
         if (home.shows.isEmpty()) {
             NoSubscriptions(onFind, onImport, onAdd)

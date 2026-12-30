@@ -14,6 +14,8 @@ import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.download.SilenceMeter
 import io.github.pahwaranger.podcasts.download.WorkDownloadJobs
 import io.github.pahwaranger.podcasts.feed.SignIn
+import io.github.pahwaranger.podcasts.playback.Casting
+import io.github.pahwaranger.podcasts.playback.GoogleCasting
 import io.github.pahwaranger.podcasts.playback.MusicLoudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackService
@@ -60,6 +62,7 @@ open class PodcastsApp : Application() {
     internal var directoryUrl = "https://itunes.apple.com/"
     val directory by lazy { PodcastDirectory(http, directoryUrl.toHttpUrl()) }
     val recentSearches by lazy { RecentSearches(getSharedPreferences("searches", MODE_PRIVATE)) }
+    open val casting: Casting by lazy { GoogleCasting(this) }
     open val playback: Playback by lazy {
         ServicePlayback(this, scope, PlaybackService::class.java) { id, position -> progress.record(id, position, null) }
     }
@@ -78,6 +81,7 @@ open class PodcastsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        casting.start()
         watch.start()
         scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()

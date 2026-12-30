@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
+import io.github.pahwaranger.podcasts.playback.FASTEST_ON_SPEAKER
 import io.github.pahwaranger.podcasts.playback.Sleep
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -86,6 +87,8 @@ class PlayerControls(
     val skipBack: Int,
     val skipForward: Int,
     val speed: Float,
+    /** A speaker is playing. It has a lower top speed, and can't trim silence. */
+    val casting: Boolean,
     val trimSilence: Boolean,
     /** The download of the episode in the player, which knows how much trimming saves. */
     val download: Download?,
@@ -122,7 +125,7 @@ fun ControlsRow(controls: PlayerControls, onOpen: (PlayerPanel) -> Unit) {
         ) {
             Text(
                 speed, style = MaterialTheme.typography.titleSmall, maxLines = 1,
-                color = if (controls.speed != 1f || controls.trimSilence) on else off,
+                color = if (controls.speed != 1f || (controls.trimSilence && !controls.casting)) on else off,
             )
         }
         val left = sleepLabel(controls)
@@ -180,12 +183,14 @@ private val PRESETS = listOf(8, 10, 12, 15, 20)
 
 @Composable
 fun SpeedPanel(controls: PlayerControls, onClose: () -> Unit) {
-    val tenths = (controls.speed * 10).roundToInt().coerceIn(SLOWEST, FASTEST)
+    val fastest = if (controls.casting) (FASTEST_ON_SPEAKER * 10).roundToInt() else FASTEST
+    val trimming = controls.trimSilence && !controls.casting
+    val tenths = (controls.speed * 10).roundToInt().coerceIn(SLOWEST, fastest)
     val dial = rememberDialState(tenths - SLOWEST)
     val scope = rememberCoroutineScope()
     Panel(stringResource(R.string.playback_speed), stringResource(R.string.speed, tenths / 10f), onClose) {
         Dial(
-            dial, FASTEST - SLOWEST + 1, stringResource(R.string.playback_speed), stringResource(R.string.speed, tenths / 10f),
+            dial, fastest - SLOWEST + 1, stringResource(R.string.playback_speed), stringResource(R.string.speed, tenths / 10f),
             label = { if ((it + SLOWEST) % 5 == 0) "%.1f".format((it + SLOWEST) / 10f) else null },
         ) { controls.onSpeed((it + SLOWEST) / 10f) }
         Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(16.dp)) {
@@ -206,19 +211,20 @@ fun SpeedPanel(controls: PlayerControls, onClose: () -> Unit) {
         val shape = RoundedCornerShape(8.dp)
         Row(
             Modifier.padding(top = 14.dp).heightIn(min = 48.dp).clip(shape)
-                .toggleable(controls.trimSilence, role = Role.Switch, onValueChange = controls.onTrimSilence).padding(vertical = 6.dp)
-                .background(if (controls.trimSilence) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, shape)
+                .toggleable(trimming, enabled = !controls.casting, role = Role.Switch, onValueChange = controls.onTrimSilence).padding(vertical = 6.dp)
+                .alpha(if (controls.casting) 0.38f else 1f)
+                .background(if (trimming) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, shape)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape).heightIn(min = 36.dp).padding(horizontal = 16.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             Icon(
-                painterResource(if (controls.trimSilence) R.drawable.ic_check else R.drawable.ic_fast_forward), null, Modifier.size(20.dp),
+                painterResource(if (trimming) R.drawable.ic_check else R.drawable.ic_fast_forward), null, Modifier.size(20.dp),
                 MaterialTheme.colorScheme.primary,
             )
             Text(stringResource(R.string.trim_silence), style = MaterialTheme.typography.labelLarge)
         }
         Text(
-            savingLabel(controls), Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            if (controls.casting) stringResource(R.string.trim_only_here) else savingLabel(controls), Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp), MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
         )
     }

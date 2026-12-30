@@ -1,13 +1,25 @@
 package io.github.pahwaranger.podcasts
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.room.Room
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.download.DownloadJobs
 import io.github.pahwaranger.podcasts.download.RegularCheck
+import io.github.pahwaranger.podcasts.playback.Casting
+import io.github.pahwaranger.podcasts.playback.HandOver
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
+import io.github.pahwaranger.podcasts.playback.Speaker
 import io.github.pahwaranger.podcasts.watch.Peer
 import io.github.pahwaranger.podcasts.watch.Wire
 import java.io.File
@@ -20,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -39,6 +52,7 @@ class TestApp : PodcastsApp() {
     override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })
 
     public override val wire = FakeWire()
+    override val casting = FakeCasting()
 
     /** Simulated Android can't decode audio. This is what the emulator finds in the sample episodes. */
     override val silenceIn: suspend (File, (Float) -> Unit) -> Long = { _, _ -> 427_000 }
@@ -61,6 +75,29 @@ class FakeWire : Wire {
     override fun item(path: String) = items.map { it[path] }.distinctUntilChanged()
     override suspend fun put(path: String, bytes: ByteArray) = items.update { it + (path to bytes) }
     override suspend fun ask(bytes: ByteArray): ByteArray? = null
+}
+
+/** Lets a test say what the speaker does. The button looks like Google's, which draws nothing without Google Play services. */
+class FakeCasting : Casting {
+    override val speaker = MutableStateFlow<Speaker?>(null)
+    override val finished = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    override val lost = MutableSharedFlow<Speaker>(extraBufferCapacity = 1)
+    lateinit var handOver: (HandOver) -> Unit
+
+    override fun start() = Unit
+    override fun stop() { speaker.value = null }
+
+    override fun join(phone: ExoPlayer, handOver: (HandOver) -> Unit): Player {
+        this.handOver = handOver
+        return phone
+    }
+
+    @Composable override fun Button(modifier: Modifier) {
+        val speaker by speaker.collectAsState()
+        val icon = if (speaker?.connected == true) androidx.media3.cast.R.drawable.media_route_button_connected
+        else androidx.media3.cast.R.drawable.media_route_button_disconnected
+        IconButton(onClick = {}, modifier) { Icon(painterResource(icon), "Cast") }
+    }
 }
 
 /** Downloads straight away, as if there were always a connection. */

@@ -39,6 +39,15 @@ with `adb pair` and `adb connect`, and run `adb install -r wear/build/outputs/ap
 
 The tests stand in for the other device, so try a change to the connection, charging or headphones on a real watch and phone.
 
+## Casting
+
+The Cast button plays on speakers and TVs through Google's Default Media Receiver, which needs no server or sign-up. The
+speaker streams the episode itself, so it can't use downloads, trim silence or go faster than 2x. Shows can send it a copy with
+other adverts than the download has, so the app looks up the address of its own copy and sends that. `Casting.kt` holds what the app
+adds to Media3's `CastPlayer`: whether an episode ended or failed, and what the phone does when the connection breaks.
+
+The tests stand in for the speaker, so try a change to casting with a real one. An emulator can't find speakers.
+
 ## Android Auto
 
 A car lists an app that didn't come from the Play Store only after you allow it once: in Android Auto's settings on the

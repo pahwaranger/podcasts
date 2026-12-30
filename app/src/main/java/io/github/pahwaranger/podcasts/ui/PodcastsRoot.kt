@@ -76,6 +76,7 @@ import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
+import io.github.pahwaranger.podcasts.playback.FASTEST_ON_SPEAKER
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -114,6 +115,7 @@ fun PodcastsRoot(
     val queue by model.queue.collectAsStateWithLifecycle()
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
+    val speaker by model.casting.speaker.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -163,6 +165,9 @@ fun PodcastsRoot(
                 is Message.HistoryCleared -> resources.getString(R.string.history_cleared)
                 is Message.Exported -> resources.getQuantityString(R.plurals.exported, message.shows, message.shows)
                 Message.ExportFailed -> resources.getString(R.string.export_failed)
+                is Message.SpeakerLost -> if (message.positionMs == null) resources.getString(R.string.speaker_lost, message.name)
+                else resources.getString(R.string.speaker_lost_at, message.name, clock(message.positionMs))
+                is Message.SpeakerUnreachable -> resources.getString(R.string.speaker_unreachable, message.name)
             }
             val undoable = message is Message.Unsubscribed || message is Message.AddedToQueue ||
                 message is Message.RemovedFromQueue || message is Message.RemovedDownloads ||
@@ -262,7 +267,7 @@ fun PodcastsRoot(
         bottomBar = {
             Column {
                 nowPlaying?.let { now ->
-                    MiniPlayer(now, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
+                    MiniPlayer(now, speaker, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     NavigationBarItem(
@@ -319,6 +324,7 @@ fun PodcastsRoot(
                         onEpisode = openEpisode,
                         onUnplayed = { model.markPlayed(it, false) },
                         onShowCompleted = { model.settings.showCompleted.set(true) },
+                        castButton = { CastButton(model.casting, speaker) },
                     )
                 }
                 page(QUEUE) {
@@ -435,6 +441,9 @@ fun PodcastsRoot(
         ) {
             PlayerContent(
                 current,
+                speaker,
+                castButton = { CastButton(model.casting, speaker) },
+                onPlayHere = { model.playOnPhone(current.row.episode.id) },
                 onToggle = { model.togglePlay(current.row.episode.id) },
                 onBack = model::skipBack,
                 onForward = model::skipForward,
@@ -495,8 +504,9 @@ private fun playerControls(model: PodcastsViewModel, download: Download?, onMore
     val trimSilence by settings.trimSilence.flow.collectAsStateWithLifecycle()
     val sleep by timer.state.collectAsStateWithLifecycle()
     val measuring by model.measuring.collectAsStateWithLifecycle()
+    val casting = model.casting.speaker.collectAsStateWithLifecycle().value?.connected == true
     return PlayerControls(
-        skipBack, skipForward, speed, trimSilence, download, measuring[download?.episodeId], sleep, timer.clock,
+        skipBack, skipForward, if (casting) speed.coerceAtMost(FASTEST_ON_SPEAKER) else speed, casting, trimSilence, download, measuring[download?.episodeId], sleep, timer.clock,
         onSpeed = settings.speed::set,
         onTrimSilence = settings.trimSilence::set,
         onSleepAfter = timer::start,

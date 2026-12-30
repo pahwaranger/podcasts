@@ -23,6 +23,7 @@ import io.github.pahwaranger.podcasts.download.Downloads
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.NotASubscriptionListException
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
+import io.github.pahwaranger.podcasts.playback.Casting
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.SleepTimer
@@ -96,6 +97,10 @@ sealed interface Message {
     data class HistoryCleared(val before: Long) : Message
     data class Exported(val shows: Int) : Message
     data object ExportFailed : Message
+
+    /** Playback has stopped on the phone at [positionMs], if there was any. */
+    data class SpeakerLost(val name: String, val positionMs: Long?) : Message
+    data class SpeakerUnreachable(val name: String) : Message
 }
 
 /** Which downloads to remove at once. */
@@ -114,6 +119,7 @@ class PodcastsViewModel(
     val sleepTimer: SleepTimer,
     /** Whether you have a watch with the app on it. */
     val hasWatch: StateFlow<Boolean>,
+    val casting: Casting,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
@@ -186,6 +192,24 @@ class PodcastsViewModel(
     val messages = _messages.receiveAsFlow()
 
     private var refreshedAt = 0L
+
+    init {
+        viewModelScope.launch {
+            casting.lost.collect { speaker ->
+                val place = playback.state.value.takeIf { it.episodeId != null }?.positionMs
+                _messages.send(if (speaker.connected) Message.SpeakerLost(speaker.name, place) else Message.SpeakerUnreachable(speaker.name))
+            }
+        }
+    }
+
+    /** Leaves the speaker and plays here instead. */
+    fun playOnPhone(episodeId: Long) {
+        viewModelScope.launch {
+            casting.stop()
+            casting.speaker.first { it == null }
+            playback.play(episodeId)
+        }
+    }
 
     fun openRssDialog() { rssDialog.value = RssDialog.Open() }
 
@@ -477,7 +501,7 @@ class PodcastsViewModel(
                 val app = this[APPLICATION_KEY] as PodcastsApp
                 PodcastsViewModel(
                     app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer,
-                    app.watch.hasWatch,
+                    app.watch.hasWatch, app.casting,
                 )
             }
         }

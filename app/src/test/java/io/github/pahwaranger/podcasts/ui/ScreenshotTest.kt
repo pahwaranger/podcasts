@@ -34,6 +34,8 @@ import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.playback.PlaybackState
+import io.github.pahwaranger.podcasts.playback.Speaker
 import io.github.pahwaranger.podcasts.watch.Peer
 import java.time.Instant
 import java.time.ZoneOffset
@@ -282,6 +284,34 @@ class ScreenshotTest {
         shoot("player-in-use", waitFor = "Subscriptions") { openPlayer("Forward 10 seconds") }
     }
 
+    @Test fun playerConnecting() { subscribe(); shoot("player-connecting", waitFor = "Subscriptions") { cast(connected = false); openPlayer() } }
+
+    @Test fun playerCasting() { subscribe(); shoot("player-casting", waitFor = "Subscriptions") { cast(); openPlayer() } }
+
+    @Test fun playerCastingDark() { subscribe(); shoot("player-casting-dark", dark = true, waitFor = "Subscriptions") { cast(); openPlayer() } }
+
+    @Test fun playerCastingFailed() { subscribe(); shoot("player-casting-failed", waitFor = "Subscriptions") { cast(failed = true); openPlayer() } }
+
+    @Test fun playerCastingLargeText() { subscribe(); shoot("player-casting-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { cast(); openPlayer() } }
+
+    @Test fun homeCasting() { subscribe(); shoot("home-casting", waitFor = "Subscriptions") { cast() } }
+
+    @Test fun homeSpeakerLost() {
+        subscribe()
+        shoot("home-speaker-lost", waitFor = "Subscriptions") {
+            app.playback.state.value = PlaybackState(id("The lighthouse"), positionMs = 17 * 60_000 + 42_000, durationMs = 74 * 60_000)
+            app.casting.lost.tryEmit(Speaker("Living Room speaker"))
+            await("Lost Living Room speaker. Paused on this phone at 17:42.")
+        }
+    }
+
+    @Test fun speedCasting() { subscribe(); shoot("speed-casting", waitFor = "Subscriptions") { cast(); openSpeed() } }
+
+    private fun cast(connected: Boolean = true, failed: Boolean = false) {
+        app.casting.speaker.value = Speaker("Living Room speaker", connected, failed)
+        compose.waitForIdle()
+    }
+
     @Test fun homeCompact() { compact(); shoot("home-compact", waitFor = "Subscriptions") { download("Why your bread") } }
 
     @Test fun homeCompactDark() { compact(); shoot("home-compact-dark", dark = true, waitFor = "Subscriptions") { download("Why your bread") } }
@@ -468,7 +498,7 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch)
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch, app.casting)
         val explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)

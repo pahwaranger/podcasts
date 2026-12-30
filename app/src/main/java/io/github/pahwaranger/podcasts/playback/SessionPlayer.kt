@@ -25,13 +25,28 @@ class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : Forwar
             invalidateState()
         }
 
+    private var backMs = C.DEFAULT_SEEK_BACK_INCREMENT_MS
+    private var forwardMs = C.DEFAULT_SEEK_FORWARD_INCREMENT_MS
+
+    /** How far the skip buttons go. Kept here because a speaker's own can't be changed. */
+    fun setSkips(back: Long, forward: Long) {
+        backMs = back
+        forwardMs = forward
+        invalidateState()
+    }
+
+    private fun skip(ms: Long) {
+        val end = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        player.seekTo((player.currentPosition + ms).coerceIn(0, end))
+    }
+
     private fun upNext(): List<MediaItem> {
         val current = player.currentMediaItem ?: return emptyList()
         return queue.filter { it.mediaId != current.mediaId }
     }
 
     override fun getState(): State {
-        val state = super.getState()
+        val state = super.getState().buildUpon().setSeekBackIncrementMs(backMs).setSeekForwardIncrementMs(forwardMs).build()
         val playing = state.playlist.singleOrNull() ?: return state
         val commands = state.availableCommands.buildUpon()
             .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build()
@@ -41,8 +56,8 @@ class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : Forwar
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT -> player.seekForward()
-            Player.COMMAND_SEEK_TO_PREVIOUS -> player.seekBack()
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_FORWARD -> skip(forwardMs)
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_BACK -> skip(-backMs)
             Player.COMMAND_SEEK_TO_MEDIA_ITEM -> when {
                 mediaItemIndex > 0 -> upNext().getOrNull(mediaItemIndex - 1)?.let { onPick(it.mediaId.toLong()) }
                 // Choosing the episode that is playing from the list must not start it over.

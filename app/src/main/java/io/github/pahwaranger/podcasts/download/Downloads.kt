@@ -12,17 +12,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Keeps episodes on the phone. The database lists what should be here, and [DownloadJobs] decides when to fetch it.
  */
 class Downloads(
     private val dao: PodcastDao,
-    http: OkHttpClient,
+    private val http: OkHttpClient,
     folder: File,
     private val settings: Settings,
     private val jobs: DownloadJobs,
@@ -40,6 +43,25 @@ class Downloads(
 
     /** The downloaded audio, or null if it isn't on the phone. */
     fun file(episodeId: Long): File? = files.file(episodeId)
+
+    /**
+     * Where a server leads this app for an episode's audio, or null if that can't be found out soon.
+     *
+     * Many shows choose the copy, with or without adverts, by which app asks. At this address anyone gets the copy that is downloaded.
+     */
+    suspend fun copy(audioUrl: String): String? = withTimeoutOrNull(3_000) {
+        runInterruptible(Dispatchers.IO) {
+            try {
+                http.newCall(Request.Builder().url(audioUrl).header("Accept-Encoding", "identity").build()).execute().use { response ->
+                    response.request.url.toString().takeIf { response.isSuccessful && response.body.contentType()?.subtype != "html" }
+                }
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
 
     /** Downloads episodes, on any connection unless [wifiOnly]. Also tries again after a failure. */
     suspend fun add(episodeIds: List<Long>, wifiOnly: Boolean = false) {

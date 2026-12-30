@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,11 +21,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -48,9 +51,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.playback.Casting
+import io.github.pahwaranger.podcasts.playback.Speaker
 
 @Composable
-fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit) {
+fun MiniPlayer(now: NowPlaying, speaker: Speaker?, onOpen: () -> Unit, onToggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh).testTag("mini-player")) {
         Row(Modifier.height(57.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -62,12 +67,22 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Artwork(now.row.showImageUrl, 40.dp, corner = 4.dp)
-                Text(
-                    now.row.episode.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column {
+                    Text(
+                        now.row.episode.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (speaker != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val label = speakerLabel(speaker)
+                        if (speaker.connected) Icon(painterResource(R.drawable.ic_cast_connected), null, Modifier.size(14.dp), colors.primary)
+                        Text(
+                            if (speaker.connected) speaker.name else label, Modifier.semantics { contentDescription = label },
+                            style = MaterialTheme.typography.bodySmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             IconAction(
                 if (now.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
@@ -81,9 +96,26 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit) {
     }
 }
 
+/** Where it plays, or tries to. */
+@Composable
+private fun speakerLabel(speaker: Speaker) =
+    stringResource(if (speaker.connected) R.string.casting_to else R.string.connecting_to, speaker.name)
+
+/** Blue while you cast, and pale until the speaker answers. */
+@Composable
+fun CastButton(casting: Casting, speaker: Speaker?) {
+    val color = if (speaker == null) LocalContentColor.current else MaterialTheme.colorScheme.primary
+    CompositionLocalProvider(LocalContentColor provides color) {
+        casting.Button(Modifier.alpha(if (speaker?.connected == false) 0.5f else 1f))
+    }
+}
+
 @Composable
 fun PlayerContent(
     now: NowPlaying,
+    speaker: Speaker?,
+    castButton: @Composable () -> Unit,
+    onPlayHere: () -> Unit,
     onToggle: () -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
@@ -114,12 +146,21 @@ fun PlayerContent(
                 style = type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             )
             Text(
-                if (now.failed) stringResource(R.string.cant_play) else now.row.showTitle,
+                when {
+                    speaker?.failed == true -> stringResource(R.string.speaker_cant_play, speaker.name)
+                    now.failed -> stringResource(R.string.cant_play)
+                    else -> now.row.showTitle
+                },
                 Modifier.clickable(onClick = onShow).padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 12.dp),
-                style = type.bodyMedium, color = if (now.failed) MaterialTheme.colorScheme.error else muted,
+                style = type.bodyMedium, color = if (now.failed || speaker?.failed == true) MaterialTheme.colorScheme.error else muted,
                 textAlign = TextAlign.Center,
             )
-            Scrubber(now, onSeek)
+            if (speaker?.failed == true) OutlinedButton(onPlayHere, shape = RoundedCornerShape(8.dp)) { Text(stringResource(R.string.play_on_phone)) }
+            else if (speaker != null) Text(
+                speakerLabel(speaker), Modifier.padding(start = 36.dp, end = 36.dp, bottom = 4.dp), style = type.titleSmall,
+                color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+            )
+            Scrubber(if (speaker?.connected == true) now.copy(onPhone = 0f) else now, onSeek)
             Row(
                 Modifier.padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,8 +180,8 @@ fun PlayerContent(
                     val icon = if (forward == 10) R.drawable.ic_forward_10 else R.drawable.ic_forward_30
                     Icon(painterResource(icon), stringResource(R.string.skip_forward_by, forward), Modifier.size(32.dp))
                 }
-                // Keeps the play button in the middle.
-                Spacer(Modifier.size(48.dp))
+                // Takes its space even when this phone can't cast, which keeps the play button in the middle.
+                Box(Modifier.size(48.dp)) { castButton() }
             }
         }
         when (panel) {

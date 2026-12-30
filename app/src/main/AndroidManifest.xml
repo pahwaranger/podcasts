@@ -71,6 +71,9 @@
             </intent-filter>
         </service>
 
+        <!-- Lets you change the speaker from Android's own media controls. -->
+        <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" />
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">

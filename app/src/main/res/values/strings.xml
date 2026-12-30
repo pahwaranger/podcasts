@@ -79,6 +79,14 @@
     <string name="position">Position</string>
     <string name="has_new">%1$s, new episodes</string>
     <string name="cant_play">Couldn’t play this episode. Check your connection, then try again.</string>
+    <string name="casting_to">Casting to %1$s</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="speaker_cant_play">%1$s can’t play this episode</string>
+    <string name="play_on_phone">Play on this phone</string>
+    <string name="speaker_lost">Lost %1$s</string>
+    <string name="speaker_lost_at">Lost %1$s. Paused on this phone at %2$s.</string>
+    <string name="speaker_unreachable">Couldn’t connect to %1$s</string>
+    <string name="trim_only_here">Trim silence works only on this phone</string>
     <plurals name="hours_ago">
         <item quantity="one">%1$d hour ago</item>
         <item quantity="other">%1$d hours ago</item>

@@ -30,6 +30,14 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Show page, automatic](show-automatic.png) | ![Show page, played episodes](show-played.png) | ![Auto Downloading, all podcasts](auto-downloading-all.png) |
 
+| Casting | Connecting | Speaker can't play it | Speed while casting |
+| --- | --- | --- | --- |
+| ![Casting](player-casting.png) | ![Connecting](player-connecting.png) | ![Speaker can't play it](player-casting-failed.png) | ![Speed while casting](speed-casting.png) |
+
+| Home while casting | Speaker lost | Casting, dark | Casting, large text |
+| --- | --- | --- | --- |
+| ![Home while casting](home-casting.png) | ![Speaker lost](home-speaker-lost.png) | ![Casting, dark](player-casting-dark.png) | ![Casting, large text](player-casting-large-text.png) |
+
 | Downloads menu | Settings | Auto Downloading | Empty queue |
 | --- | --- | --- | --- |
 | ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
