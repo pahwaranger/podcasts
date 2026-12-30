@@ -31,8 +31,9 @@ import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 
 /**
  * One episode in the compact layout. Pressing and holding it opens the menu, which has the buttons that don't fit.
- * [show] is null on the show's own page. The queue has a [handle] in place of its button. A completed episode on its show's
- * page or in a search has [onUnplayed] in place of both buttons. One in History keeps them, and only looks [done].
+ * [show] is null on the show's own page. The queue has a [handle], and the download button in place of its own. A completed
+ * episode on its show's page or in a search has [onUnplayed] in place of both buttons. One in History keeps them, and only
+ * looks [done].
  * [onDownloads], the buttons remove the download and queue the episode, and the first also shows how the download is going.
  */
 @Composable
@@ -72,7 +73,7 @@ fun EpisodeRow(
             QueueButton(episode, status, Modifier.width(46.dp))
             return@Row
         }
-        if (handle == null) QueueButton(episode, status, Modifier.width(42.dp))
+        if (handle == null) QueueButton(episode, status, Modifier.width(42.dp)) else DownloadButton(episode, status, Modifier.width(42.dp))
         val play = playAction(episode, status.playing)
         IconButton(status.onToggle, Modifier.width(46.dp).semantics { contentDescription = play }) {
             // The replay arrow has no circle around it, so it is the size of the queue button's icon.

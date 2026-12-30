@@ -337,6 +337,7 @@ fun PodcastsRoot(
                         onReorder = model::reorderQueue,
                         onClearQueue = model::clearQueue,
                         onClearHistory = model::clearHistory,
+                        onShow = openShow,
                         onEpisode = openEpisode,
                     )
                 }

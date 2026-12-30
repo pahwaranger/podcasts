@@ -165,6 +165,10 @@ class ScreenshotTest {
 
     @Test fun queueLargeText() { subscribe(); shoot("queue-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openQueue() } }
 
+    @Test fun queuePlaying() { subscribe(); shoot("queue-playing", waitFor = "Subscriptions") { openQueue(); play() } }
+
+    @Test fun queuePlayingCompact() { compact(); shoot("queue-playing-compact", waitFor = "Subscriptions") { openQueue(); play() } }
+
     @Test fun queueMidDrag() {
         subscribe()
         shoot("queue-dragging", waitFor = "Subscriptions") {
@@ -475,6 +479,11 @@ class ScreenshotTest {
         }
         click("Queue")
         await("Why your bread costs more")
+    }
+
+    private fun play() {
+        app.playback.state.value = PlaybackState(id("The lighthouse"), playing = true, positionMs = 17 * 60_000, durationMs = 74 * 60_000)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("winter, Playing", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** One of each kind: loading, held back, failed, here, and played. */

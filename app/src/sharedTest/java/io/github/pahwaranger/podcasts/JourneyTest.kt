@@ -402,7 +402,7 @@ class JourneyTest {
         see(hasContentDescription("Play Lisbon", substring = true))
 
         tap(hasText("Queue"))
-        see("Now playing")
+        see(hasContentDescription("Now playing"))
         waitFor("both, the last one first") {
             val rows = compose.onAllNodes(hasContentDescription("Options for", substring = true)).fetchSemanticsNodes()
             rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first() } ==
@@ -661,7 +661,7 @@ class JourneyTest {
         waitForOrder("Vienna", "Oslo", "Beans")
         compose.onNode(hasContentDescription("Reorder Beans")).performTouchInput {
             down(center)
-            repeat(20) { moveBy(Offset(0f, -13.dp.toPx())) }
+            repeat(20) { moveBy(Offset(0f, -20.dp.toPx())) }
             up()
         }
         waitForOrder("Beans", "Vienna", "Oslo")
@@ -682,7 +682,7 @@ class JourneyTest {
         tap(inPlayer("Pause"))
         tap(inPlayer("Queue"))
         // What is playing comes first, and not again among what is next.
-        see("Now playing")
+        see(hasContentDescription("Now playing"))
         see(hasContentDescription("Options for Vienna"))
         waitForOrder("Oslo")
         // What you finished is further down.

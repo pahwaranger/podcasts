@@ -1,6 +1,14 @@
 package io.github.pahwaranger.podcasts.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -40,6 +48,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -52,7 +63,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Download
@@ -76,6 +89,7 @@ fun QueueScreen(
     onReorder: (List<Long>) -> Unit,
     onClearQueue: () -> Unit,
     onClearHistory: () -> Unit,
+    onShow: (feedUrl: String) -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
     // Each episode has one place on the page, although what is playing can be in the queue and is always in the history.
@@ -108,20 +122,14 @@ fun QueueScreen(
             }
         }
         val rows = order.arrange(next) { it.episode.id }
-        val label = @Composable { row: EpisodeWithShow -> ageLabel(row.episode.publishedAt, now, actions.compact).orEmpty() }
         LazyColumn(Modifier.fillMaxSize().testTag("queue"), list) {
             // Always there, even if empty. The list would otherwise keep its place, and leave what starts playing above the top.
             item(key = "now-playing") {
-                if (playing != null) Column {
-                    Section(R.string.now_playing, SECTION)
-                    val id = playing.episode.id
-                    ListedCard(
-                        playing, label(playing), actions.status(id), { onEpisode(id) },
-                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
-                    ) { Spacer(Modifier.width(16.dp)) }
-                }
+                if (playing != null) QueueCard(
+                    playing, actions, now, onShow, onEpisode, Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
+                    nowPlaying = true,
+                ) { Listening(actions.status(playing.episode.id).playing) }
             }
-            item(key = "up-next") { Section(R.string.up_next, SECTION) }
             items(rows, key = { it.episode.id }) { row ->
                 val id = row.episode.id
                 val held = order.dragged == id
@@ -130,13 +138,11 @@ fun QueueScreen(
                 } else {
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 }
-                ListedCard(
-                    row, label(row), actions.status(id), { onEpisode(id) }, modifier.background(MaterialTheme.colorScheme.surface),
-                ) {
+                QueueCard(row, actions, now, onShow, onEpisode, modifier.background(MaterialTheme.colorScheme.surface)) {
                     Handle(row.episode.title, id, order, rows.map { it.episode.id }, reorder)
                 }
             }
-            if (rows.isEmpty()) item(key = "nothing-queued") { Note(R.string.queue_empty) }
+            if (rows.isEmpty()) item(key = "nothing-queued") { Note(R.string.queue_empty, top = 18.dp) }
             item(key = HISTORY_HEADING) {
                 HistoryHeading(showHistory) {
                     onShowHistory(!showHistory)
@@ -145,11 +151,11 @@ fun QueueScreen(
             }
             if (showHistory && past != null) {
                 items(past, key = { it.episode.id }) { row ->
-                    val id = row.episode.id
                     val done = row.episode.played
-                    ListedCard(
-                        row, dayLabel(row.episode.lastPlayedAt ?: 0, now), actions.status(id), { onEpisode(id) },
-                        Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done,
+                    QueueCard(
+                        row, actions, now, onShow, onEpisode,
+                        Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface),
+                        label = dayLabel(row.episode.lastPlayedAt ?: 0, now), done = done,
                     )
                 }
                 if (past.isEmpty()) item(key = "no-history") { Note(R.string.history_empty) }
@@ -158,10 +164,25 @@ fun QueueScreen(
     }
 }
 
-private val SECTION = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+/** An episode as it looks on Home, with the line below it. */
+@Composable
+private fun QueueCard(
+    row: EpisodeWithShow, actions: EpisodeActions, now: Long, onShow: (String) -> Unit, onEpisode: (Long) -> Unit, modifier: Modifier,
+    label: String? = null, done: Boolean = false, line: Boolean = true, nowPlaying: Boolean = false,
+    handle: (@Composable () -> Unit)? = null,
+) {
+    val id = row.episode.id
+    Column(modifier.fillMaxWidth()) {
+        EpisodeLayout(
+            row, actions.status(id), now, { onShow(row.showFeedUrl) }, { onEpisode(id) },
+            label = label, done = done, nowPlaying = nowPlaying, handle = handle,
+        )
+        if (line) EpisodeDivider(done)
+    }
+}
 
-/** What is playing, and the title of the queue. */
-private const val ABOVE_QUEUE = 2
+/** What is playing. */
+private const val ABOVE_QUEUE = 1
 
 private const val HISTORY_HEADING = "history"
 
@@ -193,10 +214,41 @@ private suspend fun LazyListState.makeRoomBelow(heading: String) {
 
 /** Stands in for the rows of a part that has none. */
 @Composable
-private fun Note(text: Int) = Text(
-    stringResource(text), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+private fun Note(text: Int, top: Dp = 4.dp) = Text(
+    stringResource(text), Modifier.padding(start = 16.dp, end = 16.dp, top = top, bottom = 18.dp),
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
+
+/** Bars that move with the sound, where the other rows have their handle: this one always comes first. They rest while paused. */
+@Composable
+private fun Listening(playing: Boolean) {
+    val label = stringResource(R.string.now_playing)
+    val color = MaterialTheme.colorScheme.primary
+    val swing by animateFloatAsState(if (playing) 1f else 0f, tween(300), label = "swing")
+    // They keep moving until they have come to rest.
+    val bars = if (playing || swing > 0f) {
+        val sound = rememberInfiniteTransition(label = "listening")
+        BARS.map {
+            sound.animateFloat(it.from, it.to, infiniteRepeatable(tween(it.millis, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bar")
+        }
+    } else null
+    Box(Modifier.padding(start = 4.dp).size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(20.dp)) {
+            val width = 3.5.dp.toPx()
+            val gap = (size.width - width * BARS.size) / (BARS.size - 1)
+            BARS.forEachIndexed { i, bar ->
+                val height = size.height * lerp(bar.rest, bars?.get(i)?.value ?: bar.from, swing)
+                drawRoundRect(color, Offset(i * (width + gap), size.height - height), Size(width, height), CornerRadius(1.dp.toPx()))
+            }
+        }
+    }
+}
+
+/** How tall a bar is while paused, and between what heights it moves, in [millis]. */
+private class Bar(val rest: Float, val from: Float, val to: Float, val millis: Int)
+
+/** No two keep time with each other. */
+private val BARS = listOf(Bar(0.3f, 0.45f, 1f, 430), Bar(0.55f, 0.95f, 0.3f, 520), Bar(0.4f, 0.6f, 0.2f, 370), Bar(0.25f, 0.8f, 0.35f, 610))
 
 /** Drags the row. Screen readers get "Move up" and "Move down" instead. */
 @Composable
@@ -358,7 +410,7 @@ fun DownloadsScreen(
                 val done = row.episode.played && !status.playing
                 ListedCard(
                     row, label.orEmpty(), status, { onEpisode(row.episode.id) },
-                    Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done, onDownloads = true,
+                    Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done,
                 )
             }
         }
@@ -382,32 +434,28 @@ private fun downloadLabel(download: Download, loading: Boolean): String? = when 
 @Composable
 private fun ListedCard(
     row: EpisodeWithShow, label: String, status: EpisodeStatus, onOpen: () -> Unit, modifier: Modifier = Modifier,
-    done: Boolean = false, line: Boolean = true, onDownloads: Boolean = false, handle: (@Composable () -> Unit)? = null,
+    done: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, handle, done = done, onDownloads = onDownloads)
-        else Row(verticalAlignment = Alignment.CenterVertically) {
-            handle?.invoke()
-            val start = if (handle == null) 16.dp else 0.dp
-            Column(Modifier.weight(1f).padding(bottom = 10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = start, end = 16.dp, top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
-                    Column {
-                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            row.episode.title, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, done = done, onDownloads = true)
+        else Column(Modifier.padding(bottom = 10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
+                Column {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        row.episode.title, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                EpisodeButtons(row.episode, status, Modifier.padding(start = start, end = 8.dp, top = 8.dp), onDownloads = onDownloads)
             }
+            EpisodeButtons(row.episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), onDownloads = true)
         }
-        if (line) EpisodeDivider(done)
+        EpisodeDivider(done)
     }
 }
 

@@ -168,18 +168,34 @@ fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.s
 fun EpisodeCard(
     row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit, onUnplayed: (() -> Unit)? = null,
 ) {
-    val episode = row.episode
-    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
+    val unplay = onUnplayed.takeIf { row.episode.played && !status.playing }
     val done = unplay != null
     Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
         EpisodeDivider(done)
-        if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row, onUnplayed = unplay)
-            return@Column
-        }
-        Column(Modifier.padding(bottom = 10.dp)) {
+        EpisodeLayout(row, status, now, onShow, onOpen, unplay)
+    }
+}
+
+/**
+ * What an episode looks like on Home and in the queue. The queue adds a [handle] on the left. What is [nowPlaying] there
+ * has a sign that it plays in that place, and no queue button, because it plays already.
+ * History says when it was played, as its [label], instead of when it came out, and keeps the buttons of what is [done].
+ */
+@Composable
+fun EpisodeLayout(
+    row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit, unplay: (() -> Unit)? = null,
+    label: String? = null, done: Boolean = unplay != null, nowPlaying: Boolean = false, handle: (@Composable () -> Unit)? = null,
+) {
+    val episode = row.episode
+    if (status.compact) {
+        val age = label ?: ageLabel(episode.publishedAt, now, short = true)
+        EpisodeRow(episode, status, age, onOpen, row, handle, unplay, done)
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        handle?.invoke()
+        val start = if (handle == null) 16.dp else 0.dp
+        Column(Modifier.weight(1f).padding(bottom = 10.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onShow).padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 7.dp),
+                Modifier.fillMaxWidth().clickable(onClick = onShow).padding(start = start, end = 16.dp, top = 17.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
@@ -189,11 +205,12 @@ fun EpisodeCard(
                         row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    AgeAndLength(episode, now, done)
+                    if (label == null) AgeAndLength(episode, now, done = unplay != null)
+                    else Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp), episodeInk(done))
-            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = start, end = 16.dp, top = 7.dp), episodeInk(done))
+            EpisodeButtons(episode, status, Modifier.padding(start = start, end = 8.dp, top = 9.dp), unplay, canQueue = !nowPlaying)
         }
     }
 }

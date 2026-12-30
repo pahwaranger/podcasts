@@ -75,13 +75,14 @@ private val CLOSE = 39.dp
 @Composable
 fun EpisodeButtons(
     episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null, onDownloads: Boolean = false,
+    canQueue: Boolean = true,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (unplay != null) {
             DonePill(episode, unplay)
         } else {
             PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
-            QueueButton(episode, status, Modifier.width(CLOSE))
+            if (canQueue) QueueButton(episode, status, Modifier.width(CLOSE))
             DownloadButton(episode, status, Modifier.width(CLOSE), onDownloads)
         }
         Spacer(Modifier.weight(1f))
