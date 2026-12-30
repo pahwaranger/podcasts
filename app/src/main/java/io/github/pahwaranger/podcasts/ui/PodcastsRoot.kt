@@ -69,6 +69,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.PodcastsApp
 import io.github.pahwaranger.podcasts.R
@@ -118,6 +119,7 @@ fun PodcastsRoot(
     val downloaded by model.downloaded.collectAsStateWithLifecycle()
     val heard by model.heard.collectAsStateWithLifecycle()
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
+    val covers by model.settings.covers.flow.collectAsStateWithLifecycle()
     val speaker by model.casting.speaker.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
@@ -248,6 +250,7 @@ fun PodcastsRoot(
         onDownload = model::toggleDownload,
         onMenu = { episodeMenu = it },
         compact = layout == Layout.COMPACT,
+        episodeCovers = covers == Covers.EPISODE,
     )
     val found = FoundActions(
         subscribed = subscribed,

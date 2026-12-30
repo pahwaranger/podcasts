@@ -189,7 +189,7 @@ fun EpisodeLayout(
     val episode = row.episode
     if (status.compact) {
         val age = label ?: ageLabel(episode.publishedAt, now, short = true)
-        EpisodeRow(episode, status, age, onOpen, row, handle, unplay, done)
+        EpisodeRow(episode, status, age, onOpen, row.cover(status.episodeCovers), row.showTitle, handle, unplay, done)
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         handle?.invoke()
         val start = if (handle == null) 16.dp else 0.dp
@@ -199,7 +199,7 @@ fun EpisodeLayout(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
+                Artwork(row.cover(status.episodeCovers), 36.dp, Modifier.completedFade(done), corner = 4.dp)
                 Column {
                     Text(
                         row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
@@ -216,22 +216,29 @@ fun EpisodeLayout(
 }
 
 /**
- * One episode on its own show's page, where naming the show again would be noise.
+ * One episode on its own show's page, where naming the show again would be noise. It has its own cover, or else the show's.
  * A completed one looks finished and keeps its buttons, as in History.
  */
 @Composable
-fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
+fun CatalogueCard(episode: Episode, showCover: String?, status: EpisodeStatus, now: Long, onOpen: () -> Unit) {
     val done = episode.played && !status.playing
+    val cover = episode.imageUrl ?: showCover
     Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
         EpisodeDivider(done)
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, done = done)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, cover, done = done)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
-            Column(Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
-                AgeAndLength(episode, now, done = false)
-                EpisodeText(episode, ink = episodeInk(done))
+            Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 17.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Artwork(cover, 56.dp, Modifier.completedFade(done), corner = 4.dp)
+                    Column {
+                        AgeAndLength(episode, now, done = false)
+                        EpisodeTitle(episode, episodeInk(done))
+                    }
+                }
+                EpisodeNotes(episode, Modifier.padding(top = 7.dp), episodeInk(done))
             }
             EpisodeButtons(episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
@@ -250,18 +257,19 @@ private fun AgeAndLength(episode: Episode, now: Long, done: Boolean) {
 @Composable
 private fun EpisodeText(episode: Episode, modifier: Modifier = Modifier, ink: Color = Color.Unspecified) {
     Column(modifier.fillMaxWidth()) {
-        Text(episode.title, color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (episode.summary.isNotEmpty()) {
-            Text(
-                episode.summary,
-                Modifier.padding(top = 1.dp),
-                color = ink,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        EpisodeTitle(episode, ink)
+        EpisodeNotes(episode, Modifier.padding(top = 1.dp), ink)
     }
+}
+
+@Composable
+private fun EpisodeTitle(episode: Episode, ink: Color) =
+    Text(episode.title, color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+@Composable
+private fun EpisodeNotes(episode: Episode, modifier: Modifier, ink: Color) {
+    if (episode.summary.isEmpty()) return
+    Text(episode.summary, modifier, ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** The words of an episode step back once it is completed. */

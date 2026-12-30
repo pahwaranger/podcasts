@@ -32,11 +32,15 @@ data class FoundEpisode(
     val publishedAt: Long,
     val durationMs: Long?,
     val showTitle: String,
+    /** The show's cover, if it is known. The directory gives an episode only its own. */
     val showImageUrl: String?,
+    val imageUrl: String? = null,
+    /** The directory's id for the show. */
+    val showId: Long = 0,
 ) {
     fun toEpisode() = Episode(
         showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(300),
-        audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs,
+        audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs, imageUrl = imageUrl,
     )
 
     /** As a list shows it, with your place in it if it is [stored]. */
@@ -103,10 +107,23 @@ class PodcastDirectory(
                     null
                 }
             }
-            val found = Found(shows.await().shows, episodes.await().orEmpty())
+            val found = withShowCovers(Found(shows.await().shows, episodes.await().orEmpty()))
             if (episodes.await() != null) answers[term] = found
             found
         }
+    }
+
+    /** Looks up the covers of the shows that the episodes belong to. Without them, the episodes' own will do. */
+    private suspend fun withShowCovers(found: Found): Found {
+        val covers = found.shows.associateTo(mutableMapOf()) { it.feedUrl to it.imageUrl }
+        val missing = found.episodes.filter { it.feedUrl !in covers && it.showId > 0 }.map { it.showId }.distinct()
+        if (missing.isNotEmpty()) {
+            try {
+                read(lookup(missing).build()).shows.associateTo(covers) { it.feedUrl to it.imageUrl }
+            } catch (_: IOException) {
+            }
+        }
+        return found.copy(episodes = found.episodes.map { it.copy(showImageUrl = covers[it.feedUrl]) })
     }
 
     /** What is popular in this country: the shows in chart order, and the latest episode of each. */
@@ -119,15 +136,16 @@ class PodcastDirectory(
     suspend fun more(popular: Popular): Popular {
         val ids = popular.left.take(PAGE)
         if (ids.isEmpty()) return popular
-        val details = base.newBuilder().addPathSegment("lookup").addQueryParameter("id", ids.joinToString(","))
-            .addQueryParameter("country", country).addQueryParameter("entity", "podcastEpisode")
-            .addQueryParameter("limit", "1").build()
+        val details = lookup(ids).addQueryParameter("entity", "podcastEpisode").addQueryParameter("limit", "1").build()
         val next = get(details) { DirectoryParser.results(it, ids, popular.reached) }
         val found = Found(
             (popular.found.shows + next.shows).distinctBy { it.feedUrl }, (popular.found.episodes + next.episodes).distinctBy { it.audioUrl },
         )
         return Popular(found, popular.left.drop(PAGE), popular.reached + ids.size)
     }
+
+    private fun lookup(ids: List<Long>) = base.newBuilder().addPathSegment("lookup")
+        .addQueryParameter("id", ids.joinToString(",")).addQueryParameter("country", country)
 
     private fun searchUrl(term: String, entity: String) = base.newBuilder().addPathSegment("search")
         .addQueryParameter("media", "podcast").addQueryParameter("entity", entity).addQueryParameter("term", term)
@@ -175,11 +193,12 @@ object DirectoryParser {
         val items = (0 until list.length()).map(list::getJSONObject)
             .sortedBy { ids.indexOf(it.optLong("collectionId")) }
         val (episodes, shows) = items.partition { it.optString("kind") == "podcast-episode" }
+        val covers = shows.associate { it.optLong("collectionId") to it.cover() }
         return Found(
             shows = shows.mapNotNull { item ->
                 show(item)?.copy(rank = ids.indexOf(item.optLong("collectionId")).takeIf { it >= 0 }?.let { above + it + 1 })
             }.distinctBy { it.feedUrl },
-            episodes = episodes.mapNotNull(::episode).distinctBy { it.audioUrl },
+            episodes = episodes.mapNotNull { episode(it, covers[it.optLong("collectionId")]) }.distinctBy { it.audioUrl },
         )
     }
 
@@ -187,10 +206,10 @@ object DirectoryParser {
         feedUrl = item.feed() ?: return null,
         title = item.text("collectionName") ?: item.text("trackName") ?: return null,
         author = item.text("artistName").orEmpty(),
-        imageUrl = item.text("artworkUrl600") ?: item.text("artworkUrl100"),
+        imageUrl = item.cover(),
     )
 
-    private fun episode(item: JSONObject): FoundEpisode? {
+    private fun episode(item: JSONObject, showCover: String?): FoundEpisode? {
         if (item.text("episodeContentType") == "video") return null
         val audio = item.text("episodeUrl") ?: return null
         return FoundEpisode(
@@ -202,9 +221,14 @@ object DirectoryParser {
             publishedAt = item.text("releaseDate")?.let(::parseFeedDate) ?: 0L,
             durationMs = item.optLong("trackTimeMillis").takeIf { it > 0 },
             showTitle = item.text("collectionName").orEmpty(),
-            showImageUrl = item.text("artworkUrl600") ?: item.text("artworkUrl160"),
+            showImageUrl = showCover,
+            imageUrl = item.cover(),
+            showId = item.optLong("collectionId"),
         )
     }
+
+    /** The largest there is. Shows and episodes come in different sizes. */
+    private fun JSONObject.cover() = text("artworkUrl600") ?: text("artworkUrl160") ?: text("artworkUrl100")
 
     private fun JSONObject.feed() = text("feedUrl")?.let(::feedUrl)?.toString()
 

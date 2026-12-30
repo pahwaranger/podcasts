@@ -47,13 +47,19 @@ class PodcastDirectoryTest {
         "trackName":"Episode $id","episodeGuid":"guid-$id","episodeUrl":"https://a.com/$id.mp3","episodeContentType":"audio",
         "description":"About it","trackTimeMillis":60000,"releaseDate":"2026-12-01T08:00:00Z","feedUrl":"https://a.com/$id"$more}"""
 
+    private val ownCover = ""","artworkUrl160":"https://a.com/ep-160.png","artworkUrl600":"https://a.com/ep.png""""
+
     private fun results(vararg items: String) = """{"resultCount":${items.size},"results":[${items.joinToString()}]}"""
 
     @Test fun `search returns shows and episodes for this country, and asks once per search`() = runTest {
-        answer = { request ->
+        answer = answer@{ request ->
             val url = request.url
+            if (url.encodedPath == "/lookup") {
+                assertEquals(listOf("2", "gb", null), listOf("id", "country", "entity").map(url::queryParameter))
+                return@answer MockResponse(body = results(show(2)))
+            }
             assertEquals(listOf("/search", "podcast", "night trains", "gb"), listOf(url.encodedPath) + listOf("media", "term", "country").map(url::queryParameter))
-            MockResponse(body = if (url.queryParameter("entity") == "podcast") results(show(1)) else results(episode(2)))
+            MockResponse(body = if (url.queryParameter("entity") == "podcast") results(show(1)) else results(episode(1), episode(2, ownCover)))
         }
         val directory = directory()
         val found = directory.search(" Night  trains")
@@ -61,12 +67,13 @@ class PodcastDirectoryTest {
         assertEquals(
             FoundEpisode(
                 "https://a.com/2", "guid-2", "Episode 2", "About it", "https://a.com/2.mp3",
-                Instant.parse("2026-12-01T08:00:00Z").toEpochMilli(), 60_000, "Show 2", null,
+                Instant.parse("2026-12-01T08:00:00Z").toEpochMilli(), 60_000, "Show 2", "https://a.com/2-600.png", "https://a.com/ep.png", 2,
             ),
-            found.episodes.single(),
+            found.episodes.last(),
         )
+        assertEquals("From the shows that were found", "https://a.com/1-600.png", found.episodes.first().showImageUrl)
         assertEquals(found, directory.search("night trains "))
-        assertEquals(2, server.requestCount)
+        assertEquals(3, server.requestCount)
     }
 
     @Test fun `leaves out what the app couldn't play`() {
@@ -86,12 +93,13 @@ class PodcastDirectoryTest {
         var down = true
         answer = { request ->
             if (request.url.queryParameter("entity") == "podcast") MockResponse(body = results(show(1)))
-            else if (down) MockResponse(code = 403) else MockResponse(body = results(episode(2)))
+            else if (down || request.url.encodedPath == "/lookup") MockResponse(code = 403) else MockResponse(body = results(episode(2, ownCover)))
         }
         val directory = directory()
         assertEquals(Found(listOf(FoundShow("https://a.com/1", "Show 1", "Host 1", "https://a.com/1-600.png"))), directory.search("x1"))
         down = false
-        assertEquals(1, directory.search("x1").episodes.size)
+        val episode = directory.search("x1").episodes.single()
+        assertEquals("Its own cover will do", "https://a.com/ep.png", episode.toRow().cover(ofEpisode = false))
     }
 
     @Test fun `popular shows keep the chart's order`() = runTest {
@@ -100,12 +108,14 @@ class PodcastDirectoryTest {
                 MockResponse(body = """{"feed":{"entry":[{"id":{"label":"x","attributes":{"im:id":"7"}}},{"id":{"attributes":{"im:id":"3"}}}]}}""")
             } else {
                 assertEquals("7,3", request.url.queryParameter("id"))
-                MockResponse(body = results(show(3), episode(3), show(7), episode(7)))
+                MockResponse(body = results(show(3), episode(3), show(7), episode(7, ownCover)))
             }
         }
         val found = directory().popular().found
         assertEquals(listOf("Show 7" to 1, "Show 3" to 2), found.shows.map { it.title to it.rank })
         assertEquals(listOf("Episode 7", "Episode 3"), found.episodes.map { it.title })
+        assertEquals(listOf("https://a.com/7-600.png", "https://a.com/3-600.png"), found.episodes.map { it.toRow().cover(ofEpisode = false) })
+        assertEquals(listOf("https://a.com/ep.png", "https://a.com/3-600.png"), found.episodes.map { it.toRow().cover(ofEpisode = true) })
     }
 
     @Test fun `the chart is looked up a page at a time`() = runTest {

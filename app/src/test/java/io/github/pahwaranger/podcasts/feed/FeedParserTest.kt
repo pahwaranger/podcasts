@@ -61,8 +61,13 @@ class FeedParserTest {
         assertEquals(listOf("a"), episodes.map { it.guid })
     }
 
-    @Test fun `an episode's picture doesn't replace the show's`() =
-        assertNull(parse(feed(item("""<itunes:image href="https://example.com/ep.png"/>$audio"""))).imageUrl)
+    @Test fun `an episode's picture is its own, and doesn't replace the show's`() {
+        val show = parse(
+            feed(item("""<guid>a</guid><itunes:image href=" https://example.com/ep.png "/>$audio""") + item("""<guid>b</guid><itunes:image href=""/>$audio""")),
+        )
+        assertNull(show.imageUrl)
+        assertEquals(listOf("https://example.com/ep.png", null), show.episodes.map { it.imageUrl })
+    }
 
     @Test fun `accepts blank lines before the XML starts`() = assertEquals("A Show", parse("\n\n  " + feed("")).title)
 

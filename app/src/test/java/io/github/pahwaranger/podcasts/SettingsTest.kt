@@ -20,6 +20,12 @@ class SettingsTest {
         assertEquals(Layout.COMPACT, Settings(store).layout.value)
     }
 
+    @Test fun `the choice of covers is kept, and starts out with the show's`() {
+        assertEquals(Covers.SHOW, Settings(store).covers.value)
+        Settings(store).covers.set(Covers.EPISODE)
+        assertEquals(Covers.EPISODE, Settings(store).covers.value)
+    }
+
     @Test fun `the old switch for downloads counts once, and never turns on every show`() {
         assertFalse("Never touched", Settings(store).takeOldDownloadsOff())
         store.edit { putBoolean("auto_download", true) }

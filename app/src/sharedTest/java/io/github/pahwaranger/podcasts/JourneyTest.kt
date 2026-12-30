@@ -221,9 +221,13 @@ class JourneyTest {
         see("Night Trains team")
 
         compose.onNode(hasTestTag("show")).performScrollToNode(hasText("Stop 30"))
+        // The message covers the end of the list.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
         tap(hasText("Stop 30"))
-        see("Notes for stop 30. Read more.")
-        tap(hasContentDescription("Play Stop 30", substring = true))
+        // The list that it leaves has the same words and button.
+        val onItsPage = hasAnyAncestor(hasTestTag("episode"))
+        see(hasText("Notes for stop 30. Read more.") and onItsPage)
+        tap(hasContentDescription("Play Stop 30", substring = true) and onItsPage)
         see(hasContentDescription("Pause Stop 30", substring = true))
 
         // From the player back to the show.

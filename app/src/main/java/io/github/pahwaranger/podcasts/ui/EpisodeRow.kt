@@ -27,18 +27,17 @@ import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
-import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 
 /**
  * One episode in the compact layout. Pressing and holding it opens the menu, which has the buttons that don't fit.
- * [show] is null on the show's own page. The queue has a [handle], and the download button in place of its own. A completed
+ * [showTitle] is null on the show's own page. The queue has a [handle], and the download button in place of its own. A completed
  * episode in a search has [onUnplayed] in place of both buttons. One in History or on its show's page keeps them, and only
  * looks [done].
  * [onDownloads], the buttons remove the download and queue the episode, and the first also shows how the download is going.
  */
 @Composable
 fun EpisodeRow(
-    episode: Episode, status: EpisodeStatus, label: String?, onOpen: () -> Unit, show: EpisodeWithShow? = null,
+    episode: Episode, status: EpisodeStatus, label: String?, onOpen: () -> Unit, cover: String?, showTitle: String? = null,
     handle: (@Composable () -> Unit)? = null, onUnplayed: (() -> Unit)? = null, done: Boolean = onUnplayed != null,
     onDownloads: Boolean = false,
 ) {
@@ -49,18 +48,18 @@ fun EpisodeRow(
                 .combinedClickable(
                     onLongClickLabel = stringResource(R.string.options_for, episode.title), onLongClick = status.onMenu, onClick = onOpen,
                 )
-                .heightIn(min = if (show == null) 60.dp else 64.dp)
+                .heightIn(min = 64.dp)
                 .padding(start = if (handle == null) 16.dp else 0.dp, top = 6.dp, bottom = 6.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            if (show != null) Artwork(show.showImageUrl, 40.dp, Modifier.completedFade(done), corner = 4.dp)
+            Artwork(cover, 40.dp, Modifier.completedFade(done), corner = 4.dp)
             Column {
                 Text(
                     episode.title, color = episodeInk(done), style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val state = if (onUnplayed == null) stateLabel(episode, status.playing) else episode.durationMs?.let { lengthLabel(it) }
-                Details(show?.showTitle, listOfNotNull(label, state).joinToString(DOT), status.download.takeIf { !onDownloads }, status.progress)
+                Details(showTitle, listOfNotNull(label, state).joinToString(DOT), status.download.takeIf { !onDownloads }, status.progress)
             }
         }
         if (onUnplayed != null) {

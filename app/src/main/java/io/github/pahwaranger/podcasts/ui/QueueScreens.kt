@@ -437,14 +437,14 @@ private fun ListedCard(
     done: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row, done = done, onDownloads = true)
+        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row.cover(status.episodeCovers), row.showTitle, done = done, onDownloads = true)
         else Column(Modifier.padding(bottom = 10.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
+                Artwork(row.cover(status.episodeCovers), 36.dp, Modifier.completedFade(done), corner = 4.dp)
                 Column {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(

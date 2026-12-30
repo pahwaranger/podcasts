@@ -142,6 +142,28 @@ class MigrationTest {
         database.close()
     }
 
+    @Test fun `version 8 keeps its episodes, whose covers come with the next refresh`() = runTest {
+        createVersion(8) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description, imageUrl) VALUES (5, 'https://a.com/f', 'Tides', '', '', 'show.png')")
+            execSQL(
+                "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, positionMs, played) " +
+                    "VALUES (9, 5, 'g', 'Keeper', 'n', 's', 'a', 1, 42000, 0)",
+            )
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val dao = database.podcasts()
+        val old = dao.newEpisodes().first().single()
+        assertEquals(Episode(9, 5, "g", "Keeper", "n", "s", "a", 1, null, 42_000), old.episode)
+        assertEquals("show.png", old.cover(ofEpisode = true))
+
+        dao.mergeEpisodes(5, listOf(old.episode.copy(id = 0, imageUrl = "episode.png")))
+        val new = dao.newEpisodes().first().single()
+        assertEquals(old.episode.copy(imageUrl = "episode.png"), new.episode)
+        assertEquals(listOf("episode.png", "show.png"), listOf(true, false).map(new::cover))
+        assertEquals("episode.png", dao.catalogue(5).first().single().imageUrl)
+        database.close()
+    }
+
     /** Builds the database as that version of the app did, from the schema saved with it. */
     private fun createVersion(version: Int, fill: SQLiteDatabase.() -> Unit) {
         val schema = JSONObject(File("schemas/${PodcastDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")

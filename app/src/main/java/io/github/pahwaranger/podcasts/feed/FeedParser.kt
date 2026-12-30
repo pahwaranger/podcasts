@@ -26,6 +26,8 @@ data class ParsedEpisode(
     val publishedAt: Long,
     /** Null when the feed doesn't say. */
     val durationMs: Long?,
+    /** The episode's own cover, if the feed gives one. */
+    val imageUrl: String? = null,
 )
 
 class NotAFeedException(cause: Throwable? = null) : Exception("Not a podcast feed", cause)
@@ -81,8 +83,10 @@ object FeedParser {
             when {
                 qName == "channel" -> sawChannel = true
                 qName == "item" -> item = mutableMapOf()
-                qName == "itunes:image" && item == null ->
-                    attributes.getValue("href")?.let { channel.putIfAbsent("itunes:image", it.trim()) }
+                qName == "itunes:image" -> {
+                    val url = attributes.getValue("href")?.trim().orEmpty()
+                    if (url.isNotEmpty()) (item ?: channel).putIfAbsent("itunes:image", url)
+                }
                 qName == "enclosure" -> {
                     val type = attributes.getValue("type").orEmpty()
                     val url = attributes.getValue("url")?.trim().orEmpty()
@@ -127,6 +131,7 @@ object FeedParser {
                 audioUrl = audio,
                 publishedAt = fields["pubDate"]?.let(::parseFeedDate) ?: 0L,
                 durationMs = fields["itunes:duration"]?.let(::parseFeedDuration),
+                imageUrl = fields["itunes:image"],
             )
         }
     }

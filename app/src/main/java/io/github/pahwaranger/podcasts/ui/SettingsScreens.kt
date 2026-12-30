@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
@@ -93,6 +94,7 @@ fun SettingsScreen(
             Section(R.string.appearance)
             ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
+            ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
         }
     }
 }
@@ -225,6 +227,22 @@ private fun layoutBody(layout: Layout) = stringResource(
     when (layout) {
         Layout.COMFORTABLE -> R.string.layout_comfortable_body
         Layout.COMPACT -> R.string.layout_compact_body
+    },
+)
+
+@Composable
+private fun coversLabel(covers: Covers) = stringResource(
+    when (covers) {
+        Covers.SHOW -> R.string.covers_show
+        Covers.EPISODE -> R.string.covers_episode
+    },
+)
+
+@Composable
+private fun coversBody(covers: Covers) = stringResource(
+    when (covers) {
+        Covers.SHOW -> R.string.covers_show_body
+        Covers.EPISODE -> R.string.covers_episode_body
     },
 )
 

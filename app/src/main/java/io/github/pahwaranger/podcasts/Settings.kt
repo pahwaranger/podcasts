@@ -22,6 +22,9 @@ enum class Theme { SYSTEM, LIGHT, DARK }
 
 enum class Layout { COMFORTABLE, COMPACT }
 
+/** Whose picture stands next to an episode. */
+enum class Covers { SHOW, EPISODE }
+
 class Settings(private val store: SharedPreferences) {
     /** Downloads the new episodes of every show, whatever each show is set to. */
     val autoDownloadAll = flag("auto_download_all", false)
@@ -42,6 +45,11 @@ class Settings(private val store: SharedPreferences) {
     }
     val layout = Setting(Layout.entries.firstOrNull { it.name == store.getString("layout", null) } ?: Layout.COMFORTABLE) {
         store.edit { putString("layout", it.name) }
+    }
+
+    /** What lists that mix shows have next to each episode. A show's own page always has the episode's cover. */
+    val covers = Setting(Covers.entries.firstOrNull { it.name == store.getString("covers", null) } ?: Covers.SHOW) {
+        store.edit { putString("covers", it.name) }
     }
 
     /** The Queue tab also lists what you listened to. */

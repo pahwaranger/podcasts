@@ -258,6 +258,11 @@
     <string name="layout_comfortable_body">Notes and all buttons on every episode</string>
     <string name="layout_compact">Compact</string>
     <string name="layout_compact_body">More episodes at once. Press and hold one for more options.</string>
+    <string name="covers">Covers in lists</string>
+    <string name="covers_show">Show’s cover</string>
+    <string name="covers_show_body">Makes it easy to spot a show. A show’s own page still has episode covers.</string>
+    <string name="covers_episode">Episode’s cover</string>
+    <string name="covers_episode_body">Episodes without one have the show’s.</string>
     <string name="done">Done</string>
     <string name="done_action">Done, mark %1$s as unplayed</string>
     <string name="error_sign_in">This feed needs a sign-in. Put your name and password in the link, such as https://name:password@example.com/feed.xml</string>

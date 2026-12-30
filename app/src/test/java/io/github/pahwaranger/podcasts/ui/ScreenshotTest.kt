@@ -26,6 +26,7 @@ import coil3.annotation.DelicateCoilApi
 import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Download
@@ -81,7 +82,7 @@ class ScreenshotTest {
     @OptIn(DelicateCoilApi::class)
     private fun paintArtwork(size: Int = -1) {
         val engine = FakeImageLoaderEngine.Builder().apply {
-            covers.forEach { (name, color) -> intercept("https://example.com/$name.png", ColorImage(color.toArgb(), size, size)) }
+            (covers + episodeCovers).forEach { (name, color) -> intercept("https://example.com/$name.png", ColorImage(color.toArgb(), size, size)) }
         }.build()
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(engine) }.build())
     }
@@ -89,6 +90,13 @@ class ScreenshotTest {
     @Test fun emptyHome() = shoot("home-empty", waitFor = "Find shows")
 
     @Test fun homeLight() { subscribe(); shoot("home-light", waitFor = "Subscriptions") }
+
+    /** Market Morning has no covers for its episodes, so it keeps the show's. */
+    @Test fun homeEpisodeCovers() { episodeCovers(); shoot("home-episode-covers", waitFor = "Subscriptions") }
+
+    @Test fun queueEpisodeCovers() { episodeCovers(); shoot("queue-episode-covers", waitFor = "Subscriptions") { openQueue() } }
+
+    @Test fun exploreEpisodeCovers() { episodeCovers(); shoot("explore-episode-covers") { openExplore() } }
 
     @Test fun homeDark() { subscribe(); shoot("home-dark", dark = true, waitFor = "Subscriptions") }
 
@@ -372,6 +380,15 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun coversChoice() {
+        subscribe()
+        shoot("covers", waitFor = "Subscriptions") {
+            click("Settings")
+            compose.onNode(hasText("Covers in lists")).performScrollTo()
+            click("Covers in lists")
+        }
+    }
+
     /** Two of the four episodes are played, so Home leaves them out. */
     @Test fun homeCompleted() {
         subscribe()
@@ -410,6 +427,11 @@ class ScreenshotTest {
 
     private fun awaitDone() =
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Done, mark", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun episodeCovers() {
+        subscribe()
+        app.settings.covers.set(Covers.EPISODE)
+    }
 
     private fun compact(vararg only: String) {
         subscribe(*only)
@@ -605,7 +627,7 @@ class ScreenshotTest {
                 "kind" to "podcast-episode", "collectionId" to authors.keys.indexOf(name) + 1, "collectionName" to titles.getValue(name),
                 "trackName" to title, "description" to notes, "episodeUrl" to "https://example.com/$name.mp3",
                 "releaseDate" to date, "trackTimeMillis" to 2_940_000, "feedUrl" to link(name),
-                "artworkUrl600" to "https://example.com/$name.png",
+                "artworkUrl600" to "https://example.com/${if (name == "press") "presses" else name}.png",
             )
         }
         fun results(items: List<JSONObject>) = MockResponse(body = json("results" to JSONArray(items)).toString())
@@ -662,12 +684,13 @@ class ScreenshotTest {
         val episodes = mapOf(
             "tides" to listOf(
                 episode("The lighthouse keeper’s last winter", 3, 74, "In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.", at = 17)
-                    .copy(notes = keeperNotes),
-                episode("Who owns the beach?", 24 * 4, 52, "A fence went up overnight. By morning there was a queue to climb it."),
+                    .copy(notes = keeperNotes, imageUrl = "https://example.com/lighthouse.png"),
+                episode("Who owns the beach?", 24 * 4, 52, "A fence went up overnight. By morning there was a queue to climb it.")
+                    .copy(imageUrl = "https://example.com/beach.png"),
                 episode("Forty words for fog", 24 * 6, 38, "A harbour pilot teaches us to see with our ears.").copy(played = true),
             ),
             "market" to listOf(episode("Why your bread costs more", 5, 24, "Flour is cheap again, so what are you paying for? A baker opens the books.")),
-            "orbit" to listOf(episode("A very long title about the small moons of Saturn and the people who spend decades looking for them", 26, 57, "Two astronomers compare notes.")),
+            "orbit" to listOf(episode("A very long title about the small moons of Saturn and the people who spend decades looking for them", 26, 57, "Two astronomers compare notes.").copy(imageUrl = "https://example.com/moons.png")),
         )
         covers.keys.filter { only.isEmpty() || it in only }.forEach { name ->
             val title = titles.getValue(name)
@@ -678,6 +701,9 @@ class ScreenshotTest {
     private val covers = linkedMapOf(
         "tides" to Color(0xFF2B5C7A), "market" to Color(0xFFD9822B), "orbit" to Color(0xFF3D2F6B),
         "garden" to Color(0xFF4E7F45), "press" to Color(0xFFB23A48),
+    )
+    private val episodeCovers = mapOf(
+        "lighthouse" to Color(0xFFE3B23C), "beach" to Color(0xFF7FB7BE), "moons" to Color(0xFF9A8FBF), "presses" to Color(0xFF2E2E2E),
     )
     private val keeperNotes = """<p>In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.</p>
         <p>Historian Lena Voss joins us at the harbour. Her book is <a href="https://example.com/book">The Lamp Room</a>.</p>

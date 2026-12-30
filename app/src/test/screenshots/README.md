@@ -97,3 +97,7 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Settings, with a watch |
 | --- |
 | ![Settings, with a watch](settings-watch.png) |
+
+| Covers setting | Home, episode covers | Queue, episode covers | Explore, episode covers |
+| --- | --- | --- | --- |
+| ![Covers setting](covers.png) | ![Home, episode covers](home-episode-covers.png) | ![Queue, episode covers](queue-episode-covers.png) | ![Explore, episode covers](explore-episode-covers.png) |

@@ -57,6 +57,8 @@ data class Episode(
     val lastPlayedAt: Long? = null,
     /** When it was finished or marked as played, or null if it isn't played. */
     val playedAt: Long? = null,
+    /** Its own cover, if it has one. */
+    val imageUrl: String? = null,
 )
 
 /** Everything that marking an episode as played changes, so that it can be undone. */
@@ -67,7 +69,10 @@ data class EpisodeWithShow(
     val showTitle: String,
     val showImageUrl: String?,
     val showFeedUrl: String,
-)
+) {
+    /** The picture a list shows for it: the [episode]'s own or the show's, or the other one if that is missing. */
+    fun cover(ofEpisode: Boolean): String? = if (ofEpisode) episode.imageUrl ?: showImageUrl else showImageUrl ?: episode.imageUrl
+}
 
 /** An episode's place in the queue. The lowest position plays first. */
 @Entity(
@@ -119,7 +124,7 @@ interface PodcastDao {
     /** Everything a show has published, newest first. Leaves the full notes out, because lists don't show them. */
     @Query(
         "SELECT id, showId, guid, title, '' AS notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, " +
-            "lastPlayedAt, playedAt FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
+            "lastPlayedAt, playedAt, imageUrl FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
     )
     fun catalogue(showId: Long): Flow<List<Episode>>
 
@@ -147,7 +152,7 @@ interface PodcastDao {
     /** Every episode you have played or started, of any show. Leaves the full notes out, like [catalogue]. */
     @Query(
         "SELECT e.id, e.showId, e.guid, e.title, '' AS notes, e.summary, e.audioUrl, e.publishedAt, e.durationMs, e.positionMs, e.played, " +
-            "e.lastPlayedAt, e.playedAt, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
+            "e.lastPlayedAt, e.playedAt, e.imageUrl, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
             "FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.played OR e.positionMs > 0",
     )
     fun heard(): Flow<List<EpisodeWithShow>>
@@ -289,9 +294,11 @@ interface PodcastDao {
 
     @Query(
         "UPDATE episodes SET title = :title, notes = :notes, summary = :summary, audioUrl = :audioUrl, " +
-            "publishedAt = :publishedAt WHERE id = :id",
+            "publishedAt = :publishedAt, imageUrl = :imageUrl WHERE id = :id",
     )
-    suspend fun updateFromFeed(id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long)
+    suspend fun updateFromFeed(
+        id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long, imageUrl: String?,
+    )
 
     /**
      * Adds what is new and corrects what changed, without touching where you are in an episode.
@@ -308,8 +315,8 @@ interface PodcastDao {
         for (new in incoming) {
             val old = known[new.guid] ?: continue
             val changed = old.title != new.title || old.notes != new.notes ||
-                old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt
-            if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt)
+                old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt || old.imageUrl != new.imageUrl
+            if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt, new.imageUrl)
         }
         return added.zip(ids).filter { (episode, _) -> episode.publishedAt > latest }
             .sortedByDescending { (episode, _) -> episode.publishedAt }.map { (_, id) -> id }
@@ -350,10 +357,10 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
-        AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class),
+        AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class), AutoMigration(8, 9),
     ],
 )
 abstract class PodcastDatabase : RoomDatabase() {

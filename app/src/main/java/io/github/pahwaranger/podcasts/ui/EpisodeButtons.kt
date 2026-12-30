@@ -39,6 +39,8 @@ class EpisodeActions(
     val onMenu: (Long) -> Unit,
     /** Lists show one short row for each episode. */
     val compact: Boolean = false,
+    /** Lists show the episode's own cover instead of the show's. */
+    val episodeCovers: Boolean = false,
 ) {
     fun status(id: Long): EpisodeStatus = status(id) { action -> action(id) }
 
@@ -53,6 +55,7 @@ class EpisodeActions(
         onDownload = { withId(onDownload) },
         onMenu = { withId(onMenu) },
         compact = compact,
+        episodeCovers = episodeCovers,
     )
 }
 
@@ -66,6 +69,7 @@ class EpisodeStatus(
     val onDownload: () -> Unit,
     val onMenu: () -> Unit,
     val compact: Boolean,
+    val episodeCovers: Boolean,
 )
 
 /** Narrower than a usual button, so that the gap between the icons is the same as the one before the first. */
