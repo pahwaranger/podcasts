@@ -138,12 +138,12 @@ fun Empty(title: String, body: String, actions: @Composable () -> Unit = {}) {
 
 /** A wide button for empty screens. The main one is filled and any other is outlined. */
 @Composable
-fun EmptyAction(@DrawableRes icon: Int?, label: String, main: Boolean = true, onClick: () -> Unit) {
+fun EmptyAction(@DrawableRes icon: Int, label: String, main: Boolean = true, onClick: () -> Unit) {
     val modifier = Modifier.heightIn(48.dp).widthIn(264.dp)
     val shape = RoundedCornerShape(8.dp)
     val content: @Composable RowScope.() -> Unit = {
-        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
-        Text(label, textAlign = if (icon == null) TextAlign.Center else null)
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(label)
     }
     if (main) Button(onClick, modifier, shape = shape, content = content)
     else OutlinedButton(onClick, modifier, shape = shape, content = content)
@@ -160,21 +160,14 @@ fun Failed(title: String, onRetry: () -> Unit) = Empty(title, stringResource(R.s
     EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), onClick = onRetry)
 }
 
-/**
- * One episode in a feed: who and when, the title, two lines of notes, and the play button.
- * With [onUnplayed], a completed episode looks finished, and that is all its button does.
- */
+/** One episode in a feed: who and when, the title, two lines of notes, and the play button. */
 @Composable
-fun EpisodeCard(
-    row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit, onUnplayed: (() -> Unit)? = null,
-) {
+fun EpisodeCard(row: EpisodeWithShow, status: EpisodeStatus, now: Long, onShow: () -> Unit, onOpen: () -> Unit) {
     val episode = row.episode
-    val unplay = onUnplayed.takeIf { episode.played && !status.playing }
-    val done = unplay != null
-    Column(Modifier.fillMaxWidth().background(if (done) completedColor else Color.Transparent)) {
-        EpisodeDivider(done)
+    Column(Modifier.fillMaxWidth()) {
+        EpisodeDivider(done = false)
         if (status.compact) {
-            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row, onUnplayed = unplay)
+            EpisodeRow(episode, status, ageLabel(episode.publishedAt, now, short = true), onOpen, row)
             return@Column
         }
         Column(Modifier.padding(bottom = 10.dp)) {
@@ -183,22 +176,22 @@ fun EpisodeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Artwork(row.showImageUrl, 36.dp, Modifier.completedFade(done), corner = 4.dp)
+                Artwork(row.showImageUrl, 36.dp, corner = 4.dp)
                 Column {
-                    Text(
-                        row.showTitle, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    AgeAndLength(episode, now, done)
+                    Text(row.showTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AgeAndLength(episode, now, done = false)
                 }
             }
-            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp), episodeInk(done))
-            EpisodeButtons(episode, status, unplay = unplay, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
+            EpisodeText(episode, Modifier.clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 7.dp))
+            EpisodeButtons(episode, status, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp))
         }
     }
 }
 
-/** One episode on its own show's page, where naming the show again would be noise. A completed one looks as it does on Home. */
+/**
+ * One episode on its own show's page, where naming the show again would be noise.
+ * A completed one looks finished, and marking it as unplayed is all its button does.
+ */
 @Composable
 fun CatalogueCard(episode: Episode, status: EpisodeStatus, now: Long, onOpen: () -> Unit, onUnplayed: () -> Unit) {
     val unplay = onUnplayed.takeIf { episode.played && !status.playing }

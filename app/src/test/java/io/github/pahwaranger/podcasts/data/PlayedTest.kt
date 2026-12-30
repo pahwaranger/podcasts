@@ -29,15 +29,11 @@ class PlayedTest {
         assertEquals(listOf("B"), dao.history(10).first().map { it.episode.title })
     }
 
-    @Test fun `completed episodes of your shows can be listed among the others`() = runTest {
+    @Test fun `played episodes leave the new ones of your shows`() = runTest {
         val (a, _) = store("A", "B")
-        val (other) = store("Other", subscribed = false)
-        dao.setPlayedStates(listOf(PlayedState(other, 0, played = true, playedAt = 5)))
-        assertEquals(false, dao.anyPlayed().first())
+        store("Other", subscribed = false)
         dao.setPlayedStates(listOf(PlayedState(a, 0, played = true, playedAt = 5)))
-        assertEquals(true, dao.anyPlayed().first())
         assertEquals(listOf("B"), dao.newEpisodes().first().map { it.episode.title })
-        assertEquals(listOf("A", "B"), dao.latestEpisodes().first().map { it.episode.title })
     }
 
     @Test fun `the player's last word doesn't undo marking an episode`() = runTest {

@@ -144,17 +144,6 @@ interface PodcastDao {
     )
     fun newEpisodes(): Flow<List<EpisodeWithShow>>
 
-    /** Like [newEpisodes], with the played ones among them. */
-    @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
-            "WHERE s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200",
-    )
-    fun latestEpisodes(): Flow<List<EpisodeWithShow>>
-
-    /** Whether any episode of your shows is played. */
-    @Query("SELECT EXISTS (SELECT 1 FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.played AND s.subscribed)")
-    fun anyPlayed(): Flow<Boolean>
-
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
             "WHERE e.id = :id",

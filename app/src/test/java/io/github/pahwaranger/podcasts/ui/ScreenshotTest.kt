@@ -74,10 +74,13 @@ class ScreenshotTest {
 
     @After fun stopDirectory() = server.close()
 
+    @Before fun startArtwork() = paintArtwork()
+
+    /** Covers have no [size] of their own unless something needs them as bitmaps, as the watch does. */
     @OptIn(DelicateCoilApi::class)
-    @Before fun paintArtwork() {
+    private fun paintArtwork(size: Int = -1) {
         val engine = FakeImageLoaderEngine.Builder().apply {
-            covers.forEach { (name, color) -> intercept("https://example.com/$name.png", ColorImage(color.toArgb())) }
+            covers.forEach { (name, color) -> intercept("https://example.com/$name.png", ColorImage(color.toArgb(), size, size)) }
         }.build()
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(engine) }.build())
     }
@@ -181,6 +184,7 @@ class ScreenshotTest {
     @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
 
     @Test fun settingsWatch() {
+        paintArtwork(size = 400)
         subscribe()
         app.wire.peer.value = Peer.NEAR
         shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
@@ -352,53 +356,26 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun homeCompleted() { subscribe(); complete(); shoot("home-completed", waitFor = "Subscriptions") { awaitDone() } }
-
-    @Test fun homeCompletedDark() { subscribe(); complete(); shoot("home-completed-dark", dark = true, waitFor = "Subscriptions") { awaitDone() } }
-
-    @Test fun homeCompletedLargeText() { subscribe(); complete(); shoot("home-completed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { awaitDone() } }
-
-    @Test fun homeCompletedCompact() {
-        compact()
-        complete()
-        shoot("home-completed-compact", waitFor = "Subscriptions") { awaitDone() }
-    }
-
-    @Test fun homeCompletedCompactLargeText() {
-        compact()
-        complete()
-        shoot("home-completed-compact-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { awaitDone() }
+    /** Two of the four episodes are played, so Home leaves them out. */
+    @Test fun homeCompleted() {
+        subscribe()
+        markPlayed("Why your bread")
+        markPlayed("Who owns")
+        shoot("home-completed", waitFor = "Subscriptions") {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Who owns", substring = true)).fetchSemanticsNodes().isEmpty() }
+        }
     }
 
     @Test fun homeAllCompleted() {
         subscribe()
         markPlayed("")
-        shoot("home-all-completed", waitFor = "Show completed episodes")
-    }
-
-    @Test fun showCompletedChoice() {
-        subscribe()
-        app.settings.showCompleted.set(true)
-        shoot("show-completed", waitFor = "Subscriptions") {
-            click("Settings")
-            compose.onNode(hasText("Show completed episodes")).performScrollTo()
-        }
-    }
-
-    /** Two of the four episodes are completed, and Home shows them. */
-    private fun complete() {
-        app.settings.showCompleted.set(true)
-        markPlayed("Why your bread")
-        markPlayed("Who owns")
+        shoot("home-all-completed", waitFor = "You’re all caught up")
     }
 
     private fun markPlayed(title: String) = runBlocking {
         val ids = app.dao.newEpisodes().first().map { it.episode }.filter { it.title.startsWith(title) }.map { it.id }
         app.dao.setPlayedStates(ids.map { PlayedState(it, 0, played = true, playedAt = 1) })
     }
-
-    private fun awaitDone() =
-        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Done, mark", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun compact(vararg only: String) {
         subscribe(*only)
@@ -476,7 +453,7 @@ class ScreenshotTest {
     private fun openDownloads() {
         val loading = id("The lighthouse")
         runBlocking {
-            val played = app.dao.latestEpisodes().first().first { it.episode.title == "Forty words for fog" }.episode.id
+            val played = app.dao.shows().first().flatMap { app.dao.episodesOf(it.id) }.first { it.title == "Forty words for fog" }.id
             app.dao.saveDownloads(
                 listOf(
                     Download(loading, addedAt = 4), Download(id("A very long"), wifiOnly = true, addedAt = 3),

@@ -44,9 +44,6 @@ class Settings(private val store: SharedPreferences) {
         store.edit { putString("layout", it.name) }
     }
 
-    /** Home also lists the episodes you have finished or marked as played. */
-    val showCompleted = flag("show_completed", false)
-
     /** The Queue tab also lists what you listened to. */
     val showHistory = flag("show_history", true)
 

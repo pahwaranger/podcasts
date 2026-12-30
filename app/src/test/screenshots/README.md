@@ -54,13 +54,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Home, compact, dark](home-compact-dark.png) | ![Home, compact, large text](home-compact-large-text.png) | ![Show page, compact, large text](show-compact-large-text.png) |
 
-| Home with completed episodes | Same, dark | Same, large text | Everything completed |
-| --- | --- | --- | --- |
-| ![Home with completed episodes](home-completed.png) | ![Same, dark](home-completed-dark.png) | ![Same, large text](home-completed-large-text.png) | ![Everything completed](home-all-completed.png) |
-
-| Completed episodes, compact | Same, large text | Show completed episodes |
-| --- | --- | --- |
-| ![Completed episodes, compact](home-completed-compact.png) | ![Same, large text](home-completed-compact-large-text.png) | ![Show completed episodes](show-completed.png) |
+| Home, two episodes played | Everything completed |
+| --- | --- |
+| ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
 
 | Partway through a back swipe | Back swipe, dark | Partway from Queue to Home |
 | --- | --- | --- |

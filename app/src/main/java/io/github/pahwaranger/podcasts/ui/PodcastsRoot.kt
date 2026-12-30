@@ -322,8 +322,6 @@ fun PodcastsRoot(
                         onAdd = model::openRssDialog,
                         onShow = openShow,
                         onEpisode = openEpisode,
-                        onUnplayed = { model.markPlayed(it, false) },
-                        onShowCompleted = { model.settings.showCompleted.set(true) },
                         castButton = { CastButton(model.casting, speaker) },
                     )
                 }

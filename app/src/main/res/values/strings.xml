@@ -256,8 +256,6 @@
     <string name="layout_comfortable_body">Notes and all buttons on every episode</string>
     <string name="layout_compact">Compact</string>
     <string name="layout_compact_body">More episodes at once. Press and hold one for more options.</string>
-    <string name="show_completed">Show completed episodes</string>
-    <string name="show_completed_body">Keep finished episodes on Home</string>
     <string name="done">Done</string>
     <string name="done_action">Done, mark %1$s as unplayed</string>
     <string name="error_sign_in">This feed needs a sign-in. Put your name and password in the link, such as https://name:password@example.com/feed.xml</string>
