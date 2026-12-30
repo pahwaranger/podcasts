@@ -18,6 +18,17 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
+      - name: Get the signing key
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ] || { echo "The signing secrets are missing."; exit 1; }
+          umask 077
+          mkdir "$RUNNER_TEMP/signing"
+          printf %s "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/podcasts.p12"
+          printf %s "$PASSWORD" > "$RUNNER_TEMP/signing/password.txt"
+          echo "ORG_GRADLE_PROJECT_podcastsSigning=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
       - run: ./gradlew verifyRoborazziDebug lintDebug :app:assembleDebug :wear:assembleRelease --continue
       - uses: actions/upload-artifact@v7
         if: success()

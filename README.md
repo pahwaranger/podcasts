@@ -24,14 +24,31 @@ least 10 GB of free storage. It takes about 5 minutes for every journey, and und
 leaves the emulator on between runs. Run it before merging: GitHub runs every check on `master` after a merge, and none
 before.
 
+## The signing key
+
+Android installs an update only if it is signed with the same key as the installed app. That key is private and never goes
+in this repository. It is a folder with `podcasts.p12` and `password.txt`, kept in `~/.podcasts-signing` on the owner's Mac,
+and `~/.gradle/gradle.properties` there tells the build where it is:
+
+    podcastsSigning=/Users/<you>/.podcasts-signing
+
+GitHub has the same two files as the secrets `SIGNING_KEYSTORE_BASE64` and `SIGNING_PASSWORD`, but secrets can't be read
+back, so keep a copy of the folder somewhere safe. Without the key, a build uses the machine's own debug key. That is fine
+for tests and the emulator, but the result can't update the app on your phone or talk to the watch app.
+
+To see which key signed an APK, run `apksigner verify --print-certs` on it. The right one has this SHA-256 fingerprint, which
+is public:
+
+    655799eb7595fe5bbb7208ad0bd96b2a0997fd4c58b4a071bb888ea60d84b8bf
+
 ## The watch app
 
 `wear` is the watch app, `app` the phone app, and `shared` what both use. The watch controls the phone while it is near.
 While the watch charges on Wi-Fi it saves the next episodes of the queue, and it plays those by itself when the phone isn't
 there. `Messages.kt` in `shared` describes what the two tell each other.
 
-They only find each other if both have the same app id and are signed with the same key, so they share
-`app/debug.keystore`. The watch app has a version of its own, which goes up only when the watch app changes.
+They only find each other if both have the same app id and are signed with the same key, so both use
+the key described above. The watch app has a version of its own, which goes up only when the watch app changes.
 
 Build it with `./gradlew :wear:assembleRelease`, because a debug build is slow on a watch. A watch has no way to open an
 APK, so it is installed from a computer: turn on Developer options and Wireless debugging in the watch's settings, connect

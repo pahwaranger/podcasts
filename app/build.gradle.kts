@@ -15,21 +15,23 @@ android {
         applicationId = "io.github.pahwaranger.podcasts"
         minSdk = 26
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.19"
+        versionCode = 40
+        versionName = "0.19.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each journey starts as a fresh install, so none depends on what another left behind.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     signingConfigs {
-        // A debug key shared through the repository, so a build from any machine installs over the last one
-        // and keeps your subscriptions. It protects nothing. A release build needs its own private key.
+        // The private key, on a machine that has it. Elsewhere this stays the debug key that Android makes for each
+        // machine, which is enough for tests, but such a build can't update the installed app. See the README.
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            providers.gradleProperty("podcastsSigning").orNull?.let { folder ->
+                storeFile = file("$folder/podcasts.p12")
+                storePassword = file("$folder/password.txt").readText().trim()
+                keyAlias = "podcasts"
+                keyPassword = storePassword
+            }
         }
     }
 

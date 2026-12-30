@@ -18,16 +18,19 @@ android {
         minSdk = 30
         targetSdk = 36
         // The watch app has versions of its own, so it only changes when something on the watch does.
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
 
     signingConfigs {
+        // The same key as the phone app. See app/build.gradle.kts.
         getByName("debug") {
-            storeFile = file("../app/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            providers.gradleProperty("podcastsSigning").orNull?.let { folder ->
+                storeFile = file("$folder/podcasts.p12")
+                storePassword = file("$folder/password.txt").readText().trim()
+                keyAlias = "podcasts"
+                keyPassword = storePassword
+            }
         }
     }
 

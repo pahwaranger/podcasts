@@ -5,3 +5,8 @@ build/
 local.properties
 *.iml
 .DS_Store
+
+# Signing keys never go in the repository.
+*.keystore
+*.jks
+*.p12
