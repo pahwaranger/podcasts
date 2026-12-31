@@ -58,14 +58,20 @@ the right signing key.
 
 ## Updates
 
-The phone app updates itself from these releases. `UpdateWorker` looks for a new version twice a day on Wi-Fi, and installs it
+The apps update themselves from these releases. On the phone, `UpdateWorker` looks for a new version twice a day on Wi-Fi, and installs it
 while the app isn't playing or open. "Update automatically" in Settings says whether that goes for patch, minor or major
 versions, and the app offers the others there and in a notification. `Updater` in `shared` does the work.
 
 - Android does this without a tap only from Android 12 on, only once you have allowed the app to install apps, and only while
   `targetSdk` is recent enough. The documentation of `setRequireUserAction` lists what each Android version needs.
 - Android refuses an update that is signed with another key, so a build without the private key can't update itself.
-- The app finds its files by name, `podcasts-<version>.apk`, so keep `publish-release` naming them like that.
+- The apps find their files by name, `podcasts-<version>.apk` and `podcasts-watch-<version>.apk`, so keep `publish-release`
+  naming them like that.
+
+The watch app does the same with its own versions, while the watch charges on Wi-Fi, and follows the choice on the phone.
+What it doesn't install by itself is at the top of its home screen. The first time, it has to be allowed to install apps from
+a computer, after installing it as described below:
+`adb shell appops set io.github.pahwaranger.podcasts REQUEST_INSTALL_PACKAGES allow`.
 
 ## The watch app
 
