@@ -4,8 +4,12 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.room.Room
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.directory.BackupCovers
 import io.github.pahwaranger.podcasts.directory.PodcastDirectory
 import io.github.pahwaranger.podcasts.directory.RecentSearches
 import io.github.pahwaranger.podcasts.download.DownloadJobs
@@ -48,7 +52,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
 /** Builds the app's shared parts. Tests replace the ones marked open. */
-open class PodcastsApp : Application(), Updating {
+open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     /** The installed version, such as "0.8". */
     open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -70,6 +74,7 @@ open class PodcastsApp : Application(), Updating {
     /** Tests point this at a server of their own before the directory is first used. */
     internal var directoryUrl = "https://itunes.apple.com/"
     val directory by lazy { PodcastDirectory(http, directoryUrl.toHttpUrl()) }
+    val covers by lazy { BackupCovers(dao, { directory }, getSharedPreferences("covers", MODE_PRIVATE)) }
     val recentSearches by lazy { RecentSearches(getSharedPreferences("searches", MODE_PRIVATE)) }
     open val casting: Casting by lazy { GoogleCasting(this) }
     open val playback: Playback by lazy {
@@ -109,6 +114,9 @@ open class PodcastsApp : Application(), Updating {
     /** Tidies up what the last run left behind, once, as the app starts. */
     lateinit var tidying: Job
         private set
+
+    /** Loads every picture in the app. */
+    override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context).components { add(covers) }.build()
 
     override fun onCreate() {
         super.onCreate()
