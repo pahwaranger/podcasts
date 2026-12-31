@@ -38,11 +38,8 @@ queue: whoever's open pull request has it is merging, and everyone else waits. A
    label off so that others can go ahead, and start again from step 1.
 4. **Merge** only if `master` is still the one you brought in, and only the commit you tested:
    `gh pr merge <number> --squash --match-head-commit <commit>`. Then take the label off.
-5. **Hand over the app** if its version changed. On the merged `master`, run `./build-apks /mnt/project-files/builds`, which
-   builds the phone app, checks that it has the right signing key, and saves it in the project's shared `builds` folder as
-   `podcasts-<versionName>.apk`. Tell the coordinator, who sends it to the owner.
-   If the watch app's version changed, also run `./build-apks --watch /mnt/project-files/builds`. A watch can't open an APK,
-   so it is installed with `adb` from the owner's Mac, as the README describes.
-   If it says that the signing key is missing, ask the coordinator to have it built on the owner's Mac, which has the key. An APK
-   built without the key won't install over the last one. Never print the key or its password, or write them to the
-   repository, a message, a log or the shared folder.
+5. **Check that the new version came out** if the app's version changed, on the phone or the watch. When the checks on
+   `master` pass, GitHub publishes it as a release, and the apps update themselves from there. Look for `v<versionName>`
+   with `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name`. If another merge came first, only the newer version
+   is published, and it has your change too. Don't build or send an APK. The README describes both releases and updates.
+   Never print the signing key or its password, or write them to the repository, a message, a log or the shared folder.
