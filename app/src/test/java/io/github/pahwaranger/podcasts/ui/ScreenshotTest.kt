@@ -237,20 +237,10 @@ class ScreenshotTest {
 
     @Test fun appUpdates() {
         subscribe()
-        app.installer.allowed = false
         shoot("app-updates", waitFor = "Subscriptions") {
             click("Settings")
             await("You have the latest version")
             compose.onNode(hasText("Version 1.0")).performScrollTo()
-        }
-    }
-
-    @Test fun autoUpdateChoice() {
-        subscribe()
-        shoot("auto-update", waitFor = "Subscriptions") {
-            click("Settings")
-            compose.onNode(hasText("Update automatically")).performScrollTo()
-            click("Update automatically")
         }
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pahwaranger.podcasts.Covers
@@ -54,7 +55,6 @@ import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
@@ -69,6 +69,7 @@ fun SettingsScreen(
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
     val update by updater.state.collectAsStateWithLifecycle()
     LaunchedEffect(updater) { updater.check() }
+    if (update.updating) KeepScreenOn()
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -117,8 +118,18 @@ fun SettingsScreen(
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
             ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AppUpdates(settings, updater, version, update)
+            AppUpdates(updater, version, update)
         }
+    }
+}
+
+/** Android holds apps back once the screen is off, and a download with them. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 
@@ -132,17 +143,14 @@ private fun UpdateRow(newer: String, version: String, update: UpdateState, onUpd
         UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
         else -> stringResource(R.string.update_closes, version)
     },
-) { Button(onUpdate, enabled = update.step != UpdateStep.DOWNLOADING && update.step != UpdateStep.INSTALLING) { Text(stringResource(R.string.update)) } }
+) { Button(onUpdate, enabled = !update.updating) { Text(stringResource(R.string.update)) } }
 
 @Composable
-private fun AppUpdates(settings: Settings, updater: Updater, version: String, update: UpdateState) {
+private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
     val context = LocalContext.current
-    val auto by settings.autoUpdate.flow.collectAsStateWithLifecycle()
-    var mayInstall by remember { mutableStateOf(true) }
     var mayNotify by remember { mutableStateOf(true) }
-    // Both can change in Android's own settings.
+    // It can change in Android's own settings.
     LifecycleResumeEffect(updater) {
-        mayInstall = updater.mayInstall
         mayNotify = NotificationManagerCompat.from(context).areNotificationsEnabled()
         onPauseOrDispose {}
     }
@@ -156,19 +164,6 @@ private fun AppUpdates(settings: Settings, updater: Updater, version: String, up
         if (allowed) mayNotify = true else openNotificationSettings()
     }
     Section(R.string.app_updates)
-    // Before Android 12, every update needs a tap.
-    val canBeAutomatic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    if (canBeAutomatic) {
-        ChoiceRow(R.string.auto_update, settings.autoUpdate, AutoUpdate.entries.reversed(), { autoUpdateBody(it) }) { autoUpdateLabel(it) }
-    }
-    if (canBeAutomatic && !mayInstall && auto != AutoUpdate.OFF) {
-        SettingRow(
-            stringResource(R.string.allow_updates), stringResource(R.string.allow_updates_body),
-            Modifier.clickable {
-                context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
-            },
-        )
-    }
     if (!mayNotify) {
         SettingRow(
             stringResource(R.string.allow_notices), stringResource(R.string.allow_notices_body),
@@ -337,26 +332,6 @@ private fun coversBody(covers: Covers) = stringResource(
     when (covers) {
         Covers.SHOW -> R.string.covers_show_body
         Covers.EPISODE -> R.string.covers_episode_body
-    },
-)
-
-@Composable
-private fun autoUpdateLabel(auto: AutoUpdate) = stringResource(
-    when (auto) {
-        AutoUpdate.OFF -> R.string.auto_update_off
-        AutoUpdate.PATCH -> R.string.auto_update_patch
-        AutoUpdate.MINOR -> R.string.auto_update_minor
-        AutoUpdate.MAJOR -> R.string.auto_update_major
-    },
-)
-
-@Composable
-private fun autoUpdateBody(auto: AutoUpdate) = stringResource(
-    when (auto) {
-        AutoUpdate.OFF -> R.string.auto_update_off_body
-        AutoUpdate.PATCH -> R.string.auto_update_patch_body
-        AutoUpdate.MINOR -> R.string.auto_update_minor_body
-        AutoUpdate.MAJOR -> R.string.auto_update_major_body
     },
 )
 

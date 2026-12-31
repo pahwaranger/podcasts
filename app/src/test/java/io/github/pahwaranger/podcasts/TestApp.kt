@@ -76,8 +76,8 @@ class TestApp : PodcastsApp() {
 /** Remembers what it was asked to install. */
 class FakeInstaller : Installer {
     override var allowed = true
-    val installed = mutableListOf<Pair<String, Boolean>>()
-    override suspend fun install(apk: File, byHand: Boolean) { installed += apk.name to byHand }
+    val installed = mutableListOf<String>()
+    override suspend fun install(apk: File) { installed += apk.name }
 }
 
 /** Holds what the phone and the watch leave for each other, and lets a test say how near they are. */

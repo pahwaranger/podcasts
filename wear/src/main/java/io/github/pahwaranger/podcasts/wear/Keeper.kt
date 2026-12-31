@@ -143,7 +143,7 @@ class KeepWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
  * Runs something over Wi-Fi. A watch uses its phone's Bluetooth connection, which takes a hundred times longer for audio, until
  * an app asks for Wi-Fi. Returns null if there is none.
  */
-private suspend fun <T> onWifi(context: Context, work: suspend (Network) -> T): T? {
+suspend fun <T> onWifi(context: Context, work: suspend (Network) -> T): T? {
     val connections = context.getSystemService(ConnectivityManager::class.java)
     val found = CompletableDeferred<Network>()
     val callback = object : ConnectivityManager.NetworkCallback() {

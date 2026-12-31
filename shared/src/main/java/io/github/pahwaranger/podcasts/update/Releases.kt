@@ -10,13 +10,6 @@ import kotlinx.serialization.json.Json
 data class Version(val major: Int, val minor: Int, val patch: Int) : Comparable<Version> {
     override fun compareTo(other: Version) = compareValuesBy(this, other, Version::major, Version::minor, Version::patch)
 
-    /** How big a step it is from this version to a [newer] one. */
-    fun stepTo(newer: Version) = when {
-        newer.major != major -> AutoUpdate.MAJOR
-        newer.minor != minor -> AutoUpdate.MINOR
-        else -> AutoUpdate.PATCH
-    }
-
     companion object {
         /** Null if [name] isn't a version. */
         fun of(name: String): Version? {
@@ -26,9 +19,6 @@ data class Version(val major: Int, val minor: Int, val patch: Int) : Comparable<
         }
     }
 }
-
-/** The biggest step that installs by itself. Each one includes those before it. */
-enum class AutoUpdate { OFF, PATCH, MINOR, MAJOR }
 
 /** A published app. [sha256] is null if GitHub doesn't say. */
 data class Release(val name: String, val version: Version, val url: String, val size: Long, val sha256: String?)
@@ -60,17 +50,6 @@ object Releases {
             val name = asset.name.removePrefix("$app-").removeSuffix(".apk")
             val sha256 = asset.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
             Release(name, Version.of(name) ?: return@mapNotNull null, asset.url, asset.size, sha256)
-        }
-    }
-}
-
-/** What to do about the releases there are: which to [install] unasked, and which to only [offer]. */
-data class Plan(val install: Release?, val offer: Release?) {
-    companion object {
-        fun of(releases: List<Release>, installed: Version, auto: AutoUpdate): Plan {
-            val newer = releases.filter { it.version > installed }
-            val install = newer.filter { installed.stepTo(it.version) <= auto }.maxByOrNull { it.version }
-            return Plan(install, newer.maxByOrNull { it.version }.takeIf { it != install })
         }
     }
 }
