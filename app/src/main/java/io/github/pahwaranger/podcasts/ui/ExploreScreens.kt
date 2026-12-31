@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -62,6 +61,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -299,10 +301,14 @@ private fun ShowTile(
     Box(modifier.width(size)) {
         Column(Modifier.clickable { actions.onShow(show.feedUrl) }) {
             Artwork(show.imageUrl, size)
-            Text(
-                show.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            if (ranked && show.rank != null) {
+                RankedTitle(show.rank, show.title, Modifier.padding(top = 8.dp))
+            } else {
+                Text(
+                    show.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 show.author, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -314,21 +320,36 @@ private fun ShowTile(
                 actions.onSubscribe(show.feedUrl)
             }
         }
-        if (ranked && show.rank != null) RankBadge(show.rank, Modifier.offset((-7).dp, (-7).dp))
     }
 }
 
-/** A place in the chart. It hangs off the corner, to hide as little of the cover as it can. */
+/**
+ * A show's title, after its place in the chart. The place is in a small square box, so that it doesn't look like the round
+ * buttons on covers. The first line starts after the box, and the second one below it.
+ */
 @Composable
-private fun RankBadge(rank: Int, modifier: Modifier) {
+private fun RankedTitle(rank: Int, title: String, modifier: Modifier) {
     val label = stringResource(R.string.chart_rank, rank)
-    Box(
-        modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(3.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape).heightIn(min = 28.dp).widthIn(min = 28.dp).padding(horizontal = 8.dp)
-            .clearAndSetSemantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("$rank", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleSmall)
+    val number = MaterialTheme.typography.labelMedium
+    val style = MaterialTheme.typography.titleSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val width = with(density) { measurer.measure("$rank", number).size.width.toDp() } + 10.dp
+    val indent = with(density) { (width + 6.dp).toSp() }
+    Box(modifier) {
+        Box(
+            Modifier.size(width, with(density) { style.lineHeight.toDp() })
+                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
+                .clearAndSetSemantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$rank", color = MaterialTheme.colorScheme.onSecondaryContainer, style = number, maxLines = 1)
+        }
+        Text(
+            // Always from the left, where the box is, also when the title is in Arabic or Hebrew.
+            title, style = style.copy(textIndent = TextIndent(firstLine = indent), textDirection = TextDirection.Ltr),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
