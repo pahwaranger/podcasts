@@ -119,7 +119,16 @@ class ScreenshotTest {
     @Test fun exploreRefreshing() { subscribe("tides"); shoot("explore-refreshing") { openExplore(); explore.refreshing.value = true } }
 
     /** One of the two popular episodes is played, so Explore leaves it out. */
-    @Test fun explorePlayed() { subscribe("tides"); hear(); shoot("explore-played") { openExplore(); await("The night the presses stopped") } }
+    @Test fun explorePlayed() {
+        subscribe("tides")
+        hear()
+        shoot("explore-played") {
+            openExplore()
+            await("The night the presses stopped")
+            // What you played comes from the database, which can take longer than the chart.
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("What the soil remembers")).fetchSemanticsNodes().isEmpty() }
+        }
+    }
 
     @Test fun popular() = shoot("popular") { longChart = true; openExplore(); click("See more"); await("Penny Lane Audio") }
 
