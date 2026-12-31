@@ -472,7 +472,7 @@ class JourneyTest {
         val app = ApplicationProvider.getApplicationContext<PodcastsApp>()
         app.settings.showHistory.set(false)
         runBlocking {
-            val ids = app.dao.newEpisodes().first().map { it.episode.id }
+            val ids = app.dao.unplayed().map { it.episode.id }
             ids.dropLast(1).forEach { app.dao.addToQueue(it) }
             app.dao.finishEpisode(ids.last(), System.currentTimeMillis())
         }
@@ -525,6 +525,33 @@ class JourneyTest {
         see("Oslo")
         val order = listOf("Oslo", "Beans", "Lisbon").map { compose.onNode(hasText(it)).fetchSemanticsNode().positionInRoot.y }
         assertEquals("Newest first", order.sorted(), order)
+    }
+
+    @Test fun journey1_emptyTheInbox() {
+        val episodes = (1..5).map { SampleEpisode("Stop $it", it * 3L) }
+        subscribe(feeds.host("Night Trains", *episodes.toTypedArray()))
+        see("Stop 1")
+        compose.onNode(hasTestTag("feed")).performScrollToNode(hasText("Stop 3"))
+        // Only the latest three come along.
+        compose.onAllNodesWithText("Stop 4").assertCountEquals(0)
+
+        compose.onNode(hasTestTag("feed")).performScrollToIndex(0)
+        tap(hasContentDescription("Clear inbox"))
+        see("You’re all caught up")
+        tap(hasText("Undo"))
+        see("Stop 1")
+        tap(hasContentDescription("Clear inbox"))
+        see("You’re all caught up")
+
+        // They are still on the show's page, unplayed.
+        tap(hasContentDescription("Night Trains", substring = true))
+        see(hasContentDescription("Play Stop 1, 10 min"))
+        tap(hasContentDescription("Back"))
+
+        feeds.host("Night Trains", SampleEpisode("Oslo", 1), *episodes.toTypedArray())
+        compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
+        see("Oslo")
+        compose.onAllNodesWithText("Stop 1").assertCountEquals(0)
     }
 
     @Test fun journey2_and_3_playSkipPauseAndPickUpLater() {

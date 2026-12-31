@@ -169,6 +169,7 @@ fun PodcastsRoot(
                         else -> R.string.marked_unplayed
                     },
                 )
+                is Message.InboxCleared -> resources.getString(R.string.inbox_cleared)
                 is Message.HistoryCleared -> resources.getString(R.string.history_cleared)
                 is Message.Exported -> resources.getQuantityString(R.plurals.exported, message.shows, message.shows)
                 Message.ExportFailed -> resources.getString(R.string.export_failed)
@@ -178,7 +179,7 @@ fun PodcastsRoot(
             }
             val undoable = message is Message.Unsubscribed || message is Message.AddedToQueue ||
                 message is Message.RemovedFromQueue || message is Message.RemovedDownloads ||
-                message is Message.HistoryCleared || (message is Message.Marked && message.before.isNotEmpty())
+                message is Message.InboxCleared || message is Message.HistoryCleared || (message is Message.Marked && message.before.isNotEmpty())
             var undone = false
             try {
                 val undo = if (undoable) resources.getString(R.string.undo) else null
@@ -324,6 +325,7 @@ fun PodcastsRoot(
                         refreshing = refreshing,
                         now = minute,
                         onRefresh = model::refresh,
+                        onClear = model::clearInbox,
                         onMore = { navigation.navigate(SUBSCRIPTIONS) { launchSingleTop = true } },
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,

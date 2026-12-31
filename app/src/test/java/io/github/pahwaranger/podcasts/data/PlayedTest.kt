@@ -33,7 +33,7 @@ class PlayedTest {
         val (a, _) = store("A", "B")
         store("Other", subscribed = false)
         dao.setPlayedStates(listOf(PlayedState(a, 0, played = true, playedAt = 5)))
-        assertEquals(listOf("B"), dao.newEpisodes().first().map { it.episode.title })
+        assertEquals(listOf("B"), dao.inbox().first().map { it.episode.title })
     }
 
     @Test fun `what you have heard is what you played or started, of any show`() = runTest {

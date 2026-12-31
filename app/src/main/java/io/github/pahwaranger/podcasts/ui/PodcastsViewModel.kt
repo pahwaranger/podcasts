@@ -94,6 +94,8 @@ sealed interface Message {
 
     /** Holds how the episodes and the queue were [before]. */
     data class Marked(val played: Boolean, val before: List<PlayedState>, val queued: List<Queued>, val wholeShow: Boolean) : Message
+    /** Holds the [episodes] that were in it. */
+    data class InboxCleared(val episodes: List<Long>) : Message
     data class HistoryCleared(val before: Long) : Message
     data class Exported(val shows: Int) : Message
     data object ExportFailed : Message
@@ -125,7 +127,9 @@ class PodcastsViewModel(
     val shows: StateFlow<List<Show>?> = dao.shows().state(null)
 
     /** Null until the first read finishes, so the empty screen doesn't flash at launch. */
-    val home: StateFlow<HomeState?> = combine(dao.shows(), dao.newEpisodes()) { shows, new -> homeState(shows, new, now()) }.state(null)
+    val home: StateFlow<HomeState?> = combine(dao.shows(), dao.inbox(), dao.latestUnplayed().distinctUntilChanged()) { shows, inbox, latest ->
+        homeState(shows, inbox, latest.associate { it.showId to it.publishedAt }, now())
+    }.state(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val nowPlaying: StateFlow<NowPlaying?> = combine(
@@ -220,6 +224,7 @@ class PodcastsViewModel(
                 is SubscribeResult.AlreadySubscribed -> done(Message.AlreadySubscribed(result.title))
                 else -> if (rssDialog.value is RssDialog.Open) rssDialog.value = RssDialog.Open(problem = result)
             }
+            repository.catchUp(link)
         }
     }
 
@@ -243,7 +248,7 @@ class PodcastsViewModel(
                 subscribing.update { it - key }
             }
             // A show you once unsubscribed from has missed episodes since.
-            repository.showFor(feedUrl)?.takeIf { it.subscribed }?.let { repository.refresh(listOf(it)) }
+            repository.catchUp(feedUrl)
         }
     }
 
@@ -263,6 +268,7 @@ class PodcastsViewModel(
                     dao.setPlayedStates(message.before)
                     dao.restoreToQueue(message.queued)
                 }
+                is Message.InboxCleared -> dao.setInInbox(message.episodes, true)
                 is Message.HistoryCleared -> settings.historyClearedAt.set(message.before)
                 else -> Unit
             }
@@ -359,6 +365,14 @@ class PodcastsViewModel(
         _messages.send(Message.Marked(played, before, queued, wholeShow))
     }
 
+    /** Takes every episode off Home without marking it as played. They stay on their shows' pages. */
+    fun clearInbox() {
+        viewModelScope.launch {
+            val cleared = dao.clearInbox()
+            if (cleared.isNotEmpty()) _messages.send(Message.InboxCleared(cleared))
+        }
+    }
+
     fun clearHistory() {
         val before = settings.historyClearedAt.value
         settings.historyClearedAt.set(now())
@@ -443,7 +457,7 @@ class PodcastsViewModel(
             val added = repository.import(offer.shows)
             _messages.send(Message.Imported(added.size))
             refreshing.value = true
-            val failed = try { repository.refresh(added) } finally { refreshing.value = false }
+            val failed = try { repository.refresh(added, starting = true) } finally { refreshing.value = false }
             if (failed > 0) _messages.send(Message.RefreshFailed(failed))
         }
     }
@@ -505,16 +519,19 @@ class PodcastsViewModel(
     }
 }
 
-/** Shows with the latest episodes come first. A dot marks an episode from the last week that you haven't started. */
-fun homeState(shows: List<Show>, episodes: List<EpisodeWithShow>, now: Long): HomeState {
-    val byShow = episodes.groupBy { it.episode.showId }
-    val sorted = shows.sortedByDescending { show -> byShow[show.id]?.maxOf { it.episode.publishedAt } ?: 0L }
+/**
+ * Shows with the [latest] unplayed episodes come first, whether or not those are still in the [inbox]. A dot marks an
+ * episode in the inbox from the last week that you haven't started.
+ */
+fun homeState(shows: List<Show>, inbox: List<EpisodeWithShow>, latest: Map<Long, Long>, now: Long): HomeState {
+    val byShow = inbox.groupBy { it.episode.showId }
+    val sorted = shows.sortedByDescending { latest[it.id] ?: 0L }
     return HomeState(
         shows = sorted.map { show ->
             HomeShow(show, byShow[show.id].orEmpty().any {
                 it.episode.lastPlayedAt == null && now - it.episode.publishedAt < WEEK
             })
         },
-        episodes = episodes,
+        episodes = inbox,
     )
 }

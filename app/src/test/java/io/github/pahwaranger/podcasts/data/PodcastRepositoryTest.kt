@@ -22,7 +22,7 @@ class PodcastRepositoryTest {
     private val dao = app.dao
     private val repository = app.repository
 
-    private suspend fun home() = dao.newEpisodes().first()
+    private suspend fun home() = dao.inbox().first()
 
     @Test fun `subscribing stores the show and its episodes, newest first`() = runTest {
         val link = feeds.host("Night Trains", SampleEpisode("Old", 50), SampleEpisode("New", 1, "&lt;p&gt;Hi &lt;b&gt;you&lt;/b&gt;&lt;/p&gt;"))
@@ -149,6 +149,80 @@ class PodcastRepositoryTest {
         assertEquals(1, repository.refresh(added))
         assertEquals(listOf("Followed", "Gone", "Looked at", "New"), dao.shows().first().map { it.title })
         assertEquals(listOf("N", "L", "Old"), home().map { it.episode.title })
+    }
+
+    private fun numbered(numbers: IntRange) = numbers.map { SampleEpisode("$it", 100L - it) }.toTypedArray()
+
+    private suspend fun titles() = home().map { it.episode.title }
+
+    @Test fun `a new show brings its latest three episodes, and then each new one`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", *numbered(1..10)))
+        assertEquals(listOf("10", "9", "8"), titles())
+        assertEquals(10, dao.unplayed().size)
+        feeds.host("Night Trains", *numbered(1..15))
+        repository.refreshAll()
+        assertEquals((15 downTo 8).map { "$it" }, titles())
+    }
+
+    @Test fun `a show you looked at or left brings three too, even if it has published more since`() = runTest {
+        val link = feeds.host("Night Trains", *numbered(1..10))
+        repository.open(link)
+        feeds.host("Night Trains", *numbered(1..15))
+        repository.subscribe(link)
+        assertEquals(listOf("10", "9", "8"), titles())
+        repository.catchUp(link)
+        assertEquals(listOf("15", "14", "13"), titles())
+
+        repository.unsubscribe(dao.allShows().single().id)
+        feeds.host("Night Trains", *numbered(1..20))
+        repository.subscribe(link)
+        repository.catchUp(link)
+        assertEquals(listOf("20", "19", "18"), titles())
+    }
+
+    @Test fun `imported shows bring three each`() = runTest {
+        val added = repository.import(listOf(ListedShow(feeds.host("Night Trains", *numbered(1..10)), "Night Trains")))
+        repository.refresh(added, starting = true)
+        assertEquals(listOf("10", "9", "8"), titles())
+    }
+
+    @Test fun `an import that was cut short brings three when it is picked up`() = runTest {
+        repository.import(listOf(ListedShow(feeds.host("Night Trains", *numbered(1..10)), "Night Trains")))
+        repository.refreshAll()
+        assertEquals(listOf("10", "9", "8"), titles())
+    }
+
+    @Test fun `old episodes that turn up in a feed stay out of the inbox`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", *numbered(5..10)))
+        feeds.host("Night Trains", *numbered(1..10))
+        repository.refreshAll()
+        assertEquals(listOf("10", "9", "8"), titles())
+    }
+
+    @Test fun `clearing the inbox marks nothing as played, and can be undone`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", *numbered(1..10)))
+        app.progress.record(home().first().episode.id, 42_000, null)
+        val cleared = dao.clearInbox()
+        assertEquals(emptyList<String>(), titles())
+        assertEquals(10, dao.unplayed().size)
+        assertEquals(42_000L, dao.unplayed().first().episode.positionMs)
+
+        // It stays empty when the shows are checked again, until something new comes out.
+        repository.refreshAll()
+        assertEquals(emptyList<String>(), titles())
+        feeds.host("Night Trains", *numbered(1..11))
+        repository.refreshAll()
+        assertEquals(listOf("11"), titles())
+        dao.setInInbox(cleared, true)
+        assertEquals(listOf("11", "10", "9", "8"), titles())
+    }
+
+    @Test fun `clearing takes everything, also what is too far down to be listed`() = runTest {
+        val show = Show(feedUrl = "https://a.com/f", title = "Night Trains", author = "", description = "", imageUrl = null)
+        val id = dao.addShow(show, (1..2_500).map { Episode(0, 0, "$it", "$it", "", "", "", it.toLong(), null) }).id
+        dao.setInInbox(dao.episodesOf(id).map { it.id }, true)
+        assertEquals(2_500, dao.clearInbox().size)
+        assertEquals(emptyList<String>(), titles())
     }
 
     @Test fun `opens a found episode from its feed, or as the directory has it`() = runTest {

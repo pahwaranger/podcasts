@@ -402,6 +402,12 @@ class ScreenshotTest {
         }
     }
 
+    /** Clearing marks nothing as played, and the shows keep their order. */
+    @Test fun homeCleared() {
+        subscribe()
+        shoot("home-cleared", waitFor = "Subscriptions") { press("Clear inbox"); await("Inbox cleared"); await("You’re all caught up") }
+    }
+
     @Test fun homeAllCompleted() {
         subscribe()
         markPlayed("")
@@ -424,7 +430,7 @@ class ScreenshotTest {
     }
 
     private fun markPlayed(title: String) = runBlocking {
-        val ids = app.dao.newEpisodes().first().map { it.episode }.filter { it.title.startsWith(title) }.map { it.id }
+        val ids = app.dao.unplayed().map { it.episode }.filter { it.title.startsWith(title) }.map { it.id }
         app.dao.setPlayedStates(ids.map { PlayedState(it, 0, played = true, playedAt = 1) })
     }
 
@@ -493,7 +499,7 @@ class ScreenshotTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Yesterday", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun id(title: String) = runBlocking { app.dao.newEpisodes().first().first { it.episode.title.startsWith(title) }.episode.id }
+    private fun id(title: String) = runBlocking { app.dao.unplayed().first { it.episode.title.startsWith(title) }.episode.id }
 
     private fun autoDownload(vararg names: String) = runBlocking {
         app.dao.allShows().filter { show -> names.any { titles[it] == show.title } }.forEach { app.dao.setAutoDownload(it.id, true) }

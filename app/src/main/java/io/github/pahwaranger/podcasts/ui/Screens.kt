@@ -53,6 +53,7 @@ fun HomeScreen(
     refreshing: Boolean,
     now: Long,
     onRefresh: () -> Unit,
+    onClear: () -> Unit,
     onMore: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
@@ -71,6 +72,7 @@ fun HomeScreen(
         PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
                 item(key = "shows") { Carousel(home.shows, actions.compact, onMore, onShow) }
+                if (home.episodes.isNotEmpty()) item(key = "inbox") { InboxHeading(actions.compact, onClear) }
                 items(home.episodes, key = { it.episode.id }) { row ->
                     EpisodeCard(
                         row, actions.status(row.episode.id), now,
@@ -90,6 +92,29 @@ fun HomeScreen(
 }
 
 @Composable
+private fun InboxHeading(compact: Boolean, onClear: () -> Unit) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    HomeHeading(stringResource(R.string.inbox), compact) {
+        IconButton(onClear) {
+            Icon(painterResource(R.drawable.ic_clear_all), stringResource(R.string.clear_inbox), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** The title above a part of Home, with its [action] at the end. */
+@Composable
+private fun HomeHeading(title: String, compact: Boolean, action: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().height(if (compact) 44.dp else 50.dp).padding(start = 16.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(
+        title, Modifier.weight(1f).semantics { heading() },
+        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+    )
+    action()
+}
+
+@Composable
 private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit, onAdd: (() -> Unit)? = null) {
     Empty(stringResource(R.string.empty_title), stringResource(R.string.empty_body)) {
         EmptyAction(R.drawable.ic_search, stringResource(R.string.find_shows), onClick = onFind)
@@ -101,12 +126,7 @@ private fun NoSubscriptions(onFind: () -> Unit, onImport: () -> Unit, onAdd: (()
 @Composable
 private fun Carousel(shows: List<HomeShow>, compact: Boolean, onMore: () -> Unit, onShow: (String) -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().height(if (compact) 44.dp else 50.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.subscriptions),
-                Modifier.weight(1f).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-            )
+        HomeHeading(stringResource(R.string.subscriptions), compact) {
             TextButton(onClick = onMore) { Text(stringResource(R.string.see_all)) }
         }
         LazyRow(

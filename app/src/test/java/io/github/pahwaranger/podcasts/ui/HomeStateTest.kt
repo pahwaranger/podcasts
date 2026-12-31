@@ -15,13 +15,13 @@ class HomeStateTest {
         Episode(0, show, "", "", "", "", "", publishedAt, null, lastPlayedAt = lastPlayedAt), "Show $show", null, "feed$show",
     )
 
-    @Test fun `shows with the latest episodes come first, and those with none last`() {
-        val state = homeState(listOf(show(1), show(2), show(3)), listOf(episode(3, now - 1), episode(2, now - 2)), now)
+    @Test fun `shows with the latest episodes come first, in the inbox or not, and those with none last`() {
+        val state = homeState(listOf(show(1), show(2), show(3)), listOf(episode(2, now - 2)), mapOf(3L to now - 1, 2L to now - 2), now)
         assertEquals(listOf(3L, 2L, 1L), state.shows.map { it.show.id })
     }
 
     @Test fun `the dot marks episodes from the last week that you haven't started`() {
         val episodes = listOf(episode(1, now - 1), episode(2, now - 2, lastPlayedAt = now), episode(3, now - WEEK))
-        assertEquals(listOf(true, false, false), homeState(listOf(show(1), show(2), show(3)), episodes, now).shows.map { it.hasNew })
+        assertEquals(listOf(true, false, false), homeState(listOf(show(1), show(2), show(3)), episodes, emptyMap(), now).shows.map { it.hasNew })
     }
 }

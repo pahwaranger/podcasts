@@ -59,7 +59,15 @@ data class Episode(
     val playedAt: Long? = null,
     /** Its own cover, if it has one. */
     val imageUrl: String? = null,
+    /** Whether Home lists it for as long as it isn't played. Clearing the inbox turns this off. */
+    @ColumnInfo(defaultValue = "1") val inInbox: Boolean = true,
 )
+
+/** How many episodes a show brings to the inbox when you subscribe. */
+const val FIRST_IN_INBOX = 3
+
+/** When a show's latest unplayed episode came out. */
+data class LatestUnplayed(val showId: Long, val publishedAt: Long)
 
 /** Everything that marking an episode as played changes, so that it can be undone. */
 data class PlayedState(val id: Long, val positionMs: Long, val played: Boolean, val playedAt: Long?)
@@ -124,7 +132,7 @@ interface PodcastDao {
     /** Everything a show has published, newest first. Leaves the full notes out, because lists don't show them. */
     @Query(
         "SELECT id, showId, guid, title, '' AS notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, " +
-            "lastPlayedAt, playedAt, imageUrl FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
+            "lastPlayedAt, playedAt, imageUrl, inInbox FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
     )
     fun catalogue(showId: Long): Flow<List<Episode>>
 
@@ -134,6 +142,20 @@ interface PodcastDao {
     @Query("UPDATE shows SET subscribed = :subscribed WHERE id = :id")
     suspend fun setSubscribed(id: Long, subscribed: Boolean)
 
+    /** Leaves only a show's latest episodes in the inbox. */
+    @Query(
+        "UPDATE episodes SET inInbox = id IN (SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT $FIRST_IN_INBOX) " +
+            "WHERE showId = :showId",
+    )
+    suspend fun startInbox(showId: Long)
+
+    /** Subscribes to a show that is stored already. */
+    @Transaction
+    suspend fun follow(showId: Long) {
+        setSubscribed(showId, true)
+        startInbox(showId)
+    }
+
     /** Forgets shows you only looked at. Any you listened to, marked, queued or downloaded from stay. */
     @Query(
         "DELETE FROM shows WHERE NOT subscribed AND NOT EXISTS " +
@@ -142,17 +164,42 @@ interface PodcastDao {
     )
     suspend fun forgetPreviews()
 
-    /** The unplayed episodes of your shows, newest first. */
+    /** What Home lists: the unplayed episodes of your shows that you haven't cleared, newest first. */
+    @Query(
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+            "WHERE e.inInbox AND NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200",
+    )
+    fun inbox(): Flow<List<EpisodeWithShow>>
+
+    /** The unplayed episodes of your shows, in the inbox or not, newest first. */
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
             "WHERE NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200",
     )
-    fun newEpisodes(): Flow<List<EpisodeWithShow>>
+    suspend fun unplayed(): List<EpisodeWithShow>
+
+    @Query("SELECT showId, MAX(publishedAt) AS publishedAt FROM episodes WHERE NOT played GROUP BY showId")
+    fun latestUnplayed(): Flow<List<LatestUnplayed>>
+
+    /** Everything in the inbox, also what is too far down for [inbox]. */
+    @Query("SELECT e.id FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.inInbox AND NOT e.played AND s.subscribed")
+    suspend fun inboxIds(): List<Long>
+
+    @Query("UPDATE episodes SET inInbox = :inInbox WHERE id IN (:ids)")
+    suspend fun setInInboxAtOnce(ids: List<Long>, inInbox: Boolean)
+
+    /** In parts, because older phones take at most 999 values in one go. */
+    @Transaction
+    suspend fun setInInbox(ids: List<Long>, inInbox: Boolean) = ids.chunked(900).forEach { setInInboxAtOnce(it, inInbox) }
+
+    /** Empties the inbox, and returns what was in it. */
+    @Transaction
+    suspend fun clearInbox(): List<Long> = inboxIds().also { setInInbox(it, false) }
 
     /** Every episode you have played or started, of any show. Leaves the full notes out, like [catalogue]. */
     @Query(
         "SELECT e.id, e.showId, e.guid, e.title, '' AS notes, e.summary, e.audioUrl, e.publishedAt, e.durationMs, e.positionMs, e.played, " +
-            "e.lastPlayedAt, e.playedAt, e.imageUrl, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
+            "e.lastPlayedAt, e.playedAt, e.imageUrl, e.inInbox, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
             "FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.played OR e.positionMs > 0",
     )
     fun heard(): Flow<List<EpisodeWithShow>>
@@ -304,13 +351,16 @@ interface PodcastDao {
      * Adds what is new and corrects what changed, without touching where you are in an episode.
      *
      * Returns the ids of episodes that came out since the last time, newest first. That leaves out a show's first
-     * episodes, and old ones that a feed lists again under another name.
+     * episodes, and old ones that a feed lists again under another name. Those stay out of the inbox too, except for
+     * the show's latest few.
      */
     @Transaction
     suspend fun mergeEpisodes(showId: Long, incoming: List<Episode>): List<Long> {
         val known = episodesOf(showId).associateBy { it.guid }
         val latest = known.values.maxOfOrNull { it.publishedAt } ?: Long.MAX_VALUE
-        val added = incoming.filter { it.guid !in known }.map { it.copy(showId = showId) }
+        val unknown = incoming.filter { it.guid !in known }
+        val first = (unknown + known.values).sortedByDescending { it.publishedAt }.take(FIRST_IN_INBOX).mapTo(mutableSetOf()) { it.guid }
+        val added = unknown.map { it.copy(showId = showId, inInbox = it.publishedAt > latest || it.guid in first) }
         val ids = insertEpisodes(added)
         for (new in incoming) {
             val old = known[new.guid] ?: continue
@@ -330,8 +380,9 @@ interface PodcastDao {
             val id = insertShow(show)
             return StoredShow(id, mergeEpisodes(id, episodes))
         }
-        if (show.subscribed) setSubscribed(known.id, true)
-        return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes))
+        val starting = show.subscribed && !known.subscribed
+        if (starting) setSubscribed(known.id, true)
+        return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes, starting))
     }
 
     /** Subscribes to every show in the list at once, and returns the ones that are new. */
@@ -341,14 +392,15 @@ interface PodcastDao {
         when {
             known == null -> show.copy(id = insertShow(show))
             known.subscribed -> null
-            else -> known.copy(subscribed = true).also { setSubscribed(known.id, true) }
+            else -> known.copy(subscribed = true).also { follow(known.id) }
         }
     }
 
+    /** [starting] if you have only just subscribed. What came out before that doesn't all belong in the inbox. */
     @Transaction
-    suspend fun refreshShow(show: Show, episodes: List<Episode>): List<Long> {
+    suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        return mergeEpisodes(show.id, episodes)
+        return mergeEpisodes(show.id, episodes).also { if (starting) startInbox(show.id) }
     }
 }
 
@@ -357,10 +409,10 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
     entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
-        AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class), AutoMigration(8, 9),
+        AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class), AutoMigration(8, 9), AutoMigration(9, 10),
     ],
 )
 abstract class PodcastDatabase : RoomDatabase() {

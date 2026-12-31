@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.first
  * on where you were. Null if nothing you follow goes by those words.
  */
 suspend fun PodcastDao.spoken(words: String): EpisodeWithShow? {
-    val new = newEpisodes().first()
+    val new = unplayed()
     if (words.isBlank()) return lastPlayed().first() ?: new.firstOrNull()
     val asked = plain(words)
     if (asked.isEmpty()) return null

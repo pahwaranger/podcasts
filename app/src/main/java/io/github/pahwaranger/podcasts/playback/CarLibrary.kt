@@ -70,7 +70,7 @@ class CarLibrary(
         return combine(dao.episode(episode), downloaded) { row, stored -> row?.let { row(it, null, stored) } }
     }
 
-    private fun home() = combine(dao.shows(), dao.history(0), dao.newEpisodes(), downloaded) { shows, history, new, stored ->
+    private fun home() = combine(dao.shows(), dao.history(0), dao.inbox(), downloaded) { shows, history, new, stored ->
         val started = history.filter { !it.episode.played && it.episode.positionMs > 0 }.take(STARTED)
         val ids = started.mapTo(mutableSetOf()) { it.episode.id }
         val rest = new.filter { it.episode.id !in ids }.take(LISTED)
@@ -91,7 +91,7 @@ class CarLibrary(
         }
     }
 
-    private fun shows() = combine(dao.shows(), dao.newEpisodes()) { shows, episodes ->
+    private fun shows() = combine(dao.shows(), dao.inbox()) { shows, episodes ->
         val new = episodes.filter { it.episode.lastPlayedAt == null && now() - it.episode.publishedAt < WEEK }
             .groupingBy { it.episode.showId }.eachCount()
         if (shows.isEmpty()) listOf(noShows()) else shows.map { show(it, new[it.id] ?: 0) }

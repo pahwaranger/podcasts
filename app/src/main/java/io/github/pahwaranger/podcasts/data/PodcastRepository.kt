@@ -50,8 +50,8 @@ class PodcastRepository(
         val known = dao.showByFeedKey(feedKey(url.toString()))
         if (known != null) {
             if (known.subscribed) return SubscribeResult.AlreadySubscribed(known.title)
-            // It was opened or unsubscribed from earlier, so what is stored will do until the next refresh.
-            dao.setSubscribed(known.id, true)
+            // It was opened or unsubscribed from earlier, so what is stored will do until [catchUp].
+            dao.follow(known.id)
             return SubscribeResult.Subscribed(known.title)
         }
         return load(url, subscribe = true).problem ?: SubscribeResult.Subscribed(
@@ -61,6 +61,7 @@ class PodcastRepository(
 
     suspend fun unsubscribe(showId: Long) = dao.setSubscribed(showId, false)
 
+    /** Takes back [unsubscribe], which leaves the inbox as it was. */
     suspend fun resubscribe(showId: Long) = dao.setSubscribed(showId, true)
 
     suspend fun showFor(link: String): Show? = feedUrl(link)?.let { dao.showByFeedKey(feedKey(it.toString())) }
@@ -90,10 +91,18 @@ class PodcastRepository(
         listed.map { Show(feedUrl = it.feedUrl, title = it.title, author = "", description = "", imageUrl = null) },
     )
 
+    /** Loads what a show has published since it was stored, once you have subscribed. */
+    suspend fun catchUp(link: String) {
+        showFor(link)?.takeIf { it.subscribed }?.let { refresh(listOf(it), starting = true) }
+    }
+
     suspend fun refreshAll(): Int = refresh(dao.allShows())
 
-    /** Checks the shows for new episodes and returns how many couldn't be reached or read. */
-    suspend fun refresh(shows: List<Show>): Int = coroutineScope {
+    /**
+     * Checks the shows for new episodes and returns how many couldn't be reached or read. [starting] if you have only
+     * just subscribed to them.
+     */
+    suspend fun refresh(shows: List<Show>, starting: Boolean = false): Int = coroutineScope {
         val slots = Semaphore(6)
         shows.map { show ->
             async {
@@ -101,7 +110,7 @@ class PodcastRepository(
                     try {
                         val url = show.feedUrl.toHttpUrlOrNull() ?: return@withPermit 1
                         val feed = fetch(url)
-                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url))
+                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url), starting)
                         if (new.isNotEmpty()) onNewEpisodes(show.id, new)
                         0
                     } catch (_: NotAFeedException) {

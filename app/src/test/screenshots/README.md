@@ -54,9 +54,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Home, compact, dark](home-compact-dark.png) | ![Home, compact, large text](home-compact-large-text.png) | ![Show page, compact, large text](show-compact-large-text.png) |
 
-| Home, two episodes played | Everything completed |
-| --- | --- |
-| ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
+| Home, two episodes played | Everything completed | Inbox cleared |
+| --- | --- | --- |
+| ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) | ![Inbox cleared](home-cleared.png) |
 
 | Popular shows, ranked | Explore, an episode played | Search, played and started | Same, compact |
 | --- | --- | --- | --- |

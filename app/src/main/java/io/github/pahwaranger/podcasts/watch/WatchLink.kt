@@ -79,7 +79,7 @@ class WatchLink(
     private suspend fun sendLibrary() {
         // The database says so every time a place is saved. What it says is read afterwards, all at once.
         merge(
-            dao.queue(), dao.newEpisodes(), dao.shows(), playback.state.map { if (it.playing) it.episodeId else null }.distinctUntilChanged(),
+            dao.queue(), dao.inbox(), dao.shows(), playback.state.map { if (it.playing) it.episodeId else null }.distinctUntilChanged(),
             settings.keepOnWatch.flow, settings.watchEpisodes.flow, settings.playNext.flow, settings.skipBackSeconds.flow,
             settings.skipForwardSeconds.flow, settings.speed.flow, settings.trimSilence.flow, settings.watchSeen.flow,
         ).map { }.debounce(300).collect {
@@ -95,7 +95,7 @@ class WatchLink(
         val seen = settings.watchSeen.value
         val playing = playback.state.value.takeIf { it.playing }?.episodeId
         val keep = if (settings.keepOnWatch.value) settings.watchEpisodes.value else 0
-        val fresh = dao.newEpisodes().first()
+        val fresh = dao.inbox().first()
         val new = fresh.filter { it.episode.lastPlayedAt == null && clock() - it.episode.publishedAt < WEEK }.groupingBy { it.episode.showId }.eachCount()
         // The place of the one that plays changes all the time, and is in Now.
         fun EpisodeWithShow.settled(audio: Boolean) = told(audio).let { if (it.id == playing) it.copy(positionMs = 0) else it }

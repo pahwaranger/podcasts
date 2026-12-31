@@ -31,7 +31,7 @@ class MigrationTest {
         val dao = database.podcasts()
         dao.forgetPreviews()
         assertEquals(listOf(Show(5, "https://a.com/f", "Tides", "", "", null, subscribed = true)), dao.allShows())
-        assertEquals(42_000L, dao.newEpisodes().first().single().episode.positionMs)
+        assertEquals(42_000L, dao.inbox().first().single().episode.positionMs)
         database.close()
     }
 
@@ -152,15 +152,30 @@ class MigrationTest {
         }
         val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
         val dao = database.podcasts()
-        val old = dao.newEpisodes().first().single()
+        val old = dao.inbox().first().single()
         assertEquals(Episode(9, 5, "g", "Keeper", "n", "s", "a", 1, null, 42_000), old.episode)
         assertEquals("show.png", old.cover(ofEpisode = true))
 
         dao.mergeEpisodes(5, listOf(old.episode.copy(id = 0, imageUrl = "episode.png")))
-        val new = dao.newEpisodes().first().single()
+        val new = dao.inbox().first().single()
         assertEquals(old.episode.copy(imageUrl = "episode.png"), new.episode)
         assertEquals(listOf("episode.png", "show.png"), listOf(true, false).map(new::cover))
         assertEquals("episode.png", dao.catalogue(5).first().single().imageUrl)
+        database.close()
+    }
+
+    @Test fun `version 9 keeps every unplayed episode in the inbox`() = runTest {
+        createVersion(9) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description) VALUES (5, 'https://a.com/f', 'Tides', '', '')")
+            for (id in 1..5) {
+                execSQL(
+                    "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, positionMs, played) " +
+                        "VALUES ($id, 5, 'g$id', 'Keeper $id', '', '', '', $id, 0, ${if (id == 5) 1 else 0})",
+                )
+            }
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        assertEquals(listOf(4L, 3L, 2L, 1L), database.podcasts().inbox().first().map { it.episode.id })
         database.close()
     }
 
