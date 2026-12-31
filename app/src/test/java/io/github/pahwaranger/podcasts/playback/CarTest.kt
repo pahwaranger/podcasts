@@ -31,6 +31,8 @@ import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.Show
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -198,6 +200,32 @@ class CarTest {
         player.seekToPrevious()
         assertEquals(5 * minute + 20_000, player.currentPosition)
         assertEquals("${ids["A"]}", player.currentMediaItem!!.mediaId)
+    }
+
+    /** Silence that really plays, unlike the other files here. */
+    private fun silence(seconds: Int): ByteArray {
+        val size = 16_000 * seconds
+        return ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + size)
+            .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(size).array()
+    }
+
+    @Test fun `a car that asks for repeat doesn't keep the queue from going on`() {
+        val ids = subscribe("S", "A", "B")
+        for (id in ids.values) {
+            download(id)
+            File(app.noBackupFilesDir, "episodes/$id").writeBytes(silence(seconds = 1))
+            runBlocking { dao.addToQueue(id) }
+        }
+        play(ids.getValue("A"))
+        // Bluetooth asks the session, whatever it says it can do.
+        session.player.repeatMode = Player.REPEAT_MODE_ALL
+        session.player.shuffleModeEnabled = true
+        assertFalse(car.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
+        assertFalse(car.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+        car.play()
+        waitFor { playing() == ids["B"] }
+        waitFor { runBlocking { dao.episode(ids.getValue("A")).first()!!.episode.played } }
     }
 
     @Test fun `the car's queue shows what is next, and plays what you choose`() {
