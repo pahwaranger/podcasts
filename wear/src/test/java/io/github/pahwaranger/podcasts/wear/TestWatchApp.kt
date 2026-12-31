@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.wear
 import io.github.pahwaranger.podcasts.playback.Loudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
+import io.github.pahwaranger.podcasts.update.Installer
 import io.github.pahwaranger.podcasts.watch.Ask
 import io.github.pahwaranger.podcasts.watch.Library
 import io.github.pahwaranger.podcasts.watch.Now
@@ -12,6 +13,7 @@ import io.github.pahwaranger.podcasts.watch.Report
 import io.github.pahwaranger.podcasts.watch.Wire
 import io.github.pahwaranger.podcasts.watch.read
 import io.github.pahwaranger.podcasts.watch.toBytes
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -24,6 +26,9 @@ class TestWatchApp : WatchApp() {
     public override val playback = SilentPlayback()
     public override val headphones = MutableStateFlow(true)
     public override val loudness = FakeLoudness()
+    public override val installer = FakeInstaller()
+
+    override fun lookForUpdates() = Unit
 }
 
 /** Plays the part of the phone. */
@@ -47,6 +52,11 @@ class FakeWire : Wire {
     fun tell(now: Now) = items.update { it + (Paths.NOW to now.toBytes()) }
     fun picture(showId: Long, bytes: ByteArray) = items.update { it + (Paths.art(showId) to bytes) }
     val report get() = items.value[Paths.REPORT]?.read<Report>()
+}
+
+class FakeInstaller : Installer {
+    override var allowed = true
+    override suspend fun install(apk: File) = Unit
 }
 
 class FakeKeepJobs : KeepJobs {

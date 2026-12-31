@@ -59,7 +59,7 @@ data class Episode(
     val playedAt: Long? = null,
     /** Its own cover, if it has one. */
     val imageUrl: String? = null,
-    /** Whether Home lists it for as long as it isn't played. Clearing the inbox turns this off. */
+    /** Whether Home lists it for as long as it isn't played. Clearing the inbox or queueing the episode turns this off. */
     @ColumnInfo(defaultValue = "1") val inInbox: Boolean = true,
 )
 
@@ -145,12 +145,20 @@ interface PodcastDao {
     @Query("UPDATE shows SET subscribed = :subscribed WHERE id = :id")
     suspend fun setSubscribed(id: Long, subscribed: Boolean)
 
-    /** Leaves only a show's latest episodes in the inbox. */
+    /** Leaves only a show's latest episodes in the inbox, without those that are queued. */
     @Query(
         "UPDATE episodes SET inInbox = id IN (SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT $FIRST_IN_INBOX) " +
+            "AND id NOT IN (SELECT episodeId FROM queue) " +
             "WHERE showId = :showId",
     )
     suspend fun startInbox(showId: Long)
+
+    /** Takes all but a show's latest episodes out of the inbox. Unlike [startInbox], it never brings back what you cleared. */
+    @Query(
+        "UPDATE episodes SET inInbox = 0 WHERE showId = :showId AND id NOT IN " +
+            "(SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT $FIRST_IN_INBOX)",
+    )
+    suspend fun trimInbox(showId: Long)
 
     /** Subscribes to a show that is stored already. */
     @Transaction
@@ -270,9 +278,20 @@ interface PodcastDao {
     @Query("SELECT * FROM queue")
     suspend fun queueNow(): List<Queued>
 
-    /** Adds to the end, unless it is queued already. */
     @Query("INSERT OR IGNORE INTO queue (episodeId, position) SELECT :id, IFNULL(MAX(position), 0) + 1 FROM queue")
-    suspend fun addToQueue(id: Long)
+    suspend fun putLastInQueue(id: Long)
+
+    @Query("SELECT inInbox FROM episodes WHERE id = :id")
+    suspend fun isInInbox(id: Long): Boolean?
+
+    /** Adds to the end, unless it is queued already, and takes it out of the inbox. Returns whether it was in there. */
+    @Transaction
+    suspend fun addToQueue(id: Long): Boolean {
+        val wasInInbox = isInInbox(id) == true
+        putLastInQueue(id)
+        setInInbox(listOf(id), false)
+        return wasInInbox
+    }
 
     @Query("DELETE FROM queue WHERE episodeId IN (:ids)")
     suspend fun removeFromQueue(ids: List<Long>)
@@ -384,7 +403,7 @@ interface PodcastDao {
             return StoredShow(id, mergeEpisodes(id, episodes))
         }
         val starting = show.subscribed && !known.subscribed
-        if (starting) setSubscribed(known.id, true)
+        if (starting) follow(known.id)
         return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes, starting))
     }
 
@@ -403,7 +422,7 @@ interface PodcastDao {
     @Transaction
     suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        return mergeEpisodes(show.id, episodes).also { if (starting) startInbox(show.id) }
+        return mergeEpisodes(show.id, episodes).also { if (starting) trimInbox(show.id) }
     }
 }
 

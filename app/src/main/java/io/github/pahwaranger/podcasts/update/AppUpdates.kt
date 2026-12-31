@@ -26,20 +26,20 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Looks for a new version of the app twice a day, on Wi-Fi. If the app is in use, it tries again half an hour later. */
+/** Looks for a new version of the app twice a day. */
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.Main) {
-        if ((applicationContext as PodcastsApp).updater.runInBackground()) Result.success() else Result.retry()
+        if ((applicationContext as PodcastsApp).updater.checkInBackground()) Result.success() else Result.retry()
     }
 
     companion object {
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
                 .setInitialDelay(1, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES)
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("update-app", ExistingPeriodicWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("update-app", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

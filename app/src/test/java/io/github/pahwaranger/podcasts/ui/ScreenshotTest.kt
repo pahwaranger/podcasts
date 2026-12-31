@@ -237,20 +237,10 @@ class ScreenshotTest {
 
     @Test fun appUpdates() {
         subscribe()
-        app.installer.allowed = false
         shoot("app-updates", waitFor = "Subscriptions") {
             click("Settings")
             await("You have the latest version")
             compose.onNode(hasText("Version 1.0")).performScrollTo()
-        }
-    }
-
-    @Test fun autoUpdateChoice() {
-        subscribe()
-        shoot("auto-update", waitFor = "Subscriptions") {
-            click("Settings")
-            compose.onNode(hasText("Update automatically")).performScrollTo()
-            click("Update automatically")
         }
     }
 
@@ -456,7 +446,8 @@ class ScreenshotTest {
     @Test fun homeSwipeQueued() {
         subscribe()
         shoot("home-swipe-queued", waitFor = "Subscriptions") {
-            runBlocking { app.dao.addToQueue(id("Why your bread")) }
+            // Queueing takes an episode out of the inbox, but some were in both before it did.
+            runBlocking { app.dao.addToQueue(id("Why your bread")); app.dao.setInInbox(listOf(id("Why your bread")), true) }
             compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Remove Why your bread", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             swipe(195)
         }

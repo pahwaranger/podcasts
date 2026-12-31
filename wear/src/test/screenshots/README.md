@@ -6,6 +6,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Home](home.png) | ![Player](player.png) | ![Turning the crown](volume.png) |
 
+| Home, new version | Home, new version, before updates are allowed |
+| --- | --- |
+| ![Home, new version](home-update.png) | ![Home, new version, before updates are allowed](home-update-allow.png) |
+
 | More | Playback speed | Sleep timer | Sleep timer, on |
 | --- | --- | --- | --- |
 | ![More](more.png) | ![Playback speed](speed.png) | ![Sleep timer](sleep.png) | ![Sleep timer, on](sleep-on.png) |

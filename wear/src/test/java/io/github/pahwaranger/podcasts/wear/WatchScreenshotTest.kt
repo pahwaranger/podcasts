@@ -1,7 +1,9 @@
 package io.github.pahwaranger.podcasts.wear
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
+import android.provider.Settings
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -13,9 +15,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.TimeSource
@@ -38,6 +42,7 @@ import io.github.pahwaranger.podcasts.wear.ui.WatchTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +68,24 @@ class WatchScreenshotTest {
     }
 
     @Test fun home() = shoot("home")
+
+    @Test fun homeUpdate() = shootUpdate("home-update")
+
+    @Test fun homeUpdateAllow() {
+        app.installer.allowed = false
+        shootUpdate("home-update-allow")
+        compose.onNodeWithText("First allow updates").performClick()
+        compose.waitForIdle()
+        assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, shadowOf(compose.activity).nextStartedActivity.action)
+    }
+
+    private fun shootUpdate(name: String) {
+        // As the last look for new versions left it.
+        app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit(commit = true) { putString("update_available", "99.0") }
+        shoot(name) {
+            compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Update to 99.0"))
+        }
+    }
 
     @Test fun player() = shoot("player") { openPlayer() }
 
@@ -191,7 +214,7 @@ class WatchScreenshotTest {
         val time = object : TimeSource {
             @Composable override fun currentTime() = "10:10"
         }
-        compose.setContent { WatchTheme { WatchRoot(app.model, saving, time = { TimeText(timeSource = time) }) } }
+        compose.setContent { WatchTheme { WatchRoot(app.model, saving, app.updater, time = { TimeText(timeSource = time) }) } }
         compose.waitForIdle()
         prepare()
         if (compose.mainClock.autoAdvance) compose.waitForIdle()

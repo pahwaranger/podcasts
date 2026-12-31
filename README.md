@@ -58,14 +58,21 @@ the right signing key.
 
 ## Updates
 
-The phone app updates itself from these releases. `UpdateWorker` looks for a new version twice a day on Wi-Fi, and installs it
-while the app isn't playing or open. "Update automatically" in Settings says whether that goes for patch, minor or major
-versions, and the app offers the others there and in a notification. `Updater` in `shared` does the work.
+Both apps look for new versions in these releases twice a day, and whenever you open the phone's Settings. A new one is at the
+top of Settings and in a notification, or on the watch's home screen. A tap downloads and installs it. Nothing installs by
+itself. `Updater` in `shared` does the work.
 
-- Android does this without a tap only from Android 12 on, only once you have allowed the app to install apps, and only while
-  `targetSdk` is recent enough. The documentation of `setRequireUserAction` lists what each Android version needs.
+- The apps need to be allowed to install apps once. The phone asks at the first update. A watch can't ask, so its app opens the
+  setting instead. From a computer, some seconds after the install below, this does the same:
+  `adb shell appops set io.github.pahwaranger.podcasts REQUEST_INSTALL_PACKAGES allow`.
+- That permission is probably why Google's Play Protect calls the phone app harmful. Taking it out would mean downloading each
+  update in the browser.
+- Android skips a second question only from Android 12 on, and only while `targetSdk` is recent enough. The documentation of
+  `setRequireUserAction` lists what each Android version needs.
 - Android refuses an update that is signed with another key, so a build without the private key can't update itself.
-- The app finds its files by name, `podcasts-<version>.apk`, so keep `publish-release` naming them like that.
+- The apps find their files by name, `podcasts-<version>.apk` and `podcasts-watch-<version>.apk`, so keep `publish-release`
+  naming them like that.
+- The watch downloads over Wi-Fi only, because the phone's Bluetooth connection would take far too long.
 
 ## The watch app
 

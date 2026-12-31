@@ -55,8 +55,8 @@ private val FLICK_SPEED = 600.dp
 private enum class Swipe { QUEUE, REMOVE }
 
 /**
- * A row of the inbox. Swiping it right calls [onQueue], which adds it to the queue or, if it is [queued], takes it out,
- * and the row slides back. Swiping it left slides it away and calls [onRemove].
+ * A row of the inbox. Swiping it right slides it away and calls [onQueue], which adds it to the queue. If it is [queued]
+ * already, that takes it out of the queue, and the row slides back. Swiping it left slides it away and calls [onRemove].
  */
 @Composable
 fun SwipeRow(queued: Boolean, onQueue: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -108,11 +108,13 @@ fun SwipeRow(queued: Boolean, onQueue: () -> Unit, onRemove: () -> Unit, modifie
             },
             onDragStopped = { speed ->
                 val swipe = letGo(speed)
-                if (swipe == Swipe.QUEUE) queue()
+                val stays = swipe == null || swipe == Swipe.QUEUE && wasQueued
+                if (swipe != null && stays) queue()
                 sliding = scope.launch {
-                    if (swipe != Swipe.REMOVE) return@launch slideTo(0f)
+                    if (stays) return@launch slideTo(0f)
                     // Also if it scrolls out of sight before it has slid away.
-                    try { slideTo(-width.toFloat()) } finally { remove() }
+                    if (swipe == Swipe.QUEUE) try { slideTo(width.toFloat()) } finally { queue() }
+                    else try { slideTo(-width.toFloat()) } finally { remove() }
                 }
             },
         ),
