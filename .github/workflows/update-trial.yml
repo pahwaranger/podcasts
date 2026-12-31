@@ -1,0 +1,85 @@
+name: Watch update trial
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, target: android-wear }
+          - { api: 36, target: android-wear-signed }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build old and new versions that look for releases on this machine
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY/CodeQL"
+          sed -i 's#"https://api.github.com/[^"]*"#"http://10.0.2.2:8000/releases.json"#' shared/src/main/java/io/github/pahwaranger/podcasts/update/Updater.kt
+          w=wear/src/main/java/io/github/pahwaranger/podcasts/wear
+          # There is no phone here, and maybe no Wi-Fi.
+          sed -i 's/setInitialDelay(1, TimeUnit.HOURS)/setInitialDelay(40, TimeUnit.SECONDS)/; s/LINEAR, 30, TimeUnit.MINUTES/LINEAR, 10, TimeUnit.SECONDS/; s/if (library != null \&\& /if (/' $w/Updates.kt
+          sed -i 's/?: AutoUpdate.OFF/?: AutoUpdate.MAJOR/; s/WifiConnection(this)/io.github.pahwaranger.podcasts.update.AnyConnection(http)/' $w/WatchApp.kt
+          mkdir www
+          build() {
+            sed -i "s/versionCode = .*/versionCode = $1/; s/versionName = .*/versionName = \"$2\"/" wear/build.gradle.kts
+            ./gradlew :wear:assembleRelease
+            cp wear/build/outputs/apk/release/wear-release.apk "www/$3.apk"
+          }
+          build 1000 50.1 podcasts-watch-50.1
+          build 900 50.0 old
+          sed -i 's/override val allowed get() = .*/override val allowed get() = true/' shared/src/main/java/io/github/pahwaranger/podcasts/update/AndroidInstaller.kt
+          build 900 50.0 old-anyway
+          cd www
+          echo "[{\"assets\":[{\"name\":\"podcasts-watch-50.1.apk\",\"size\":$(stat -c %s podcasts-watch-50.1.apk),\"browser_download_url\":\"http://10.0.2.2:8000/podcasts-watch-50.1.apk\"}]}]" > releases.json
+          cat releases.json
+      - name: Write the trial
+        run: |
+          cat > trial.sh <<'EOF'
+          app=io.github.pahwaranger.podcasts
+          version() { adb shell dumpsys package $app | sed -n 's/ *versionName=//p' | head -1; }
+          await() { for i in $(seq 50); do [ "$(version)" = 50.1 ] && echo "RESULT: updated after about $((i * 3)) s" && return; sleep 3; done; echo "RESULT: NOT UPDATED"; return 1; }
+          logs() { adb logcat -d -v time | grep "WM-WorkerW\|Killing.*podcasts\|AndroidRuntime\|InstallResult\|PackageInst\|ActivityTaskManager: START" | grep -v "WorkConstraints" | cut -c1-260 | tail -50; adb logcat -c; }
+          fresh() {
+            adb uninstall $app; adb install www/$1.apk
+            adb logcat -c
+            adb shell am start -W -n $app/.wear.MainActivity; sleep 3; adb shell input keyevent HOME
+          }
+          python3 -m http.server 8000 --directory www > server.log 2>&1 &
+          adb shell getprop ro.build.version.release; adb shell getprop ro.build.characteristics
+          adb shell dumpsys battery | head -8
+          result=0
+          echo "== Allowed with adb"
+          adb install www/old.apk; adb shell appops set $app REQUEST_INSTALL_PACKAGES allow; adb shell appops get $app REQUEST_INSTALL_PACKAGES
+          adb logcat -c; adb shell am start -W -n $app/.wear.MainActivity; sleep 3; adb shell input keyevent HOME
+          await || result=1
+          logs
+          echo "== Not allowed, but tried anyway"
+          fresh old-anyway
+          await
+          logs
+          echo "== Can it be allowed on the watch itself?"
+          adb shell cmd package resolve-activity --brief -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:$app
+          adb shell am start -W -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:$app; sleep 4
+          adb shell uiautomator dump /sdcard/w.xml; adb shell cat /sdcard/w.xml | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo
+          grep GET server.log
+          exit $result
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: wearos_large_round
+          cores: 4
+          disable-animations: true
+          script: bash trial.sh
