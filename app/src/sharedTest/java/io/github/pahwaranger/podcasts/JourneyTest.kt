@@ -117,9 +117,9 @@ class JourneyTest {
         see("Night Trains team")
         see("About Night Trains")
         see("Lisbon")
-        tap(hasText("Subscribe"))
+        tap(hasContentDescription("Subscribe to Night Trains"))
         see("Subscribed to Night Trains")
-        see(hasText("Subscribed") and hasClickAction())
+        see(hasContentDescription("Unsubscribe from Night Trains"))
 
         // The search is still there on the way back, and Home has the episodes.
         tap(hasContentDescription("Back"))
@@ -432,7 +432,7 @@ class JourneyTest {
         see(hasContentDescription("Auto queue") and isSelected())
         tap(hasContentDescription("Play Vienna", substring = true))
         see(hasContentDescription("Pause Vienna", substring = true))
-        tap(hasContentDescription("Subscribed"))
+        tap(hasContentDescription("Unsubscribe from Night Trains"))
         see("Unsubscribed from Night Trains")
     }
 

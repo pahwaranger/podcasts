@@ -27,7 +27,6 @@
     <string name="nothing_found_body">Check the spelling. If the show has its own RSS link, you can add it directly.</string>
     <string name="subscribe_to">Subscribe to %1$s</string>
     <string name="unsubscribe_from">Unsubscribe from %1$s</string>
-    <string name="subscribed">Subscribed</string>
     <string name="no_episodes">No episodes yet</string>
     <string name="unsubscribed_from">Unsubscribed from %1$s</string>
     <string name="undo">Undo</string>
