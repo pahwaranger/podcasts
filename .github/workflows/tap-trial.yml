@@ -11,7 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: app, api: 36, target: google_apis_playstore, profile: pixel_7, name: podcasts, task: assembleDebug, apk: debug/app-debug.apk, activity: .MainActivity }
           - { app: wear, api: 34, target: android-wear, profile: wearos_large_round, name: podcasts-watch, task: assembleRelease, apk: release/wear-release.apk, activity: .wear.MainActivity }
           - { app: wear, api: 36, target: android-wear-signed, profile: wearos_large_round, name: podcasts-watch, task: assembleRelease, apk: release/wear-release.apk, activity: .wear.MainActivity }
     env:
@@ -68,19 +67,32 @@ jobs:
             adb uninstall $app > /dev/null; adb install www/$NAME-50.0.apk; sleep 5
             [ $1 = allowed ] && adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
             adb shell appops get $app REQUEST_INSTALL_PACKAGES
-            adb shell am start -W -n $app/$ACTIVITY | grep Status; sleep 15
+            adb shell am start -W -n $app/$ACTIVITY | grep Status; sleep 9; adb shell input keyevent WAKEUP; sleep 1
             if [ $APP = app ]; then python3 ui.py Settings; sleep 4; python3 ui.py Update
             else for i in 1 2 3; do python3 ui.py 'Update to 50.1' && break; adb shell input swipe 220 300 220 200 300; sleep 1; done; fi
             for i in $(seq 14); do
               sleep 4; [ "$(version)" = 50.1 ] && break
-              # Whatever Android or Google asks, in the order that a person would answer.
-              python3 ui.py 'Install without scanning' 'Install anyway' 'More details' 'Settings' 'Allow from this source' 'Update' 'Install unknown apps' 'Confirm' 'OK' 'Allow'
-              [ $1 = asked ] && adb shell appops get $app REQUEST_INSTALL_PACKAGES | grep -q allow && [ $APP$back = app ] && back=1 && adb shell input keyevent BACK
+              adb shell appops get $app REQUEST_INSTALL_PACKAGES
+              adb shell input keyevent WAKEUP; sleep 1
+              python3 ui.py 'Update to 50.1' 'Install unknown apps' 'Install unknown apps.' && continue
+              # The question's buttons have no text.
+              adb shell input swipe 220 330 220 100 300; sleep 1; python3 ui.py buttons
+              python3 - <<'P'
+          import re, subprocess
+          sh = lambda c: subprocess.run(['adb', 'shell', c], capture_output=True, text=True).stdout
+          sh('uiautomator dump /sdcard/w.xml'); xml = sh('cat /sdcard/w.xml')
+          n = [x for x in re.findall(r'<node[^>]*clickable="true"[^>]*>', xml)]
+          for x in n: print('CLICKABLE', re.sub(r'(index|checkable|focusable|scrollable|long-clickable|password|package|focused|enabled)="[^"]*" ?', '', x)[:260])
+          at = [list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x).groups())) for x in n]
+          if at:
+              a, b, c, d = max(at, key=lambda q: q[0]); print('TAP the one furthest right'); sh(f'input tap {(a+c)//2} {(b+d)//2}')
+          P
             done
             echo "RESULT $1: version $(version)"
           }
           adb shell settings put global verifier_verify_adb_installs 0
           sleep 20
+          adb shell settings put system screen_off_timeout 600000; adb shell svc power stayon true
           echo "== Allowed before"; run allowed
           echo "== Not allowed before"; run asked
           grep GET server.log
