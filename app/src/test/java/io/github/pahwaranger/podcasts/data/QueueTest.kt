@@ -22,10 +22,29 @@ class QueueTest {
 
     private suspend fun queue() = dao.queue().first().map { it.episode.title }
 
+    private suspend fun inbox() = dao.inbox().first().map { it.episode.title }
+
     @Test fun `episodes join at the end, once`() = runTest {
         val (a, b, c) = store("A", "B", "C")
         listOf(b, a, b, c).forEach { dao.addToQueue(it) }
         assertEquals(listOf("B", "A", "C"), queue())
+    }
+
+    @Test fun `queueing takes an episode out of the inbox, and leaving the queue doesn't bring it back`() = runTest {
+        val (a, b) = store("A", "B")
+        assertEquals(true, dao.addToQueue(a))
+        assertEquals(listOf("B"), inbox())
+        assertEquals(false, dao.addToQueue(a))
+        dao.removeFromQueue(listOf(a))
+        assertEquals(listOf("B"), inbox())
+        assertEquals(listOf(b), dao.inboxIds())
+    }
+
+    @Test fun `subscribing leaves what is queued out of the inbox`() = runTest {
+        val (a) = store("A", "B", subscribed = false)
+        dao.addToQueue(a)
+        dao.follow(dao.episode(a).first()!!.episode.showId)
+        assertEquals(listOf("B"), inbox())
     }
 
     @Test fun `an episode queued during a drag stays at the end`() = runTest {

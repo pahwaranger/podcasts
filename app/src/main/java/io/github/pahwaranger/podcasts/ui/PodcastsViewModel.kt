@@ -87,7 +87,7 @@ sealed interface Message {
     data object NotASubscriptionList : Message
 
     /** [downloading] if that also started a download. */
-    data class AddedToQueue(val episodeId: Long, val downloading: Boolean = false) : Message
+    data class AddedToQueue(val episodeId: Long, val downloading: Boolean = false, val wasInInbox: Boolean = false) : Message
     data class RemovedFromQueue(val episodes: List<Queued>) : Message
     data class RemovedDownloads(val downloads: List<Download>) : Message
     data object NothingToRemove : Message
@@ -259,6 +259,7 @@ class PodcastsViewModel(
                 is Message.Unsubscribed -> repository.resubscribe(message.showId)
                 is Message.AddedToQueue -> {
                     dao.removeFromQueue(listOf(message.episodeId))
+                    if (message.wasInInbox) dao.setInInbox(listOf(message.episodeId), true)
                     if (message.downloading) downloads.discard(downloads.remove(listOf(message.episodeId)))
                 }
                 is Message.RemovedFromQueue -> dao.restoreToQueue(message.episodes)
@@ -284,9 +285,9 @@ class PodcastsViewModel(
         viewModelScope.launch {
             val queued = dao.queueNow().filter { it.episodeId == episodeId }
             if (queued.isEmpty()) {
-                dao.addToQueue(episodeId)
+                val wasInInbox = dao.addToQueue(episodeId)
                 val downloading = downloads.addQueued(listOf(episodeId)).isNotEmpty()
-                _messages.send(Message.AddedToQueue(episodeId, downloading))
+                _messages.send(Message.AddedToQueue(episodeId, downloading, wasInInbox))
             } else {
                 dao.removeFromQueue(listOf(episodeId))
                 _messages.send(Message.RemovedFromQueue(queued))
