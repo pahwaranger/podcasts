@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.ui
 
+import android.os.Looper
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +57,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /** Compares the real screens with the saved pictures in src/test/screenshots. */
 @RunWith(AndroidJUnit4::class)
@@ -494,7 +496,11 @@ class ScreenshotTest {
     /** Of the episodes that the directory finds, one is played and one is started. */
     private fun hear() {
         // It forgets shows without anything you have heard, which these are for a moment.
-        compose.waitUntil(10_000) { app.tidying.isCompleted }
+        compose.waitUntil(10_000) {
+            // It runs on the main thread, which only gets on with things here when it is told to.
+            shadowOf(Looper.getMainLooper()).idle()
+            app.tidying.isCompleted
+        }
         runBlocking { storeHeard() }
     }
 
