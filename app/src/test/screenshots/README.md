@@ -54,6 +54,14 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Home, compact, dark](home-compact-dark.png) | ![Home, compact, large text](home-compact-large-text.png) | ![Show page, compact, large text](show-compact-large-text.png) |
 
+| Swipe right, to the queue | Swipe left, to remove | Swipe right, queued already |
+| --- | --- | --- |
+| ![Swipe right, to the queue](home-swipe-right.png) | ![Swipe left, to remove](home-swipe-left.png) | ![Swipe right, queued already](home-swipe-queued.png) |
+
+| Swipe right, dark | Swipe left, compact |
+| --- | --- |
+| ![Swipe right, dark](home-swipe-right-dark.png) | ![Swipe left, compact](home-swipe-left-compact.png) |
+
 | Home, two episodes played | Everything completed | Inbox cleared |
 | --- | --- | --- |
 | ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) | ![Inbox cleared](home-cleared.png) |

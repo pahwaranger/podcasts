@@ -55,6 +55,9 @@
     <string name="import_not_a_list">That file isn’t a subscription list. Export an OPML file from your other podcast app, then choose it here.</string>
     <string name="inbox">Inbox</string>
     <string name="clear_inbox">Clear inbox</string>
+    <string name="swipe_remove">Remove</string>
+    <string name="remove_from_inbox">Remove from inbox</string>
+    <string name="removed_from_inbox">Removed from inbox</string>
     <string name="inbox_cleared">Inbox cleared</string>
     <string name="caught_up_title">You’re all caught up</string>
     <string name="caught_up_body">New episodes from your shows will appear here.</string>

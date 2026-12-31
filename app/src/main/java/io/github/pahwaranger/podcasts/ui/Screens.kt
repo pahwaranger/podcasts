@@ -35,8 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +56,7 @@ fun HomeScreen(
     now: Long,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
+    onRemove: (Long) -> Unit,
     onMore: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
@@ -74,11 +77,19 @@ fun HomeScreen(
                 item(key = "shows") { Carousel(home.shows, actions.compact, onMore, onShow) }
                 if (home.episodes.isNotEmpty()) item(key = "inbox") { InboxHeading(actions.compact, onClear) }
                 items(home.episodes, key = { it.episode.id }) { row ->
-                    EpisodeCard(
-                        row, actions.status(row.episode.id), now,
-                        onShow = { onShow(row.showFeedUrl) },
-                        onOpen = { onEpisode(row.episode.id) },
-                    )
+                    val status = actions.status(row.episode.id)
+                    val remove = { onRemove(row.episode.id) }
+                    val removeLabel = stringResource(R.string.remove_from_inbox)
+                    // The rows below move up when one goes.
+                    SwipeRow(status.queued, status.onQueue, remove, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                        EpisodeCard(
+                            row, status, now,
+                            onShow = { onShow(row.showFeedUrl) },
+                            onOpen = { onEpisode(row.episode.id) },
+                            // Screen readers can't swipe a row, and adding to the queue has a button.
+                            opener = Modifier.semantics { customActions = listOf(CustomAccessibilityAction(removeLabel) { remove(); true }) },
+                        )
+                    }
                 }
                 if (home.episodes.isEmpty() && !refreshing) {
                     item(key = "caught-up") {

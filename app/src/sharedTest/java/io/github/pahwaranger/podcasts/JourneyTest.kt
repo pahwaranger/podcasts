@@ -554,6 +554,61 @@ class JourneyTest {
         compose.onAllNodesWithText("Stop 1").assertCountEquals(0)
     }
 
+    @Test fun journey1_swipeThroughTheInbox() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
+        see("Lisbon")
+
+        // Right adds to the queue, and the row stays.
+        swipeRow("Lisbon", right = true)
+        see("Added to queue")
+        see(hasContentDescription("Remove Lisbon from queue"))
+        see("Notes for Lisbon")
+
+        // Left removes from the inbox, but not from the queue or the show's page.
+        swipeRow("Lisbon", right = false)
+        see("Removed from inbox")
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Notes for Lisbon").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Undo"))
+        see("Notes for Lisbon")
+        swipeRow("Lisbon", right = false)
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Notes for Lisbon").fetchSemanticsNodes().isEmpty() }
+        see("Vienna")
+        tap(hasText("Queue"))
+        see(hasContentDescription("Reorder Lisbon"))
+        tap(hasText("Home"))
+
+        // Right again takes it out of the queue, and Undo puts it back.
+        swipeRow("Vienna", right = true)
+        see(hasContentDescription("Remove Vienna from queue"))
+        swipeRow("Vienna", right = true)
+        see(hasContentDescription("Add Vienna to queue"))
+        see("Removed from queue")
+        tap(hasText("Undo"))
+        see(hasContentDescription("Remove Vienna from queue"))
+
+        // A short one does nothing.
+        swipeRow("Vienna", right = false, by = 40)
+        waitFor("Vienna to slide back") { compose.onNode(hasText("Vienna") and hasClickAction()).fetchSemanticsNode().positionInRoot.x == 0f }
+
+        tap(hasContentDescription("Night Trains", substring = true))
+        see(hasContentDescription("Play Lisbon, 10 min"))
+    }
+
+    /** Slowly, so that only the distance counts. */
+    private fun swipeRow(title: String, right: Boolean, by: Int = 200) {
+        val row = compose.onNode(hasText(title) and hasClickAction() and hasAnyAncestor(hasTestTag("feed")))
+        // It can still be sliding back from the last swipe.
+        waitFor("$title to be in its place") { row.fetchSemanticsNode().positionInRoot.x == 0f }
+        row.performTouchInput {
+            val step = by.dp.toPx() / 20 * if (right) 1 else -1
+            down(center)
+            repeat(20) { moveBy(Offset(step, 0f), delayMillis = 30) }
+            // Waits, so that the finger has no speed left.
+            repeat(10) { moveBy(Offset.Zero, delayMillis = 30) }
+            up()
+        }
+    }
+
     @Test fun journey2_and_3_playSkipPauseAndPickUpLater() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30)))
         tap(hasContentDescription("Play Lisbon", substring = true))

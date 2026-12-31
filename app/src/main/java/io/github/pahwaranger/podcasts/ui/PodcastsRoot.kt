@@ -169,7 +169,7 @@ fun PodcastsRoot(
                         else -> R.string.marked_unplayed
                     },
                 )
-                is Message.InboxCleared -> resources.getString(R.string.inbox_cleared)
+                is Message.InboxCleared -> resources.getString(if (message.episodes.size == 1) R.string.removed_from_inbox else R.string.inbox_cleared)
                 is Message.HistoryCleared -> resources.getString(R.string.history_cleared)
                 is Message.Exported -> resources.getQuantityString(R.plurals.exported, message.shows, message.shows)
                 Message.ExportFailed -> resources.getString(R.string.export_failed)
@@ -326,6 +326,7 @@ fun PodcastsRoot(
                         now = minute,
                         onRefresh = model::refresh,
                         onClear = model::clearInbox,
+                        onRemove = model::removeFromInbox,
                         onMore = { navigation.navigate(SUBSCRIPTIONS) { launchSingleTop = true } },
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,

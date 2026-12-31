@@ -408,6 +408,31 @@ class ScreenshotTest {
         shoot("home-cleared", waitFor = "Subscriptions") { press("Clear inbox"); await("Inbox cleared"); await("You’re all caught up") }
     }
 
+    @Test fun homeSwipeRight() { subscribe(); shoot("home-swipe-right", waitFor = "Subscriptions") { swipe(165) } }
+
+    @Test fun homeSwipeLeft() { subscribe(); shoot("home-swipe-left", waitFor = "Subscriptions") { swipe(-140) } }
+
+    @Test fun homeSwipeRightDark() { subscribe(); shoot("home-swipe-right-dark", dark = true, waitFor = "Subscriptions") { swipe(165) } }
+
+    @Test fun homeSwipeLeftCompact() { compact(); shoot("home-swipe-left-compact", waitFor = "Subscriptions") { swipe(-140) } }
+
+    @Test fun homeSwipeQueued() {
+        subscribe()
+        shoot("home-swipe-queued", waitFor = "Subscriptions") {
+            runBlocking { app.dao.addToQueue(id("Why your bread")) }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Remove Why your bread", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            swipe(195)
+        }
+    }
+
+    /** Leaves the finger on a row that has moved [by] this many dp. */
+    private fun swipe(by: Int) = compose.onNode(hasText("Why your bread costs more")).performTouchInput {
+        down(center)
+        // The first bit only tells a swipe from a tap.
+        moveBy(Offset(viewConfiguration.touchSlop * if (by > 0) 1 else -1, 0f))
+        repeat(10) { moveBy(Offset(by.dp.toPx() / 10, 0f)) }
+    }
+
     @Test fun homeAllCompleted() {
         subscribe()
         markPlayed("")

@@ -373,6 +373,13 @@ class PodcastsViewModel(
         }
     }
 
+    fun removeFromInbox(episodeId: Long) {
+        viewModelScope.launch {
+            dao.setInInbox(listOf(episodeId), false)
+            _messages.send(Message.InboxCleared(listOf(episodeId)))
+        }
+    }
+
     fun clearHistory() {
         val before = settings.historyClearedAt.value
         settings.historyClearedAt.set(now())
