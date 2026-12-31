@@ -12,7 +12,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** An application that keeps itself up to date. */
+/** An application that can update itself. */
 interface Updating {
     val updater: Updater
 
@@ -23,14 +23,14 @@ interface Updating {
 /**
  * Installs an update of the app over itself.
  *
- * From Android 12 on, that needs no tap once you have let the app install apps, as long as the update targets a recent
- * Android version. Each new Android version raises which one, so keep targetSdk up to date. See
- * `PackageInstaller.SessionParams.setRequireUserAction` in Android's documentation.
+ * From Android 12 on, Android doesn't ask for a second tap once you have let the app install apps, as long as the update
+ * targets a recent Android version. Each new Android version raises which one, so keep targetSdk up to date. See
+ * `PackageInstaller.SessionParams.setRequireUserAction` in Android's documentation. Google's Play Protect can still ask.
  */
 class AndroidInstaller(private val context: Context) : Installer {
-    override val allowed get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context.packageManager.canRequestPackageInstalls()
+    override val allowed get() = context.packageManager.canRequestPackageInstalls()
 
-    override suspend fun install(apk: File, byHand: Boolean) = withContext(Dispatchers.IO) {
+    override suspend fun install(apk: File) = withContext(Dispatchers.IO) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
@@ -47,7 +47,7 @@ class AndroidInstaller(private val context: Context) : Installer {
                     apk.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
-                val result = Intent(context, InstallResult::class.java).putExtra(InstallResult.BY_HAND, byHand)
+                val result = Intent(context, InstallResult::class.java)
                 // Android adds the result to it.
                 val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 session.commit(PendingIntent.getBroadcast(context, id, result, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender)
@@ -67,19 +67,12 @@ class InstallResult : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_ABORTED -> app.updater.declined()
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                if (question != null && app.onScreen && intent.getBooleanExtra(BY_HAND, false)) {
-                    // Closing the question without an answer tells nobody, so the app is ready for another try from here on.
-                    app.updater.declined()
-                    context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } else {
-                    app.updater.needsTap()
-                }
+                // Closing the question without an answer tells nobody, so the app is ready for another try from here on.
+                app.updater.declined()
+                // Android doesn't let an app that isn't showing open anything.
+                if (question != null && app.onScreen) context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             else -> app.updater.failed()
         }
-    }
-
-    internal companion object {
-        const val BY_HAND = "by_hand"
     }
 }

@@ -2,7 +2,6 @@ package io.github.pahwaranger.podcasts
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,11 +50,6 @@ class Settings(private val store: SharedPreferences) {
     /** What lists that mix shows have next to each episode. A show's own page always has the episode's cover. */
     val covers = Setting(Covers.entries.firstOrNull { it.name == store.getString("covers", null) } ?: Covers.SHOW) {
         store.edit { putString("covers", it.name) }
-    }
-
-    /** Which new versions of the app install by themselves. */
-    val autoUpdate = Setting(AutoUpdate.entries.firstOrNull { it.name == store.getString("auto_update", null) } ?: AutoUpdate.MINOR) {
-        store.edit { putString("auto_update", it.name) }
     }
 
     /** The Queue tab also lists what you listened to. */

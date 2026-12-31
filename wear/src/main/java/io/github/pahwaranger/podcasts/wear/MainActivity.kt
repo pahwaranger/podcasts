@@ -48,8 +48,18 @@ class MainActivity : ComponentActivity() {
                     else -> if (now?.playing == true) navigation.navigate(PLAYER) { popUpTo(HOME) }
                 }
             }
-            WatchTheme { WatchRoot(model, app.keeper.saving, navigation) }
+            WatchTheme { WatchRoot(model, app.keeper.saving, app.updater, navigation) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as WatchApp).onScreen = true
+    }
+
+    override fun onStop() {
+        (application as WatchApp).onScreen = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
