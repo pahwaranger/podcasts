@@ -87,9 +87,8 @@ open class PodcastsApp : Application(), Updating {
     protected open val installer: Installer by lazy { AndroidInstaller(this) }
     override val updater by lazy {
         Updater(
-            "podcasts", version, { releasesUrl }, AnyConnection(http), File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
-            settings.autoUpdate::value, installer,
-            inUse = { onScreen || playback.state.value.playing },
+            "podcasts", version, { releasesUrl }, AnyConnection(http), AnyConnection(http), File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
+            installer,
             tell = { UpdateNotice.show(this, it) },
             scope,
         )

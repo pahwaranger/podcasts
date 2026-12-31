@@ -70,7 +70,7 @@
     <string name="update_allow">First allow updates</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing…</string>
-    <string name="update_failed">Couldn’t update</string>
+    <string name="update_failed">Couldn’t update. Check Wi-Fi.</string>
 
     <string name="minutes">%d min</string>
     <string name="minutes_left">%d min left</string>

@@ -73,6 +73,22 @@ fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, allowUpd
     ListScreen {
         heading(R.string.app_name)
         now?.let { item(key = "now") { NowRow(model, it) { go(PLAYER) } } }
+        update.available?.let {
+            item(key = "update") {
+                Row(
+                    stringResource(R.string.update_available, it),
+                    stringResource(
+                        when (update.step) {
+                            UpdateStep.DOWNLOADING -> R.string.update_downloading
+                            UpdateStep.INSTALLING -> R.string.update_installing
+                            UpdateStep.INSTALL_FAILED -> R.string.update_failed
+                            else -> if (allowUpdates) R.string.update_allow else R.string.update_tap
+                        },
+                    ),
+                    { SymbolOf(R.drawable.ic_watch) }, onClick = onUpdate,
+                )
+            }
+        }
         if (saving != null) item(key = "saving") {
             Row(
                 stringResource(R.string.saving_queue), stringResource(R.string.saving_count, saving.done + 1, saving.total),
@@ -97,22 +113,6 @@ fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, allowUpd
                     stringResource(R.string.shows), pluralStringResource(R.plurals.show_count, told.shows.size, told.shows.size),
                     { SymbolOf(R.drawable.ic_podcasts) },
                 ) { go(SHOWS) }
-            }
-        }
-        update.available?.let {
-            item(key = "update") {
-                Row(
-                    stringResource(R.string.update_available, it),
-                    stringResource(
-                        when (update.step) {
-                            UpdateStep.DOWNLOADING -> R.string.update_downloading
-                            UpdateStep.INSTALLING -> R.string.update_installing
-                            UpdateStep.INSTALL_FAILED -> R.string.update_failed
-                            else -> if (allowUpdates) R.string.update_allow else R.string.update_tap
-                        },
-                    ),
-                    { SymbolOf(R.drawable.ic_watch) }, onClick = onUpdate,
-                )
             }
         }
     }

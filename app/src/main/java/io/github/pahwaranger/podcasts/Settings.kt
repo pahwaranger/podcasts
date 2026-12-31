@@ -52,9 +52,6 @@ class Settings(private val store: SharedPreferences) {
         store.edit { putString("covers", it.name) }
     }
 
-    /** New versions of the app install by themselves. Version 0.22 had more choices than on and off, in "auto_update". */
-    val autoUpdate = flag("update_by_itself", store.getString("auto_update", null) != "OFF")
-
     /** The Queue tab also lists what you listened to. */
     val showHistory = flag("show_history", true)
 

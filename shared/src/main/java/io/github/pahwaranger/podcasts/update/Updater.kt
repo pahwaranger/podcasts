@@ -23,19 +23,17 @@ enum class UpdateStep { IDLE, CHECKING, CHECKED, CHECK_FAILED, DOWNLOADING, INST
 
 /** [available] is the newest version, if it is newer than this one. */
 data class UpdateState(val available: String? = null, val step: UpdateStep = UpdateStep.IDLE) {
-    val busy get() = step == UpdateStep.CHECKING || step == UpdateStep.DOWNLOADING || step == UpdateStep.INSTALLING
+    val updating get() = step == UpdateStep.DOWNLOADING || step == UpdateStep.INSTALLING
+    val busy get() = step == UpdateStep.CHECKING || updating
 }
 
 /** Hands an update to Android. Tests swap in one that only remembers it. */
 interface Installer {
-    /** Whether Android lets the app update itself without asking each time. */
+    /** Whether Android lets the app install updates. Without that, it asks on the screen. */
     val allowed: Boolean
 
-    /**
-     * Android ends the app when this works. If not, [Updater.failed] or [Updater.declined] hears about it. With [byHand], Android
-     * may ask on the screen. Otherwise it is off if Android wants to ask.
-     */
-    suspend fun install(apk: File, byHand: Boolean)
+    /** Android ends the app when this works. If not, [Updater.failed] or [Updater.declined] hears about it. */
+    suspend fun install(apk: File)
 }
 
 /** Gives the updater the internet. */
@@ -49,7 +47,7 @@ class AnyConnection(private val http: OkHttpClient) : Connection {
 }
 
 /**
- * Keeps the app up to date from the project's releases on GitHub.
+ * Looks for new versions of the app in the project's releases on GitHub, and installs the newest when asked to.
  *
  * Android itself refuses an update that isn't signed with the key of the installed app, or that is older.
  */
@@ -59,19 +57,16 @@ class Updater(
     private val installed: String,
     private val list: () -> String,
     private val connection: Connection,
+    /** For the update itself, which is big. */
+    private val downloads: Connection,
     /** Holds the update between downloading and installing it. */
     private val folder: File,
     private val store: SharedPreferences,
-    /** Whether new versions install by themselves. */
-    private val auto: () -> Boolean,
     private val installer: Installer,
-    /** Whether ending the app now would disturb someone. */
-    private val inUse: () -> Boolean,
-    /** Tells the user about a version that won't install by itself. */
+    /** Tells the user about a new version, once. */
     private val tell: (version: String) -> Unit,
     private val scope: CoroutineScope,
 ) {
-    /** Whether Android lets updates install by themselves. */
     val mayInstall get() = installer.allowed
 
     private val current = Version.of(installed) ?: Version(0, 0, 0)
@@ -91,13 +86,13 @@ class Updater(
         }
     }
 
-    /** Installs the newest version, even if [auto] is off, because someone asked for it. */
+    /** Downloads the newest version and installs it. */
     fun update() = unlessBusy(UpdateStep.DOWNLOADING) {
         try {
-            val apk = connection.use { http -> found(read(http))?.let { download(it, http) } }
+            val apk = downloads.use { http -> found(read(http))?.let { download(it, http) } }
             if (apk == null) return@unlessBusy step(UpdateStep.CHECKED)
             step(UpdateStep.INSTALLING)
-            installer.install(apk, byHand = true)
+            installer.install(apk)
         } catch (_: IOException) {
             step(UpdateStep.INSTALL_FAILED)
         }
@@ -109,33 +104,14 @@ class Updater(
         scope.launch { one.withLock { work() } }
     }
 
-    /** Installs the newest version, or tells about it if it may not install by itself. Returns false if it is worth trying again soon. */
-    suspend fun runInBackground(): Boolean = one.withLock {
+    /** Looks for a new version while nobody is using the app. Returns false if it is worth trying again soon. */
+    suspend fun checkInBackground(): Boolean = one.withLock {
         try {
-            connection.use { http -> runWith(http) }
+            found(connection.use(::read))?.let { offer(it.name) }
+            true
         } catch (_: IOException) {
             false
         }
-    }
-
-    private suspend fun runWith(http: OkHttpClient): Boolean {
-        val newest = found(read(http)) ?: return true
-        if (!auto() || !installer.allowed) {
-            offer(newest.name)
-            return true
-        }
-        if (inUse()) return false
-        val apk = download(newest, http)
-        // The download took a while.
-        if (inUse()) return false
-        installer.install(apk, byHand = false)
-        return true
-    }
-
-    /** Android wants a tap after all. */
-    fun needsTap() {
-        step(UpdateStep.IDLE)
-        _state.value.available?.let(::offer)
     }
 
     fun declined() = step(UpdateStep.IDLE)

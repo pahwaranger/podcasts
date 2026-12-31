@@ -56,7 +56,7 @@ class FakeWire : Wire {
 
 class FakeInstaller : Installer {
     override var allowed = true
-    override suspend fun install(apk: File, byHand: Boolean) = Unit
+    override suspend fun install(apk: File) = Unit
 }
 
 class FakeKeepJobs : KeepJobs {

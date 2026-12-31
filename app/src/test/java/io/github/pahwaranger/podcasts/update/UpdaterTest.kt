@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.FakeInstaller
 import io.github.pahwaranger.podcasts.releases
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +37,10 @@ class UpdaterTest {
     private var published = arrayOf<String>()
     private var downloads = 0
     private var offline = false
-    private var inUse: () -> Boolean = { false }
-    private var auto = true
+    private val wifi = object : Connection {
+        var on = true
+        override suspend fun <T> use(work: suspend (OkHttpClient) -> T) = if (on) work(OkHttpClient()) else throw IOException()
+    }
 
     @Before fun start() {
         server.dispatcher = object : Dispatcher() {
@@ -58,12 +61,12 @@ class UpdaterTest {
     private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun updater(installed: String = "0.21") = Updater(
-        "podcasts", installed, { server.url("/releases").toString() }, AnyConnection(OkHttpClient()), File(context.cacheDir, "update"),
-        context.getSharedPreferences("updates", Context.MODE_PRIVATE), { auto }, installer, { inUse() }, { told += it },
+        "podcasts", installed, { server.url("/releases").toString() }, AnyConnection(OkHttpClient()), wifi, File(context.cacheDir, "update"),
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE), installer, { told += it },
         CoroutineScope(Dispatchers.Default),
     )
 
-    private fun run(updater: Updater = updater()) = runBlocking { updater.runInBackground() }
+    private fun look() = runBlocking { updater().checkInBackground() }
 
     @Test fun `versions compare by their numbers`() {
         assertEquals(Version(0, 21, 0), Version.of("0.21"))
@@ -84,82 +87,78 @@ class UpdaterTest {
         assertEquals(listOf("9.0"), Releases.read(release("", "podcasts-watch-9.0.apk"), "podcasts-watch").map { it.name })
     }
 
-    @Test fun `the newest version installs by itself, and nobody is told`() {
-        published = arrayOf("0.23", "1.0", "0.22", "0.21")
-        assertTrue(run())
-        assertEquals(listOf("1.0.apk" to false), installer.installed)
-        assertEquals(emptyList<String>(), told)
+    @Test fun `a new version is told about once, and stays on offer until it is installed`() {
+        published = arrayOf("0.22", "0.23", "0.21")
+        assertTrue(look())
+        assertTrue(look())
+        assertEquals(listOf("0.23"), told)
+        assertEquals("0.23", updater("0.22").state.value.available)
+        assertNull(updater("0.23").state.value.available)
+        published += "1.0"
+        assertTrue(look())
+        assertEquals(listOf("0.23", "1.0"), told)
+        assertEquals("Nothing installs by itself", 0, installer.installed.size + downloads)
     }
 
     @Test fun `nothing happens without a new version`() {
         published = arrayOf("0.21", "0.20")
-        assertTrue(run())
-        assertEquals(0, installer.installed.size + told.size + downloads)
-    }
-
-    @Test fun `it waits while the app is in use, and doesn't download twice`() {
-        published = arrayOf("0.22")
-        inUse = { true }
-        assertFalse(run())
-        assertEquals(0, downloads)
-        // Someone opens the app during the download.
-        inUse = { downloads > 0 }
-        assertFalse(run())
-        assertEquals(0, installer.installed.size)
-        inUse = { false }
-        assertTrue(run())
-        assertEquals(1, installer.installed.size)
-        assertEquals(1, downloads)
-    }
-
-    @Test fun `with updates off, a version is told about once and stays on offer`() {
-        published = arrayOf("0.22", "0.21.1")
-        auto = false
-        assertTrue(run())
-        assertTrue(run())
-        assertEquals(listOf("0.22"), told)
-        assertEquals(0, downloads)
-        assertEquals("0.22", updater("0.21.1").state.value.available)
-        assertNull("Once it is installed", updater("0.22").state.value.available)
-    }
-
-    @Test fun `without Android's permission it only tells`() {
-        published = arrayOf("0.22")
-        installer.allowed = false
-        assertTrue(run())
-        assertEquals(listOf("0.22"), told)
-        assertEquals(0, downloads)
-    }
-
-    @Test fun `a damaged download isn't installed`() {
-        published = arrayOf("0.22")
-        digest = sha256("something else")
-        assertFalse(run())
-        assertEquals(0, installer.installed.size)
+        assertTrue(look())
+        assertEquals(0, told.size)
     }
 
     @Test fun `without a connection it tries again`() {
         offline = true
-        assertFalse(run())
+        assertFalse(look())
         val updater = updater()
         updater.check()
         await(updater, UpdateStep.CHECK_FAILED)
     }
 
-    @Test fun `asking for it installs the newest, even with updates off`() {
+    @Test fun `a tap downloads and installs the newest`() {
         published = arrayOf("1.0", "0.22")
-        auto = false
-        inUse = { true }
         val updater = updater()
         updater.check()
         await(updater, UpdateStep.CHECKED)
         assertEquals("1.0", updater.state.value.available)
-        updater.update()
-        runBlocking { updater.state.first { it.step == UpdateStep.INSTALLING } }
-        while (installer.installed.isEmpty()) Thread.sleep(10)
-        assertEquals(listOf("1.0.apk" to true), installer.installed)
+        install(updater)
+        assertEquals(listOf("1.0.apk"), installer.installed)
+
+        // Android asked, and the answer was no. The download is still there for the next try.
         updater.declined()
         assertFalse(updater.state.value.busy)
+        install(updater)
+        assertEquals(2, installer.installed.size)
+        assertEquals(1, downloads)
+    }
+
+    @Test fun `a damaged download isn't installed`() {
+        published = arrayOf("0.22")
+        digest = sha256("something else")
+        val updater = updater()
+        updater.update()
+        await(updater, UpdateStep.INSTALL_FAILED)
+        assertEquals(0, installer.installed.size)
+    }
+
+    @Test fun `the watch finds a version without Wi-Fi, but needs it to update`() {
+        published = arrayOf("0.22")
+        wifi.on = false
+        val updater = updater()
+        updater.check()
+        await(updater, UpdateStep.CHECKED)
+        assertEquals("0.22", updater.state.value.available)
+        updater.update()
+        await(updater, UpdateStep.INSTALL_FAILED)
+        wifi.on = true
+        install(updater)
+        assertEquals(listOf("0.22.apk"), installer.installed)
+    }
+
+    private fun install(updater: Updater) {
+        val before = installer.installed.size
+        updater.update()
+        await(updater, UpdateStep.INSTALLING)
+        while (installer.installed.size == before) Thread.sleep(10)
     }
 
     private fun await(updater: Updater, step: UpdateStep) = runBlocking { updater.state.first { it.step == step } }

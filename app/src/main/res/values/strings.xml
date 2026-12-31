@@ -270,13 +270,8 @@
     <string name="covers_episode">Episode’s cover</string>
     <string name="covers_episode_body">Episodes without one have the show’s.</string>
     <string name="app_updates">App updates</string>
-    <string name="auto_update">Update automatically</string>
-    <string name="auto_update_body">While you aren’t using the app</string>
-    <string name="auto_update_watch">Your watch updates too, while it charges on Wi-Fi</string>
-    <string name="allow_updates">Allow Podcasts to install updates</string>
-    <string name="allow_updates_body">Android needs you to turn this on once</string>
     <string name="allow_notices">Get notified about updates</string>
-    <string name="allow_notices_body">When one is waiting for you to install it</string>
+    <string name="allow_notices_body">When there is a new version</string>
     <string name="installed_version">Version %1$s</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking for updates…</string>

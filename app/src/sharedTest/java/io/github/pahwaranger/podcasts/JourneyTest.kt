@@ -310,24 +310,12 @@ class JourneyTest {
     }
 
     /** The journey isn't in the design document. Installing for real would end the test. */
-    @Test fun updates_seeANewVersionAndTurnAutomaticUpdatesOff() {
+    @Test fun updates_seeANewVersion() {
         see("Your new episodes go here")
         feeds.newVersion = "99.0"
         tap(hasText("Settings"))
         see("Podcasts 99.0 is available")
         see(hasText("Update") and hasClickAction())
-
-        compose.onNode(hasText("Update automatically")).performScrollTo()
-        see(hasText("Update automatically") and isOn())
-        tap(hasText("Update automatically"))
-        see(hasText("Update automatically") and isOff())
-
-        // The choice outlives the app.
-        app.close()
-        launch()
-        tap(hasText("Settings"))
-        compose.onNode(hasText("Update automatically")).performScrollTo()
-        see(hasText("Update automatically") and isOff())
 
         // Tapping the notification leads to the update from anywhere.
         tap(hasText("Home"))

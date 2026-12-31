@@ -42,8 +42,6 @@ data class Library(
     val skipForwardSeconds: Int = 30,
     val speed: Float = 1f,
     val trimSilence: Boolean = false,
-    /** Whether new versions of the watch app install by themselves. */
-    val autoUpdate: Boolean = true,
     /** The [Report.at] of the last report that is part of all this. */
     val seen: Long = 0,
 )

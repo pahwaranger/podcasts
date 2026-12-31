@@ -80,8 +80,6 @@ class WatchLinkTest {
         assertEquals(1, library.keep)
         app.settings.keepOnWatch.set(false)
         await("keeping nothing") { told<Library>(Paths.LIBRARY)?.keep == 0 }
-        app.settings.autoUpdate.set(false)
-        await("no updates") { told<Library>(Paths.LIBRARY)?.autoUpdate == false }
     }
 
     @Test fun `the watch plays, seeks, pauses and queues on the phone`() {

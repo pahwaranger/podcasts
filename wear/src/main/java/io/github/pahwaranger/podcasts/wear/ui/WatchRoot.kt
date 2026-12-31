@@ -2,7 +2,6 @@ package io.github.pahwaranger.podcasts.wear.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -13,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,8 +72,15 @@ fun WatchRoot(
     // You allow it in the watch's settings, or from a computer.
     var allowUpdates by remember { mutableStateOf(false) }
     LifecycleResumeEffect(updater) {
-        allowUpdates = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !updater.mayInstall
+        allowUpdates = !updater.mayInstall
         onPauseOrDispose {}
+    }
+
+    // Android holds apps back once the screen is off, and a download with them.
+    val view = LocalView.current
+    DisposableEffect(view, update.updating) {
+        view.keepScreenOn = update.updating
+        onDispose { view.keepScreenOn = false }
     }
 
     fun update() {
