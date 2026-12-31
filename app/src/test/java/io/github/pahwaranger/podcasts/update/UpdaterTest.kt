@@ -114,6 +114,16 @@ class UpdaterTest {
         await(updater, UpdateStep.CHECK_FAILED)
     }
 
+    @Test fun `opening the app finds a version without a word about how it went`() {
+        published = arrayOf("0.22")
+        val updater = updater()
+        updater.failed()
+        updater.checkQuietly()
+        runBlocking { updater.state.first { it.available == "0.22" } }
+        assertEquals("What went wrong stays on the screen", UpdateStep.INSTALL_FAILED, updater.state.value.step)
+        assertEquals(0, told.size)
+    }
+
     @Test fun `a tap downloads and installs the newest`() {
         published = arrayOf("1.0", "0.22")
         val updater = updater()

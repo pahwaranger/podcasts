@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.Intents
@@ -313,6 +314,14 @@ class JourneyTest {
     @Test fun updates_seeANewVersion() {
         see("Your new episodes go here")
         feeds.newVersion = "99.0"
+        // Coming back to the app is enough to find it, which puts a dot on the Settings tab.
+        app.moveToState(Lifecycle.State.CREATED)
+        app.moveToState(Lifecycle.State.RESUMED)
+        val updater = ApplicationProvider.getApplicationContext<PodcastsApp>().updater
+        waitFor("the new version") {
+            compose.waitForIdle()
+            updater.state.value.available == "99.0"
+        }
         tap(hasText("Settings"))
         see("Podcasts 99.0 is available")
         see(hasText("Update") and hasClickAction())
