@@ -16,6 +16,7 @@
   - `./journeys`, which needs a Mac with the emulator. While fixing one that fails, use `./journeys <part of its name>`.
     Threads in the cloud have no Mac, so they ask the coordinator to have a commit tested there.
 - After a merge, GitHub runs all of it on `master`. If that fails, fixing `master` comes first.
+  When it passes, GitHub publishes any new version as a release, as the README describes.
 
 ## Merging
 

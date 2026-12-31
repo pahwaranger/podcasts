@@ -1,0 +1,50 @@
+#!/bin/bash
+# Publishes the apps that GitHub built and tested as a release, tagged with the version. GitHub runs this on master.
+#
+#   ./publish-release <phone apk> <watch apk>
+#
+# A new version of the phone app gets the tag v<version>, with both apps attached. If only the watch app has a new
+# version, that gets the tag watch-v<version>, which doesn't count as the latest release. Versions that are already
+# published are left alone, so a merge that changes no version publishes nothing.
+set -euo pipefail
+
+fail() { echo "$*" >&2; exit 1; }
+
+[ $# = 2 ] && [ -f "$1" ] && [ -f "$2" ] || { sed -n '4s/^# *//p' "$0"; exit 1; }
+: "${GH_REPO:?}" "${GITHUB_SHA:?}" "${ANDROID_HOME:?}"
+
+tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+fingerprint=$(sed -n 's/^FINGERPRINT=//p' "$(dirname "$0")/build-apks")
+[ -n "$fingerprint" ] || fail "Couldn't find the signing key's fingerprint in build-apks."
+
+for apk in "$1" "$2"; do
+  certs=$("$tools/apksigner" verify --print-certs "$apk" 2>/dev/null) || fail "$apk isn't signed."
+  grep -q "SHA-256 digest: $fingerprint" <<< "$certs" || fail "$apk isn't signed with the right key. Nothing was published."
+done
+
+version() {
+  local found
+  found=$("$tools/aapt2" dump badging "$1" | sed -n "s/^package:.* versionName='\([0-9.]*\)'.*/\1/p")
+  [ -n "$found" ] || fail "Couldn't read the version of $1. Nothing was published."
+  echo "$found"
+}
+phone=$(version "$1")
+watch=$(version "$2")
+
+folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
+phone_apk=podcasts-$phone.apk
+watch_apk=podcasts-watch-$watch.apk
+cp "$1" "$folder/$phone_apk"
+cp "$2" "$folder/$watch_apk"
+
+published=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft | not) | .assets[].name')
+if ! grep -qxF "$phone_apk" <<< "$published"; then
+  gh release create "v$phone" "$folder/$phone_apk" "$folder/$watch_apk" \
+    --target "$GITHUB_SHA" --title "Podcasts $phone" --generate-notes
+elif ! grep -qxF "$watch_apk" <<< "$published"; then
+  gh release create "watch-v$watch" "$folder/$watch_apk" \
+    --target "$GITHUB_SHA" --title "Podcasts for watches $watch" --generate-notes --latest=false
+else
+  echo "Podcasts $phone and the watch app $watch are already published."
+fi

@@ -102,3 +102,18 @@ jobs:
             app/build/reports/androidTests
             app/build/outputs/androidTest-results
           retention-days: 7
+  publish:
+    name: Publish new versions
+    needs: [tests, emulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: apks }
+      - run: ./publish-release apks/podcasts-apk/app-debug.apk apks/podcasts-watch-apk/wear-release.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

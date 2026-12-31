@@ -46,6 +46,14 @@ is public:
 
     655799eb7595fe5bbb7208ad0bd96b2a0997fd4c58b4a071bb888ea60d84b8bf
 
+## Releases
+
+When every check on `master` passes, GitHub publishes the apps it tested on the repository's Releases page. A new version of
+the phone app is tagged `v<version>` and has both apps attached. If only the watch app has a new version, the tag is
+`watch-v<version>`. A merge that changes no version publishes nothing. If another merge comes before the checks finish, they
+start again on that one, so only the newer version is published. `publish-release` does this, and only with APKs that have
+the right signing key.
+
 ## The watch app
 
 `wear` is the watch app, `app` the phone app, and `shared` what both use. The watch controls the phone while it is near.
