@@ -445,13 +445,28 @@ class ScreenshotTest {
         shoot("home-cleared", waitFor = "Subscriptions") { press("Clear inbox"); await("Inbox cleared"); await("You’re all caught up") }
     }
 
-    @Test fun homeSwipeRight() { subscribe(); shoot("home-swipe-right", waitFor = "Subscriptions") { swipe(165) } }
+    @Test fun homeSwipeRight() { subscribe(); shoot("home-swipe-right", waitFor = "Subscriptions") { swipe(200) } }
 
-    @Test fun homeSwipeLeft() { subscribe(); shoot("home-swipe-left", waitFor = "Subscriptions") { swipe(-140) } }
+    @Test fun homeSwipeLeft() { subscribe(); shoot("home-swipe-left", waitFor = "Subscriptions") { swipe(-170) } }
 
-    @Test fun homeSwipeRightDark() { subscribe(); shoot("home-swipe-right-dark", dark = true, waitFor = "Subscriptions") { swipe(165) } }
+    /** Before letting go counts, with the icons half drawn. */
+    @Test fun homeSwipeRightStart() { subscribe(); shoot("home-swipe-right-start", waitFor = "Subscriptions") { swipe(74) } }
 
-    @Test fun homeSwipeLeftCompact() { compact(); shoot("home-swipe-left-compact", waitFor = "Subscriptions") { swipe(-140) } }
+    @Test fun homeSwipeLeftStart() { subscribe(); shoot("home-swipe-left-start", waitFor = "Subscriptions") { swipe(-70) } }
+
+    /** Just after letting go began to count. */
+    @Test fun homeSwipeSpreading() {
+        subscribe()
+        shoot("home-swipe-spreading", waitFor = "Subscriptions") {
+            compose.mainClock.autoAdvance = false
+            swipe(130)
+            compose.mainClock.advanceTimeBy(100)
+        }
+    }
+
+    @Test fun homeSwipeRightDark() { subscribe(); shoot("home-swipe-right-dark", dark = true, waitFor = "Subscriptions") { swipe(200) } }
+
+    @Test fun homeSwipeLeftCompact() { compact(); shoot("home-swipe-left-compact", waitFor = "Subscriptions") { swipe(-170) } }
 
     @Test fun homeSwipeQueued() {
         subscribe()
@@ -459,7 +474,7 @@ class ScreenshotTest {
             // Queueing takes an episode out of the inbox, but some were in both before it did.
             runBlocking { app.dao.addToQueue(id("Why your bread")); app.dao.setInInbox(listOf(id("Why your bread")), true) }
             compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Remove Why your bread", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            swipe(195)
+            swipe(250)
         }
     }
 
