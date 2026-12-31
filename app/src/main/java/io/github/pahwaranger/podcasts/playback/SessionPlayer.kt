@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.ListenableFuture
  *
  * The real player holds only the episode that is playing. This one lists the queue after it, so that a car can show it.
  * Next and previous skip within the episode, because a steering wheel has no other buttons for that.
+ * It can't repeat or shuffle. A car can ask for that by itself over Bluetooth, and then an episode would never be over.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : ForwardingSimpleBasePlayer(player) {
@@ -46,7 +47,11 @@ class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : Forwar
     }
 
     override fun getState(): State {
-        val state = super.getState().buildUpon().setSeekBackIncrementMs(backMs).setSeekForwardIncrementMs(forwardMs).build()
+        val real = super.getState()
+        val able = real.availableCommands.buildUpon()
+            .removeAll(Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE).build()
+        val state = real.buildUpon().setAvailableCommands(able)
+            .setSeekBackIncrementMs(backMs).setSeekForwardIncrementMs(forwardMs).build()
         val playing = state.playlist.singleOrNull() ?: return state
         val commands = state.availableCommands.buildUpon()
             .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build()
