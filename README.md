@@ -21,8 +21,10 @@ so they never use the internet.
 
 `./journeys` needs the Android 16 image, `system-images;android-36;default;arm64-v8a` on an Apple silicon Mac, and at
 least 10 GB of free storage. It takes about 5 minutes for every journey, and under a minute for one with `--keep`, which
-leaves the emulator on between runs. Run it before merging: GitHub runs every check on `master` after a merge, and none
-before.
+leaves the emulator on between runs.
+
+GitHub runs every check on each pull request, and again on `master` after a merge. It splits the journeys across four
+emulators.
 
 ## The signing key
 

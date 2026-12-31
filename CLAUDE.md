@@ -10,11 +10,11 @@
     file on the base branch. Add new screens to the `README.md` there.
   - After saving a description, read it back. The connection that cloud threads use can turn pictures into text. If that
     happens, ask the coordinator to have the description saved from the owner's Mac, where pictures are kept.
-- Open pull requests as drafts, and mark them ready only when the work is finished. GitHub tests nothing before a merge,
-  so don't merge until these have passed on the commit to be merged, and say so in the pull request:
-  - `./gradlew verifyRoborazziDebug lintDebug`, which runs on any machine with JDK 21.
-  - `./journeys`, which needs a Mac with the emulator. While fixing one that fails, use `./journeys <part of its name>`.
-    Threads in the cloud have no Mac, so they ask the coordinator to have a commit tested there.
+- Open pull requests as drafts, and mark them ready only when the work is finished. GitHub runs every check on each push to
+  a pull request, drafts too. Don't merge until all of them have passed on the commit to be merged. To find out sooner, or
+  while fixing one that fails:
+  - `./gradlew verifyRoborazziDebug lintDebug` runs on any machine with JDK 21.
+  - `./journeys <part of its name>` runs a journey on a Mac with the emulator.
 - After a merge, GitHub runs all of it on `master`. If that fails, fixing `master` comes first.
   When it passes, GitHub publishes any new version as a release, as the README describes.
 
@@ -34,8 +34,8 @@ queue: whoever's open pull request has it is merging, and everyone else waits. A
      feature (0.7.1 to 0.8).
    - Leave both alone if nothing in the installed app changes, such as when only tests or documents do.
    - The watch app has its own two in `wear/build.gradle.kts`, which follow the same rules for what changes on the watch.
-3. **Test that commit** with both commands above. If it fails and the fix will take a while, take the label off so that
-   others can go ahead, and start again from step 1.
+3. **Push that commit, and wait for GitHub's checks** to pass on it. If one fails and the fix will take a while, take the
+   label off so that others can go ahead, and start again from step 1.
 4. **Merge** only if `master` is still the one you brought in, and only the commit you tested:
    `gh pr merge <number> --squash --match-head-commit <commit>`. Then take the label off.
 5. **Hand over the app** if its version changed. On the merged `master`, run `./build-apks /mnt/project-files/builds`, which
