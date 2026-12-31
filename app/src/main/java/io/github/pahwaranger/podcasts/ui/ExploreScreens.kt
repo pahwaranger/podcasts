@@ -327,7 +327,7 @@ private fun RankBadge(rank: Int, modifier: Modifier) {
     }
 }
 
-/** The small round button on a cover. It looks 32 dp wide, inside a 48 dp touch area. */
+/** The small round button on a cover. It looks 34 dp wide with its ring, which sets it off from any cover, inside a 48 dp touch area. */
 @Composable
 private fun SubscribeDot(show: FoundShow, actions: FoundActions, modifier: Modifier) {
     val key = feedKey(show.feedUrl)
@@ -339,17 +339,16 @@ private fun SubscribeDot(show: FoundShow, actions: FoundActions, modifier: Modif
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
+        val ink = if (on) onDoneColor else MaterialTheme.colorScheme.onPrimary
         Box(
-            Modifier.size(32.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+            Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
+                .background(if (on) doneColor else MaterialTheme.colorScheme.primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (key in actions.subscribing) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
             } else {
-                Icon(
-                    painterResource(if (on) R.drawable.ic_check else R.drawable.ic_add), null, Modifier.size(22.dp),
-                    MaterialTheme.colorScheme.primary,
-                )
+                Icon(painterResource(if (on) R.drawable.ic_check_bold else R.drawable.ic_add_bold), null, Modifier.size(24.dp), ink)
             }
         }
     }
