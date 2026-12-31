@@ -217,6 +217,14 @@ class PodcastRepositoryTest {
         assertEquals(listOf("11", "10", "9", "8"), titles())
     }
 
+    @Test fun `what you clear right after subscribing stays away while the show is still being checked`() = runTest {
+        val link = feeds.host("Night Trains", *numbered(1..10))
+        repository.subscribe(link)
+        dao.clearInbox()
+        repository.catchUp(link)
+        assertEquals(emptyList<String>(), titles())
+    }
+
     @Test fun `clearing takes everything, also what is too far down to be listed`() = runTest {
         val show = Show(feedUrl = "https://a.com/f", title = "Night Trains", author = "", description = "", imageUrl = null)
         val id = dao.addShow(show, (1..2_500).map { Episode(0, 0, "$it", "$it", "", "", "", it.toLong(), null) }).id

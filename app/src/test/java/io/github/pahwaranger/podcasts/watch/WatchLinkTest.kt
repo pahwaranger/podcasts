@@ -69,7 +69,8 @@ class WatchLinkTest {
 
     @Test fun `the watch hears about the queue, new episodes and shows, and where to get what it may keep`() {
         app.settings.watchEpisodes.set(1)
-        runBlocking { ids.forEach { dao.addToQueue(it) } }
+        // Queueing took them out of the inbox, which is where the new ones come from.
+        runBlocking { ids.forEach { dao.addToQueue(it) }; dao.setInInbox(ids, true) }
         app.wire.peer.value = Peer.NEAR
         await("a queue of three") { told<Library>(Paths.LIBRARY)?.queue?.size == 3 }
         val library = told<Library>(Paths.LIBRARY)!!
