@@ -13,6 +13,12 @@
     <!-- Lets the app see whether the phone is connected to a car. -->
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
+        <!-- Lets the app recognise the watch's own media controls, which reach it through the watch's app on the phone. Android
+             trusts such an app if it may read notifications. One that this app can't see may only look, and not play or pause. -->
+        <package android:name="com.google.android.apps.wear.companion" />
+        <intent>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent>
     </queries>
 
     <!-- Many podcasts still serve audio over plain http, so cleartext traffic has to be allowed. -->

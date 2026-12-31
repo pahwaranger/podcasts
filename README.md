@@ -80,6 +80,9 @@ A tap downloads and installs it. Nothing installs by itself. `Updater` in `share
 While the watch charges on Wi-Fi it saves the next episodes of the queue, and it plays those by itself when the phone isn't
 there. `Messages.kt` in `shared` describes what the two tell each other.
 
+From Wear OS 7.1 on, the watch opens this app for what plays on the phone, in place of its own media controls. Older watches
+show their own, which control the phone app's `PlaybackService` through the watch's app on the phone.
+
 They only find each other if both have the same app id and are signed with the same key, so both use
 the key described above. The watch app has a version of its own, which goes up only when the watch app changes.
 

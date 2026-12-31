@@ -311,6 +311,11 @@ class WatchModel(
         }
     }
 
+    /** Controls the phone again, unless something plays here. */
+    fun showPhone() {
+        if (peer.value == Peer.NEAR && !local.state.value.playing) chosen.value = false
+    }
+
     /** The unplayed episodes of a show, or null if the phone doesn't answer. */
     suspend fun episodesOf(showId: Long): List<WatchEpisode>? =
         wire.ask((Ask.Episodes(showId) as Ask).toBytes())?.read<List<WatchEpisode>>()?.also { list -> list.forEach { seen[it.id] = it } }
