@@ -601,6 +601,17 @@ class ScreenshotTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Couldn’t download", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** The parts of a screen load by themselves, in any order. Waits until all of them show what the database has. */
+    private fun awaitDatabase() = compose.waitUntil(10_000) {
+        // Lets the main thread run, which is how the database's answers arrive.
+        compose.waitForIdle()
+        runBlocking {
+            model.home.value != null && model.queue.value == app.dao.queue().first() && model.downloaded.value == app.dao.downloads().first() &&
+                model.heard.value == app.dao.heard().first() && model.subscribed.value == app.repository.subscribed.first() &&
+                (model.nowPlaying.value != null || app.dao.lastPlayed().first() == null)
+        }
+    }
+
     @OptIn(ExperimentalRoborazziApi::class)
     private fun shoot(
         name: String, dark: Boolean = false, waitFor: String = "Home", fontScale: Float = 1f,
@@ -611,16 +622,9 @@ class ScreenshotTest {
         explore = ExploreViewModel(app.directory, app.recentSearches)
         compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
         await(waitFor)
-        // The mini player loads by itself, and can come after the rest.
-        if (runBlocking { app.dao.lastPlayed().first() } != null) {
-            compose.waitUntil(10_000) {
-                // Lets the main thread run, which is how the database's answer arrives.
-                compose.waitForIdle()
-                model.nowPlaying.value != null
-            }
-        }
+        awaitDatabase()
         prepare()
-        compose.waitForIdle()
+        awaitDatabase()
         captureScreenRoboImage("src/test/screenshots/$name.png")
     }
 
