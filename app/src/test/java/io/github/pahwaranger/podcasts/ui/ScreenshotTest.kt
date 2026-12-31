@@ -40,6 +40,8 @@ import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.Speaker
 import io.github.pahwaranger.podcasts.releases
 import io.github.pahwaranger.podcasts.watch.Peer
+import java.io.File
+import java.io.RandomAccessFile
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -220,6 +222,17 @@ class ScreenshotTest {
 
     @Test fun downloadsDark() { subscribe(); shoot("downloads-dark", dark = true, waitFor = "Subscriptions") { openDownloads() } }
 
+    @Test fun downloadsLargeText() { subscribe(); shoot("downloads-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openDownloads() } }
+
+    @Test fun downloadsEpisodeMenu() {
+        subscribe()
+        shoot("downloads-episode-menu", waitFor = "Subscriptions") {
+            openDownloads()
+            compose.onNode(hasText("Who owns the beach?")).performTouchInput { longClick() }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Try the download again")).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
     @Test fun downloadsMenu() { subscribe(); shoot("downloads-menu", waitFor = "Subscriptions") { openDownloads(); press("More options") } }
 
     @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
@@ -393,7 +406,6 @@ class ScreenshotTest {
 
     @Test fun queueCompact() { compact(); shoot("queue-compact", waitFor = "Subscriptions") { openQueue() } }
 
-    @Test fun downloadsCompact() { compact(); shoot("downloads-compact", waitFor = "Subscriptions") { openDownloads() } }
 
     @Test fun episodeMenuCompact() {
         compact()
@@ -613,6 +625,8 @@ class ScreenshotTest {
         val loading = id("The lighthouse")
         runBlocking {
             val played = app.dao.shows().first().flatMap { app.dao.episodesOf(it.id) }.first { it.title == "Forty words for fog" }.id
+            audio(id("Why your bread"), megabytes = 23)
+            audio(played, megabytes = 41)
             app.dao.saveDownloads(
                 listOf(
                     Download(loading, addedAt = 4), Download(id("A very long"), wifiOnly = true, addedAt = 3),
@@ -626,6 +640,13 @@ class ScreenshotTest {
         click("Settings")
         click("Downloaded episodes")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Couldn’t download", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(" MB", substring = true)).fetchSemanticsNodes().size == 2 }
+    }
+
+    /** An empty file of that size where the app keeps an episode's audio. */
+    private fun audio(id: Long, megabytes: Long) {
+        val folder = File(app.noBackupFilesDir, "episodes").apply { mkdirs() }
+        RandomAccessFile(File(folder, "$id"), "rw").use { it.setLength(megabytes * 1_000_000) }
     }
 
     /** The parts of a screen load by themselves, in any order. Waits until all of them show what the database has. */

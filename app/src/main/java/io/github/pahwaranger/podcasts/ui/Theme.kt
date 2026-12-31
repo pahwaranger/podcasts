@@ -47,6 +47,9 @@ private val PlainDark = darkColorScheme(
 val doneColor: Color
     @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF6FD787) else Color(0xFF1F8E3E)
 
+/** Behind the white bin that deletes a download. The same in both themes, because the dark one's error color is pink. */
+val deleteColor = Color(0xFFBA1A1A)
+
 /** Behind the episodes that you have completed. */
 val completedColor: Color
     @Composable get() = MaterialTheme.colorScheme.run { if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainerHighest }

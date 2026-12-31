@@ -34,13 +34,12 @@ import io.github.pahwaranger.podcasts.data.Episode
  * episode in a search has [onUnplayed] in place of both buttons. One in History or on its show's page keeps them, and only
  * looks [done].
  * [opener] is for the part that opens the episode.
- * [onDownloads], the buttons remove the download and queue the episode, and the first also shows how the download is going.
  */
 @Composable
 fun EpisodeRow(
     episode: Episode, status: EpisodeStatus, label: String?, onOpen: () -> Unit, cover: String?, showTitle: String? = null,
     handle: (@Composable () -> Unit)? = null, onUnplayed: (() -> Unit)? = null, done: Boolean = onUnplayed != null,
-    onDownloads: Boolean = false, opener: Modifier = Modifier,
+    opener: Modifier = Modifier,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         handle?.invoke()
@@ -60,17 +59,12 @@ fun EpisodeRow(
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val state = if (onUnplayed == null) stateLabel(episode, status.playing) else episode.durationMs?.let { lengthLabel(it) }
-                Details(showTitle, listOfNotNull(label, state).joinToString(DOT), status.download.takeIf { !onDownloads }, status.progress)
+                Details(showTitle, listOfNotNull(label, state).joinToString(DOT), status.download, status.progress)
             }
         }
         if (onUnplayed != null) {
             // Ends where the play icons above and below it do.
             DonePill(episode, onUnplayed, Modifier.padding(start = 12.dp, end = 10.dp))
-            return@Row
-        }
-        if (onDownloads) {
-            DownloadButton(episode, status, Modifier.width(42.dp), onDownloads = true)
-            QueueButton(episode, status, Modifier.width(46.dp))
             return@Row
         }
         if (handle == null) QueueButton(episode, status, Modifier.width(42.dp)) else DownloadButton(episode, status, Modifier.width(42.dp))

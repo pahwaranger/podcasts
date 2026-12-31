@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.ui
 
+import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -51,8 +54,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -384,10 +389,11 @@ private fun List<Long>.moved(from: Int, to: Int) = toMutableList().apply { add(t
 @Composable
 fun DownloadsScreen(
     downloads: List<DownloadRow>?,
+    sizes: Map<Long, Long>,
     actions: EpisodeActions,
-    now: Long,
     onBack: () -> Unit,
     onRemove: (RemoveDownloads) -> Unit,
+    onRemoveOne: (Long) -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -405,55 +411,70 @@ fun DownloadsScreen(
         }
         LazyColumn(Modifier.fillMaxSize().testTag("downloads")) {
             items(downloads, key = { it.download.episodeId }) { (row, download) ->
-                val status = actions.status(row.episode.id)
-                val label = downloadLabel(download, loading = status.progress != null) ?: ageLabel(row.episode.publishedAt, now, actions.compact)
-                val done = row.episode.played && !status.playing
-                ListedCard(
-                    row, label.orEmpty(), status, { onEpisode(row.episode.id) },
-                    Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface), done,
-                )
+                val id = row.episode.id
+                DownloadedRow(row, download, sizes[id], actions.status(id), { onEpisode(id) }, { onRemoveOne(id) }, Modifier.animateItem())
             }
         }
     }
 }
 
-/** Says why an episode isn't here yet, or null when there is nothing to explain. */
+/** Says why an episode isn't here yet, or null if it is. */
 @Composable
-private fun downloadLabel(download: Download, loading: Boolean): String? = when (download.state) {
+private fun downloadLabel(download: Download, progress: Float?): String? = when (download.state) {
     DownloadState.DONE -> null
     DownloadState.FAILED -> stringResource(R.string.download_failed)
     DownloadState.NO_SPACE -> stringResource(R.string.download_no_space)
     DownloadState.WAITING -> when {
-        loading -> null
+        progress != null -> stringResource(R.string.downloading_part, (progress * 100).toInt())
         download.wifiOnly -> stringResource(R.string.download_waiting_wifi)
         else -> stringResource(R.string.download_waiting)
     }
 }
 
-/** One episode in a list you made yourself: a line about it, its title, and the buttons. */
+/**
+ * One episode on the Downloads page, the same in both layouts. Its only button takes it off the page, whether or not it has finished.
+ * Playing is on the episode's page, and the rest is in the menu that pressing and holding opens.
+ */
 @Composable
-private fun ListedCard(
-    row: EpisodeWithShow, label: String, status: EpisodeStatus, onOpen: () -> Unit, modifier: Modifier = Modifier,
-    done: Boolean = false,
+private fun DownloadedRow(
+    row: EpisodeWithShow, download: Download, size: Long?, status: EpisodeStatus, onOpen: () -> Unit, onRemove: () -> Unit, modifier: Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
-        if (status.compact) EpisodeRow(row.episode, status, label.ifEmpty { null }, onOpen, row.cover(status.episodeCovers), row.showTitle, done = done, onDownloads = true)
-        else Column(Modifier.padding(bottom = 10.dp)) {
+    val episode = row.episode
+    val done = episode.played && !status.playing
+    val failed = download.state == DownloadState.FAILED || download.state == DownloadState.NO_SPACE
+    val sizeLabel = size?.let { Formatter.formatShortFileSize(LocalContext.current, it) }
+    val state = if (status.playing || done) stateLabel(episode, status.playing) else null
+    val details = downloadLabel(download, status.progress)?.let(::listOf) ?: listOfNotNull(sizeLabel, state)
+    Column(modifier.fillMaxWidth().background(if (done) completedColor else MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                Modifier.weight(1f)
+                    .combinedClickable(
+                        onLongClickLabel = stringResource(R.string.options_for, episode.title), onLongClick = status.onMenu, onClick = onOpen,
+                    )
+                    .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Artwork(row.cover(status.episodeCovers), 36.dp, Modifier.completedFade(done), corner = 4.dp)
+                Artwork(row.cover(status.episodeCovers), 40.dp, Modifier.completedFade(done), corner = 4.dp)
                 Column {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        row.episode.title, color = episodeInk(done), style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        episode.title, color = episodeInk(done), style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        (listOf(row.showTitle) + details).joinToString(DOT), Modifier.padding(top = 1.dp),
+                        if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            EpisodeButtons(row.episode, status, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), onDownloads = true)
+            val label = if (download.state == DownloadState.WAITING) R.string.cancel_download else R.string.remove_download
+            // Not an IconButton, which would cut the corners off the square.
+            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onRemove), Alignment.Center) {
+                Box(Modifier.size(36.dp).background(deleteColor, RoundedCornerShape(4.dp)), Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_delete), stringResource(label, episode.title), Modifier.size(22.dp), Color.White)
+                }
+            }
         }
         EpisodeDivider(done)
     }
