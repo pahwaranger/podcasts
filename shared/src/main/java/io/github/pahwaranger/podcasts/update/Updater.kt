@@ -86,6 +86,20 @@ class Updater(
         }
     }
 
+    /** Looks for a newer version as the app opens. The screen shows only what it finds, not that it looked or couldn't. */
+    fun checkQuietly() {
+        if (_state.value.busy) return
+        scope.launch {
+            one.withLock {
+                try {
+                    found(connection.use(::read))
+                } catch (_: IOException) {
+                    // The next time will do.
+                }
+            }
+        }
+    }
+
     /** Downloads the newest version and installs it. */
     fun update() = unlessBusy(UpdateStep.DOWNLOADING) {
         try {

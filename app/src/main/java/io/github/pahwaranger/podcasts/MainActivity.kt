@@ -49,7 +49,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as PodcastsApp).onScreen = true
+        (application as PodcastsApp).run {
+            onScreen = true
+            updater.checkQuietly()
+        }
     }
 
     override fun onStop() {
