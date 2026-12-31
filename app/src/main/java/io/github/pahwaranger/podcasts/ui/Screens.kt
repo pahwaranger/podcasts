@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,8 @@ import io.github.pahwaranger.podcasts.data.Show
 fun HomeScreen(
     version: String,
     home: HomeState?,
+    /** How many episodes the queue has, or null until that is known. */
+    queued: Int?,
     actions: EpisodeActions,
     refreshing: Boolean,
     now: Long,
@@ -58,6 +61,7 @@ fun HomeScreen(
     onClear: () -> Unit,
     onRemove: (Long) -> Unit,
     onMore: () -> Unit,
+    onQueue: () -> Unit,
     onFind: () -> Unit,
     onImport: () -> Unit,
     onAdd: () -> Unit,
@@ -91,15 +95,25 @@ fun HomeScreen(
                         )
                     }
                 }
-                if (home.episodes.isEmpty() && !refreshing) {
+                if (home.episodes.isEmpty() && !refreshing && queued != null) {
                     item(key = "caught-up") {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Empty(stringResource(R.string.caught_up_title), stringResource(R.string.caught_up_body))
+                        CaughtUp(queued, onQueue, onFind)
                     }
                 }
             }
         }
     }
+}
+
+/** Leads on to the queue, or to Explore if that is empty too. */
+@Composable
+private fun CaughtUp(queued: Int, onQueue: () -> Unit, onFind: () -> Unit) = Empty(
+    stringResource(R.string.caught_up_title),
+    if (queued > 0) pluralStringResource(R.plurals.caught_up_queued, queued, queued) else stringResource(R.string.caught_up_nothing_queued),
+) {
+    if (queued > 0) EmptyAction(R.drawable.ic_playlist_play, stringResource(R.string.go_to_queue), onClick = onQueue)
+    else EmptyAction(R.drawable.ic_search, stringResource(R.string.explore_podcasts), onClick = onFind)
 }
 
 @Composable

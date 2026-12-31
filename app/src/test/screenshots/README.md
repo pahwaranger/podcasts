@@ -70,9 +70,13 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Swipe right, dark](home-swipe-right-dark.png) | ![Swipe left, compact](home-swipe-left-compact.png) |
 
-| Home, two episodes played | Everything completed | Inbox cleared |
-| --- | --- | --- |
-| ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) | ![Inbox cleared](home-cleared.png) |
+| Home, two episodes played | Everything completed |
+| --- | --- |
+| ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
+
+| Inbox cleared, and an empty queue | Inbox cleared, with episodes in the queue |
+| --- | --- |
+| ![Inbox cleared, and an empty queue](home-cleared.png) | ![Inbox cleared, with episodes in the queue](home-cleared-queued.png) |
 
 | Popular shows, ranked | Explore, an episode played | Search, played and started | Same, compact |
 | --- | --- | --- | --- |

@@ -337,6 +337,7 @@ fun PodcastsRoot(
                     HomeScreen(
                         version = version,
                         home = home,
+                        queued = queue?.size,
                         actions = episodes,
                         refreshing = refreshing,
                         now = minute,
@@ -344,6 +345,7 @@ fun PodcastsRoot(
                         onClear = model::clearInbox,
                         onRemove = model::removeFromInbox,
                         onMore = { navigation.navigate(SUBSCRIPTIONS) { launchSingleTop = true } },
+                        onQueue = { open(QUEUE) },
                         onFind = { open(EXPLORE) },
                         onImport = chooseFile,
                         onAdd = model::openRssDialog,

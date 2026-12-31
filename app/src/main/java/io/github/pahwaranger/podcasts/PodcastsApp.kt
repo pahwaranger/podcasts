@@ -37,6 +37,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -105,12 +106,16 @@ open class PodcastsApp : Application(), Updating {
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
+    /** Tidies up what the last run left behind, once, as the app starts. */
+    lateinit var tidying: Job
+        private set
+
     override fun onCreate() {
         super.onCreate()
         casting.start()
         watch.start()
         lookForUpdates()
-        scope.launch {
+        tidying = scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()
             dao.forgetPreviews()

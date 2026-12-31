@@ -435,6 +435,15 @@ class ScreenshotTest {
         shoot("home-cleared", waitFor = "Subscriptions") { press("Clear inbox"); await("Inbox cleared"); await("You’re all caught up") }
     }
 
+    /** The queue is what comes next, if it has anything. */
+    @Test fun homeClearedQueued() {
+        subscribe()
+        shoot("home-cleared-queued", waitFor = "Subscriptions") {
+            runBlocking { listOf("Why your bread", "A very long", "Who owns").forEach { app.dao.addToQueue(id(it)) }; app.dao.clearInbox() }
+            await("Go to queue")
+        }
+    }
+
     @Test fun homeSwipeRight() { subscribe(); shoot("home-swipe-right", waitFor = "Subscriptions") { swipe(200) } }
 
     @Test fun homeSwipeLeft() { subscribe(); shoot("home-swipe-left", waitFor = "Subscriptions") { swipe(-170) } }
@@ -483,7 +492,13 @@ class ScreenshotTest {
     }
 
     /** Of the episodes that the directory finds, one is played and one is started. */
-    private fun hear() = runBlocking {
+    private fun hear() {
+        // It forgets shows without anything you have heard, which these are for a moment.
+        compose.waitUntil(10_000) { app.tidying.isCompleted }
+        runBlocking { storeHeard() }
+    }
+
+    private suspend fun storeHeard() {
         suspend fun store(name: String, feedUrl: String): Long {
             val audio = "https://example.com/$name.mp3"
             val show = Show(feedUrl = feedUrl, title = name, author = "", description = "", imageUrl = null, subscribed = false)

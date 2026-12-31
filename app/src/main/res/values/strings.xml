@@ -61,6 +61,13 @@
     <string name="inbox_cleared">Inbox cleared</string>
     <string name="caught_up_title">You’re all caught up</string>
     <string name="caught_up_body">New episodes from your shows will appear here.</string>
+    <plurals name="caught_up_queued">
+        <item quantity="one">You have %1$d episode in your queue.</item>
+        <item quantity="other">You have %1$d episodes in your queue.</item>
+    </plurals>
+    <string name="caught_up_nothing_queued">Your queue is empty too. Find something new to listen to.</string>
+    <string name="go_to_queue">Go to queue</string>
+    <string name="explore_podcasts">Explore podcasts</string>
     <string name="add_by_rss">Add by RSS link</string>
     <string name="rss_title">Subscribe to a podcast by RSS feed</string>
     <string name="rss_field">RSS link</string>
