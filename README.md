@@ -70,7 +70,7 @@ notification instead. `Updater` in `shared` does the work.
 
 The watch app does the same with its own versions, while the watch charges on Wi-Fi, and follows the phone's setting.
 A version that it doesn't install by itself is at the end of its home screen. It has to be allowed to install apps once. Do that from the
-computer that you install it from, as described below:
+computer that you install it from, as described below, some seconds after the install:
 `adb shell appops set io.github.pahwaranger.podcasts REQUEST_INSTALL_PACKAGES allow`. Otherwise the app opens the watch's own
 setting for it when you tap a new version.
 
