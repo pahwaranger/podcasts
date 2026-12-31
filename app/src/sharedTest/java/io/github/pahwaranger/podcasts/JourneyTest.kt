@@ -950,6 +950,8 @@ class JourneyTest {
         feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Rome", 2), SampleEpisode("Lisbon", 30), SampleEpisode("Vienna", 60))
         compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
         see(hasContentDescription("Remove download of Oslo"))
+        // On some screens the third row is just below the edge.
+        compose.onNode(hasTestTag("feed")).performScrollToNode(hasContentDescription("Download Lisbon"))
         see(hasContentDescription("Download Lisbon"))
 
         // Changing your mind about queueing by hand also takes back the download.

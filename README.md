@@ -21,8 +21,10 @@ so they never use the internet.
 
 `./journeys` needs the Android 16 image, `system-images;android-36;default;arm64-v8a` on an Apple silicon Mac, and at
 least 10 GB of free storage. It takes about 5 minutes for every journey, and under a minute for one with `--keep`, which
-leaves the emulator on between runs. Run it before merging: GitHub runs every check on `master` after a merge, and none
-before.
+leaves the emulator on between runs.
+
+GitHub runs every check on each pull request, and again on `master` after a merge. It splits the journeys across four
+emulators.
 
 ## The signing key
 
@@ -45,6 +47,14 @@ To see which key signed an APK, run `apksigner verify --print-certs` on it. The 
 is public:
 
     655799eb7595fe5bbb7208ad0bd96b2a0997fd4c58b4a071bb888ea60d84b8bf
+
+## Releases
+
+When every check on `master` passes, GitHub publishes the apps it tested on the repository's Releases page. A new version of
+the phone app is tagged `v<version>` and has both apps attached. If only the watch app has a new version, the tag is
+`watch-v<version>`. A merge that changes no version publishes nothing. If another merge comes before the checks finish, they
+start again on that one, so only the newer version is published. `publish-release` does this, and only with APKs that have
+the right signing key.
 
 ## The watch app
 
