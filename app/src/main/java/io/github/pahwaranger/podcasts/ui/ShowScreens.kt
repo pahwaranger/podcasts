@@ -5,25 +5,24 @@ import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,7 +81,7 @@ fun ShowScreen(
                 val onQueue = { on: Boolean -> onAutoQueue(show.id, on) }
                 item(key = "about") {
                     AboutShow(show, subscribing, onSubscribe, actions.compact) {
-                        SubscribedChips(show, subscribing, downloadAll, onSubscribe, onDownload, onQueue)
+                        SubscribedChips(show, downloadAll, onDownload, onQueue)
                     }
                 }
                 if (show.subscribed && !actions.compact) item(key = "new-episodes") {
@@ -102,7 +101,13 @@ private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit,
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 8.dp else 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Artwork(show.imageUrl, if (compact) 56.dp else 92.dp)
+            Box {
+                val size = if (compact) 56.dp else 92.dp
+                Artwork(show.imageUrl, size)
+                // On the small cover it hangs off the corner, to hide less of it.
+                val corner = size - if (compact) 36.dp else 44.dp
+                SubscribeDot(show.title, show.subscribed, subscribing, Modifier.offset(corner, corner), onSubscribe)
+            }
             Column {
                 Text(show.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 Text(show.author, style = MaterialTheme.typography.bodyMedium, color = muted)
@@ -117,31 +122,16 @@ private fun AboutShow(show: Show, subscribing: Boolean, onSubscribe: () -> Unit,
                 maxLines = if (whole) Int.MAX_VALUE else if (compact) 1 else 3, overflow = TextOverflow.Ellipsis,
             )
         }
-        val shape = RoundedCornerShape(8.dp)
-        val padding = Modifier.padding(top = 8.dp)
-        if (show.subscribed && compact) {
-            chips()
-        } else if (show.subscribed) {
-            OutlinedButton(onSubscribe, padding, enabled = !subscribing, shape = shape) {
-                Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(end = 8.dp).size(20.dp))
-                Text(stringResource(R.string.subscribed))
-            }
-        } else {
-            Button(onSubscribe, padding, enabled = !subscribing, shape = shape) {
-                Icon(painterResource(R.drawable.ic_add), null, Modifier.padding(end = 8.dp).size(20.dp))
-                Text(stringResource(R.string.subscribe))
-            }
-        }
+        if (show.subscribed && compact) chips()
     }
 }
 
-/** The compact layout's way to unsubscribe, and to choose what happens by itself when the show has something new. */
+/** The compact layout's way to choose what happens by itself when the show has something new. */
 @Composable
 private fun SubscribedChips(
-    show: Show, subscribing: Boolean, downloadAll: Boolean, onSubscribe: () -> Unit, onDownload: (Boolean) -> Unit, onQueue: (Boolean) -> Unit,
+    show: Show, downloadAll: Boolean, onDownload: (Boolean) -> Unit, onQueue: (Boolean) -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(R.drawable.ic_check, R.string.subscribed, R.string.subscribed, true, enabled = !subscribing) { onSubscribe() }
         Chip(R.drawable.ic_arrow_circle_down, R.string.auto, R.string.auto_download, downloadAll || show.autoDownload, enabled = !downloadAll, onDownload)
         Chip(R.drawable.ic_playlist_add, R.string.auto, R.string.auto_queue, show.autoQueue, onChange = onQueue)
     }
@@ -153,7 +143,7 @@ private fun SubscribedChips(
     }
 }
 
-/** Three have to fit side by side, also with larger text. So the label is short, and screen readers get the whole [name]. */
+/** They have to fit side by side, also with larger text. So the label is short, and screen readers get the whole [name]. */
 @Composable
 private fun Chip(
     @DrawableRes icon: Int, label: Int, name: Int, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit,
