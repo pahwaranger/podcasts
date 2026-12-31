@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -65,6 +66,32 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
             .clip(RoundedCornerShape(corner))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     )
+}
+
+/**
+ * The small round button on a cover, to subscribe to the show or unsubscribe. It looks 34 dp wide with its ring, which
+ * sets it off from any cover, inside a 48 dp touch area.
+ */
+@Composable
+fun SubscribeDot(title: String, on: Boolean, busy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val label = stringResource(if (on) R.string.unsubscribe_from else R.string.subscribe_to, title)
+    val ink = if (on) onDoneColor else MaterialTheme.colorScheme.onPrimary
+    Box(
+        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
+                .background(if (on) doneColor else MaterialTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
+            } else {
+                Icon(painterResource(if (on) R.drawable.ic_check_bold else R.drawable.ic_add_bold), null, Modifier.size(24.dp), ink)
+            }
+        }
+    }
 }
 
 @Composable

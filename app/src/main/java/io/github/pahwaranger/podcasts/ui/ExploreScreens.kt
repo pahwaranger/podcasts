@@ -308,7 +308,12 @@ private fun ShowTile(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (canSubscribe) SubscribeDot(show, actions, Modifier.offset(size - 44.dp, size - 44.dp))
+        if (canSubscribe) {
+            val key = feedKey(show.feedUrl)
+            SubscribeDot(show.title, key in actions.subscribed, key in actions.subscribing, Modifier.offset(size - 44.dp, size - 44.dp)) {
+                actions.onSubscribe(show.feedUrl)
+            }
+        }
         if (ranked && show.rank != null) RankBadge(show.rank, Modifier.offset((-7).dp, (-7).dp))
     }
 }
@@ -324,33 +329,6 @@ private fun RankBadge(rank: Int, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Text("$rank", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleSmall)
-    }
-}
-
-/** The small round button on a cover. It looks 34 dp wide with its ring, which sets it off from any cover, inside a 48 dp touch area. */
-@Composable
-private fun SubscribeDot(show: FoundShow, actions: FoundActions, modifier: Modifier) {
-    val key = feedKey(show.feedUrl)
-    val on = key in actions.subscribed
-    val label = stringResource(if (on) R.string.unsubscribe_from else R.string.subscribe_to, show.title)
-    Box(
-        modifier.size(48.dp).clip(CircleShape)
-            .clickable(role = Role.Button) { actions.onSubscribe(show.feedUrl) }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        val ink = if (on) onDoneColor else MaterialTheme.colorScheme.onPrimary
-        Box(
-            Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
-                .background(if (on) doneColor else MaterialTheme.colorScheme.primary, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (key in actions.subscribing) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
-            } else {
-                Icon(painterResource(if (on) R.drawable.ic_check_bold else R.drawable.ic_add_bold), null, Modifier.size(24.dp), ink)
-            }
-        }
     }
 }
 
