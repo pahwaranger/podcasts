@@ -126,6 +126,17 @@ class PodcastDirectory(
         return found.copy(episodes = found.episodes.map { it.copy(showImageUrl = covers[it.feedUrl]) })
     }
 
+    /**
+     * The directory's copy of a show's cover, or null if the show isn't listed. A show whose feed has moved is known by its
+     * [title] and [author]. Throws [IOException] when the directory can't be reached.
+     */
+    suspend fun cover(feedUrl: String, title: String, author: String): String? {
+        val shows = read(searchUrl(title.lowercase(), "podcast")).shows
+        val show = shows.firstOrNull { feedKey(it.feedUrl) == feedKey(feedUrl) }
+            ?: shows.firstOrNull { it.title.equals(title, ignoreCase = true) && it.author.equals(author, ignoreCase = true) }
+        return show?.imageUrl
+    }
+
     /** What is popular in this country: the shows in chart order, and the latest episode of each. */
     suspend fun popular(): Popular {
         val chart = base.newBuilder().addPathSegments("$country/rss/toppodcasts/limit=$CHART/json").build()

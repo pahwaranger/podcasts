@@ -119,6 +119,9 @@ interface PodcastDao {
     @Query("SELECT * FROM shows WHERE subscribed ORDER BY title COLLATE NOCASE")
     fun shows(): Flow<List<Show>>
 
+    @Query("SELECT * FROM shows WHERE imageUrl = :imageUrl LIMIT 1")
+    suspend fun showWithCover(imageUrl: String): Show?
+
     @Query("SELECT * FROM shows WHERE subscribed")
     suspend fun allShows(): List<Show>
 

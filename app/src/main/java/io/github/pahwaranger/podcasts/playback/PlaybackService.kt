@@ -488,7 +488,7 @@ class PlaybackService : MediaLibraryService() {
         val metadata = MediaMetadata.Builder()
             .setTitle(episode.title)
             .setArtist(showTitle)
-            .setArtworkUri(showImageUrl?.toUri())
+            .setArtworkUri(showImageUrl?.let(app.covers::standInFor)?.toUri())
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
         val item = MediaItem.Builder()
             .setMediaId(episode.id.toString())
