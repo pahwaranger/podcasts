@@ -58,7 +58,7 @@ the right signing key.
 
 ## Updates
 
-Both apps look for new versions in these releases twice a day, and the phone app also whenever you open it or its Settings.
+Both apps look for new versions in these releases twice a day and whenever you open them, and the phone app also in Settings.
 A new one puts a dot on the Settings tab and is at the top of Settings and in a notification, or on the watch's home screen.
 A tap downloads and installs it. Nothing installs by itself. `Updater` in `shared` does the work.
 

@@ -58,7 +58,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as WatchApp).onScreen = true
+        (application as WatchApp).run {
+            onScreen = true
+            lookForUpdatesNow()
+        }
     }
 
     override fun onStop() {

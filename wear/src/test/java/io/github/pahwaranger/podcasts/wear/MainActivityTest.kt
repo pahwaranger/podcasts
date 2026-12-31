@@ -4,11 +4,13 @@ import android.content.Intent
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.pahwaranger.podcasts.watch.Ask
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +39,15 @@ class MainActivityTest {
             compose.onNode(hasContentDescription("Pause")).performClick()
             compose.waitForIdle()
             assertTrue(Ask.Pause in app.wire.asked)
+        }
+    }
+
+    @Test fun `it looks for a new version each time it opens`() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            assertEquals(1, app.looks)
+            screen.moveToState(Lifecycle.State.CREATED)
+            screen.moveToState(Lifecycle.State.RESUMED)
+            assertEquals(2, app.looks)
         }
     }
 

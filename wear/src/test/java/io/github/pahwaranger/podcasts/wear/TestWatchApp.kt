@@ -28,7 +28,11 @@ class TestWatchApp : WatchApp() {
     public override val loudness = FakeLoudness()
     public override val installer = FakeInstaller()
 
+    /** How often the app looked for a new version because you opened it. */
+    var looks = 0
+
     override fun lookForUpdates() = Unit
+    override fun lookForUpdatesNow() { looks++ }
 }
 
 /** Plays the part of the phone. */
