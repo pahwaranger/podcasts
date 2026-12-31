@@ -24,6 +24,7 @@ import io.github.pahwaranger.podcasts.playback.ServicePlayback
 import io.github.pahwaranger.podcasts.playback.ShowArt
 import io.github.pahwaranger.podcasts.playback.SleepTimer
 import io.github.pahwaranger.podcasts.update.AndroidInstaller
+import io.github.pahwaranger.podcasts.update.AnyConnection
 import io.github.pahwaranger.podcasts.update.Installer
 import io.github.pahwaranger.podcasts.update.UpdateNotice
 import io.github.pahwaranger.podcasts.update.UpdateWorker
@@ -86,7 +87,7 @@ open class PodcastsApp : Application(), Updating {
     protected open val installer: Installer by lazy { AndroidInstaller(this) }
     override val updater by lazy {
         Updater(
-            "podcasts", version, { releasesUrl }, http, File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
+            "podcasts", version, { releasesUrl }, AnyConnection(http), File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
             settings.autoUpdate::value, installer,
             inUse = { onScreen || playback.state.value.playing },
             tell = { UpdateNotice.show(this, it) },

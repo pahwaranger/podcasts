@@ -81,7 +81,7 @@ class WatchLink(
         merge(
             dao.queue(), dao.inbox(), dao.shows(), playback.state.map { if (it.playing) it.episodeId else null }.distinctUntilChanged(),
             settings.keepOnWatch.flow, settings.watchEpisodes.flow, settings.playNext.flow, settings.skipBackSeconds.flow,
-            settings.skipForwardSeconds.flow, settings.speed.flow, settings.trimSilence.flow, settings.watchSeen.flow,
+            settings.skipForwardSeconds.flow, settings.speed.flow, settings.trimSilence.flow, settings.watchSeen.flow, settings.autoUpdate.flow,
         ).map { }.debounce(300).collect {
             val library = library()
             if (library != lastLibrary) wire.put(Paths.LIBRARY, library.toBytes())
@@ -112,6 +112,7 @@ class WatchLink(
             skipForwardSeconds = settings.skipForwardSeconds.value,
             speed = settings.speed.value,
             trimSilence = settings.trimSilence.value,
+            autoUpdate = settings.autoUpdate.value,
             seen = seen,
         )
     }

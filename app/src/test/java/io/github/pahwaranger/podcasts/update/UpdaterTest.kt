@@ -58,7 +58,7 @@ class UpdaterTest {
     private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun updater(installed: String = "0.21") = Updater(
-        "podcasts", installed, { server.url("/releases").toString() }, OkHttpClient(), File(context.cacheDir, "update"),
+        "podcasts", installed, { server.url("/releases").toString() }, AnyConnection(OkHttpClient()), File(context.cacheDir, "update"),
         context.getSharedPreferences("updates", Context.MODE_PRIVATE), { auto }, installer, { inUse() }, { told += it },
         CoroutineScope(Dispatchers.Default),
     )

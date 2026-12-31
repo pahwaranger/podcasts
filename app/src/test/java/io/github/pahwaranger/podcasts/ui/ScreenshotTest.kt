@@ -245,6 +245,16 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun appUpdatesWatch() {
+        subscribe()
+        app.wire.peer.value = Peer.NEAR
+        shoot("app-updates-watch", waitFor = "Subscriptions") {
+            click("Settings")
+            await("You have the latest version")
+            compose.onNode(hasText("Version 1.0")).performScrollTo()
+        }
+    }
+
     @Test fun autoUpdateChoice() {
         subscribe()
         shoot("auto-update", waitFor = "Subscriptions") {

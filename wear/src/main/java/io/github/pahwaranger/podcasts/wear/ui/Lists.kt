@@ -52,6 +52,8 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import io.github.pahwaranger.podcasts.update.UpdateState
+import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.watch.Now
 import io.github.pahwaranger.podcasts.watch.Peer
 import io.github.pahwaranger.podcasts.watch.WatchEpisode
@@ -60,7 +62,7 @@ import io.github.pahwaranger.podcasts.wear.Saving
 import io.github.pahwaranger.podcasts.wear.WatchModel
 
 @Composable
-fun HomeScreen(model: WatchModel, saving: Saving?, go: (String) -> Unit) {
+fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, onUpdate: () -> Unit, go: (String) -> Unit) {
     val library by model.library.collectAsStateWithLifecycle()
     val now by model.now.collectAsStateWithLifecycle()
     val saved by model.saved.collectAsStateWithLifecycle()
@@ -95,6 +97,22 @@ fun HomeScreen(model: WatchModel, saving: Saving?, go: (String) -> Unit) {
                     stringResource(R.string.shows), pluralStringResource(R.plurals.show_count, told.shows.size, told.shows.size),
                     { SymbolOf(R.drawable.ic_podcasts) },
                 ) { go(SHOWS) }
+            }
+        }
+        update.available?.let {
+            item(key = "update") {
+                Row(
+                    stringResource(R.string.update_available, it),
+                    stringResource(
+                        when (update.step) {
+                            UpdateStep.DOWNLOADING -> R.string.update_downloading
+                            UpdateStep.INSTALLING -> R.string.update_installing
+                            UpdateStep.INSTALL_FAILED -> R.string.update_failed
+                            else -> R.string.update_tap
+                        },
+                    ),
+                    { SymbolOf(R.drawable.ic_watch) }, onClick = onUpdate,
+                )
             }
         }
     }

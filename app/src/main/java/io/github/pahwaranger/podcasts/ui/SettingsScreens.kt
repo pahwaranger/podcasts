@@ -117,7 +117,7 @@ fun SettingsScreen(
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
             ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AppUpdates(settings, updater, version, update)
+            AppUpdates(settings, updater, version, update, hasWatch)
         }
     }
 }
@@ -135,7 +135,7 @@ private fun UpdateRow(newer: String, version: String, update: UpdateState, onUpd
 ) { Button(onUpdate, enabled = update.step != UpdateStep.DOWNLOADING && update.step != UpdateStep.INSTALLING) { Text(stringResource(R.string.update)) } }
 
 @Composable
-private fun AppUpdates(settings: Settings, updater: Updater, version: String, update: UpdateState) {
+private fun AppUpdates(settings: Settings, updater: Updater, version: String, update: UpdateState, hasWatch: Boolean) {
     val context = LocalContext.current
     val auto by settings.autoUpdate.flow.collectAsStateWithLifecycle()
     var mayInstall by remember { mutableStateOf(true) }
@@ -160,6 +160,7 @@ private fun AppUpdates(settings: Settings, updater: Updater, version: String, up
     val canBeAutomatic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     if (canBeAutomatic) {
         ChoiceRow(R.string.auto_update, settings.autoUpdate, AutoUpdate.entries.reversed(), { autoUpdateBody(it) }) { autoUpdateLabel(it) }
+        if (hasWatch) SettingRow(stringResource(R.string.watch_updates), stringResource(R.string.watch_updates_body))
     }
     if (canBeAutomatic && !mayInstall && auto != AutoUpdate.OFF) {
         SettingRow(

@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.wear
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
 import android.widget.FrameLayout
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.TimeSource
@@ -63,6 +65,14 @@ class WatchScreenshotTest {
     }
 
     @Test fun home() = shoot("home")
+
+    @Test fun homeUpdate() {
+        // As the last look for new versions left it.
+        app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit(commit = true) { putString("update_available", "99.0") }
+        shoot("home-update") {
+            compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Update to 99.0"))
+        }
+    }
 
     @Test fun player() = shoot("player") { openPlayer() }
 
@@ -191,7 +201,7 @@ class WatchScreenshotTest {
         val time = object : TimeSource {
             @Composable override fun currentTime() = "10:10"
         }
-        compose.setContent { WatchTheme { WatchRoot(app.model, saving, time = { TimeText(timeSource = time) }) } }
+        compose.setContent { WatchTheme { WatchRoot(app.model, saving, app.updater, time = { TimeText(timeSource = time) }) } }
         compose.waitForIdle()
         prepare()
         if (compose.mainClock.autoAdvance) compose.waitForIdle()

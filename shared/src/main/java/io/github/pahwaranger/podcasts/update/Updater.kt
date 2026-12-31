@@ -38,6 +38,16 @@ interface Installer {
     suspend fun install(apk: File, byHand: Boolean)
 }
 
+/** Gives the updater the internet. */
+interface Connection {
+    /** Throws [IOException] if there is no connection to use. */
+    suspend fun <T> use(work: suspend (OkHttpClient) -> T): T
+}
+
+class AnyConnection(private val http: OkHttpClient) : Connection {
+    override suspend fun <T> use(work: suspend (OkHttpClient) -> T) = work(http)
+}
+
 /**
  * Keeps the app up to date from the project's releases on GitHub.
  *
@@ -48,7 +58,7 @@ class Updater(
     private val app: String,
     private val installed: String,
     private val list: () -> String,
-    private val http: OkHttpClient,
+    private val connection: Connection,
     /** Holds the update between downloading and installing it. */
     private val folder: File,
     private val store: SharedPreferences,
@@ -73,7 +83,7 @@ class Updater(
     /** Looks for a newer version, to show it. */
     fun check() = unlessBusy(UpdateStep.CHECKING) {
         try {
-            found(read())
+            found(connection.use(::read))
             step(UpdateStep.CHECKED)
         } catch (_: IOException) {
             step(UpdateStep.CHECK_FAILED)
@@ -83,9 +93,8 @@ class Updater(
     /** Installs the newest version, whatever is set, because someone asked for it. */
     fun update() = unlessBusy(UpdateStep.DOWNLOADING) {
         try {
-            val newest = found(read())
-            if (newest == null) return@unlessBusy step(UpdateStep.CHECKED)
-            val apk = download(newest)
+            val apk = connection.use { http -> found(read(http))?.let { download(it, http) } }
+            if (apk == null) return@unlessBusy step(UpdateStep.CHECKED)
             step(UpdateStep.INSTALLING)
             installer.install(apk, byHand = true)
         } catch (_: IOException) {
@@ -102,21 +111,25 @@ class Updater(
     /** Installs what may install by itself, and tells about the rest. Returns false if it is worth trying again soon. */
     suspend fun runInBackground(): Boolean = one.withLock {
         try {
-            val releases = read()
-            found(releases)
-            val plan = Plan.of(releases, current, auto())
-            val install = plan.install?.takeIf { installer.allowed }
-            (plan.offer ?: plan.install.takeIf { install == null })?.let { offer(it.name) }
-            if (install == null) return true
-            if (inUse()) return false
-            val apk = download(install)
-            // The download took a while.
-            if (inUse()) return false
-            installer.install(apk, byHand = false)
-            true
+            connection.use { http -> runWith(http) }
         } catch (_: IOException) {
             false
         }
+    }
+
+    private suspend fun runWith(http: OkHttpClient): Boolean {
+        val releases = read(http)
+        found(releases)
+        val plan = Plan.of(releases, current, auto())
+        val install = plan.install?.takeIf { installer.allowed }
+        (plan.offer ?: plan.install.takeIf { install == null })?.let { offer(it.name) }
+        if (install == null) return true
+        if (inUse()) return false
+        val apk = download(install, http)
+        // The download took a while.
+        if (inUse()) return false
+        installer.install(apk, byHand = false)
+        return true
     }
 
     /** Android wants a tap after all. */
@@ -146,7 +159,7 @@ class Updater(
         return newest
     }
 
-    private suspend fun read(): List<Release> = withContext(Dispatchers.IO) {
+    private suspend fun read(http: OkHttpClient): List<Release> = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(list()).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             Releases.read(response.body.string(), app)
@@ -154,7 +167,7 @@ class Updater(
     }
 
     /** Skips the download if the file is still here from last time. */
-    private suspend fun download(release: Release): File = withContext(Dispatchers.IO) {
+    private suspend fun download(release: Release, http: OkHttpClient): File = withContext(Dispatchers.IO) {
         val done = File(folder, "${release.name}.apk")
         folder.listFiles().orEmpty().filter { it != done }.forEach { it.delete() }
         if (done.exists()) return@withContext done

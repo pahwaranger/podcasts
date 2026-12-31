@@ -42,9 +42,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Downloads menu](downloads-menu.png) | ![Settings](settings.png) | ![Auto Downloading](auto-downloading.png) | ![Empty queue](queue-empty.png) |
 
-| Settings, new version | App updates | Which versions install by themselves |
-| --- | --- | --- |
-| ![Settings, new version](settings-update.png) | ![App updates](app-updates.png) | ![Which versions install by themselves](auto-update.png) |
+| Settings, new version | App updates | Same, with a watch | Which versions install by themselves |
+| --- | --- | --- | --- |
+| ![Settings, new version](settings-update.png) | ![App updates](app-updates.png) | ![App updates, with a watch](app-updates-watch.png) | ![Which versions install by themselves](auto-update.png) |
 
 | Home, compact | Show page, compact | Queue, compact | Downloads, compact |
 | --- | --- | --- | --- |

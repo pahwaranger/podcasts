@@ -12,6 +12,11 @@ import io.github.pahwaranger.podcasts.playback.MusicLoudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
 import io.github.pahwaranger.podcasts.playback.SleepTimer
+import io.github.pahwaranger.podcasts.update.AndroidInstaller
+import io.github.pahwaranger.podcasts.update.AutoUpdate
+import io.github.pahwaranger.podcasts.update.Installer
+import io.github.pahwaranger.podcasts.update.Updater
+import io.github.pahwaranger.podcasts.update.Updating
 import io.github.pahwaranger.podcasts.watch.GoogleWire
 import io.github.pahwaranger.podcasts.watch.Wire
 import java.io.File
@@ -28,7 +33,7 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 
 /** Builds the watch app's shared parts. Tests replace the ones marked open. */
-open class WatchApp : Application() {
+open class WatchApp : Application(), Updating {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     protected open val wire: Wire by lazy { GoogleWire(this, GoogleWire.PHONE, lookAgain = 15.seconds) }
     val store by lazy { WatchStore(getSharedPreferences("watch", MODE_PRIVATE)) }
@@ -47,11 +52,29 @@ open class WatchApp : Application() {
     protected open val loudness: Loudness by lazy { MusicLoudness(this) }
     val model: WatchModel by lazy { WatchModel(wire, store, keeper, playback, sleepTimer, headphones, loudness, scope) }
 
+    val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
+    protected open val installer: Installer by lazy { AndroidInstaller(this) }
+    override var onScreen = false
+    override val updater by lazy {
+        Updater(
+            "podcasts-watch", version, { Updater.RELEASES }, WifiConnection(this), File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
+            auto = { model.library.value?.autoUpdate ?: AutoUpdate.OFF },
+            installer,
+            inUse = { onScreen || playback.state.value.playing },
+            // Home shows it.
+            tell = {},
+            scope,
+        )
+    }
+
+    protected open fun lookForUpdates() = UpdateWorker.schedule(this)
+
     fun httpOver(network: Network): OkHttpClient =
         http.newBuilder().socketFactory(network.socketFactory).dns(Dns { network.getAllByName(it).toList() }).build()
 
     override fun onCreate() {
         super.onCreate()
+        lookForUpdates()
         scope.launch {
             combine(model.now, model.library) { now, library -> tileOf(now, library, System.currentTimeMillis()) }.distinctUntilChanged().drop(1)
                 .collect { TileService.getUpdater(this@WatchApp).requestUpdate(PodcastsTile::class.java) }

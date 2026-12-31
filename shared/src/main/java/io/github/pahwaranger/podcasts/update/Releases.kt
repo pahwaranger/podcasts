@@ -28,6 +28,7 @@ data class Version(val major: Int, val minor: Int, val patch: Int) : Comparable<
 }
 
 /** The biggest step that installs by itself. Each one includes those before it. */
+@Serializable
 enum class AutoUpdate { OFF, PATCH, MINOR, MAJOR }
 
 /** A published app. [sha256] is null if GitHub doesn't say. */

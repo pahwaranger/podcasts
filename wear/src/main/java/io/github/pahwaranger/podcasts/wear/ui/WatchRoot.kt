@@ -13,6 +13,7 @@ import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import io.github.pahwaranger.podcasts.update.Updater
 import io.github.pahwaranger.podcasts.wear.Problem
 import io.github.pahwaranger.podcasts.wear.R
 import io.github.pahwaranger.podcasts.wear.Saving
@@ -39,11 +40,12 @@ fun showRoute(id: Long) = "$SHOW/$id"
 /** The whole app. Swiping right goes back, as everywhere on a watch. */
 @Composable
 fun WatchRoot(
-    model: WatchModel, saving: StateFlow<Saving?>, navigation: NavHostController = rememberSwipeDismissableNavController(),
+    model: WatchModel, saving: StateFlow<Saving?>, updater: Updater, navigation: NavHostController = rememberSwipeDismissableNavController(),
     time: @Composable () -> Unit = { TimeText() },
 ) {
     val context = LocalContext.current
     val underWay by saving.collectAsStateWithLifecycle()
+    val update by updater.state.collectAsStateWithLifecycle()
     val waiting by model.waiting.collectAsStateWithLifecycle()
     fun go(route: String) = navigation.navigate(route) { launchSingleTop = true }
 
@@ -70,7 +72,7 @@ fun WatchRoot(
     }
     AppScaffold(timeText = time) {
         SwipeDismissableNavHost(navigation, HOME) {
-            composable(HOME) { HomeScreen(model, underWay, ::go) }
+            composable(HOME) { HomeScreen(model, underWay, update, updater::update, ::go) }
             composable(PLAYER) { PlayerScreen(model, ::go) }
             composable(QUEUE) { QueueScreen(model, ::go, ::play) }
             composable(NEW) { NewEpisodesScreen(model, ::go) }
