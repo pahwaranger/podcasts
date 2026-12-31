@@ -418,7 +418,8 @@ class JourneyTest {
         waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Add Vienna to queue"))
         see("You’re all caught up")
-        tap(hasText("Queue"))
+        see("You have 2 episodes in your queue.")
+        tap(hasText("Go to queue"))
         waitForOrder("Lisbon", "Vienna")
         hold("Lisbon")
         tap(hasText("Remove from queue"))
@@ -558,6 +559,7 @@ class JourneyTest {
 
     @Test fun journey1_emptyTheInbox() {
         val episodes = (1..5).map { SampleEpisode("Stop $it", it * 3L) }
+        feeds.list("Slow Cooking", SampleEpisode("Beans", 20))
         subscribe(feeds.host("Night Trains", *episodes.toTypedArray()))
         see("Stop 1")
         compose.onNode(hasTestTag("feed")).performScrollToNode(hasText("Stop 3"))
@@ -571,6 +573,10 @@ class JourneyTest {
         see("Stop 1")
         tap(hasContentDescription("Clear inbox"))
         see("You’re all caught up")
+        // The queue has nothing to go on with either.
+        tap(hasText("Explore podcasts"))
+        see("Popular & trending")
+        tap(hasText("Home"))
 
         // They are still on the show's page, unplayed.
         tap(hasContentDescription("Night Trains", substring = true))

@@ -41,6 +41,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -110,6 +111,10 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
+    /** Tidies up what the last run left behind, once, as the app starts. */
+    lateinit var tidying: Job
+        private set
+
     /** Loads every picture in the app. */
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context).components { add(covers) }.build()
 
@@ -118,7 +123,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
         casting.start()
         watch.start()
         lookForUpdates()
-        scope.launch {
+        tidying = scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()
             dao.forgetPreviews()
