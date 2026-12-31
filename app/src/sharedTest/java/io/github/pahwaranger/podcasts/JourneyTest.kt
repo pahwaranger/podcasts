@@ -362,9 +362,10 @@ class JourneyTest {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
         // Undo also puts it back in the queue.
         tap(hasContentDescription("Night Trains", substring = true))
+        // On a phone the messages lie over Vienna's buttons.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Add Vienna to queue"))
         see("Added to queue")
-        // On a phone the message lies over Vienna's buttons.
         waitFor("the message to go") { compose.onAllNodesWithText("Added to queue").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Options for Vienna"))
         tap(hasText("Mark as played"))
