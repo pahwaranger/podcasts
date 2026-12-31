@@ -59,7 +59,13 @@ jobs:
           adb shell dumpsys battery | head -8
           result=0
           echo "== Allowed with adb"
-          adb install www/old.apk; adb shell appops set $app REQUEST_INSTALL_PACKAGES allow; adb shell appops get $app REQUEST_INSTALL_PACKAGES
+          adb install www/old.apk
+          for wait in 0 3 10; do
+            sleep $wait
+            echo "after $wait s:"; adb shell appops set $app REQUEST_INSTALL_PACKAGES allow; echo "exit $?"; adb shell appops get $app REQUEST_INSTALL_PACKAGES
+            sleep 3; echo "and 3 s later:"; adb shell appops get $app REQUEST_INSTALL_PACKAGES
+          done
+          adb shell appops get $app REQUEST_INSTALL_PACKAGES | grep -q allow || { echo "with --uid:"; adb shell appops set --uid $app REQUEST_INSTALL_PACKAGES allow; adb shell appops get $app REQUEST_INSTALL_PACKAGES; }
           adb logcat -c; adb shell am start -W -n $app/.wear.MainActivity; sleep 3; adb shell input keyevent HOME
           await || result=1
           logs
