@@ -42,6 +42,7 @@ import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.feed.SubscriptionList
 import java.io.File
@@ -70,7 +71,10 @@ class JourneyTest {
     private lateinit var app: ActivityScenario<MainActivity>
 
     @Before fun open() {
-        ApplicationProvider.getApplicationContext<PodcastsApp>().directoryUrl = feeds.link("/")
+        ApplicationProvider.getApplicationContext<PodcastsApp>().run {
+            directoryUrl = feeds.link("/")
+            releasesUrl = feeds.link("/releases")
+        }
         Intents.init()
         launch()
     }
@@ -303,6 +307,35 @@ class JourneyTest {
         tap(hasText("Export subscriptions"))
         see("Exported 1 show")
         assertEquals(listOf(ListedShow(trains, "Night Trains")), file.inputStream().use(SubscriptionList::parse))
+    }
+
+    /** The journey isn't in the design document. Installing for real would end the test. */
+    @Test fun updates_seeANewVersionAndChooseWhatInstallsByItself() {
+        see("Your new episodes go here")
+        feeds.newVersion = "99.0"
+        tap(hasText("Settings"))
+        see("Podcasts 99.0 is available")
+        see(hasText("Update") and hasClickAction())
+
+        compose.onNode(hasText("Update automatically")).performScrollTo()
+        see(hasText("Update automatically") and hasText("Minor and patch versions"))
+        tap(hasText("Update automatically"))
+        tap(hasText("Patch versions"))
+        see(hasText("Update automatically") and hasText("Patch versions"))
+
+        // The choice outlives the app.
+        app.close()
+        launch()
+        tap(hasText("Settings"))
+        compose.onNode(hasText("Update automatically")).performScrollTo()
+        see(hasText("Update automatically") and hasText("Patch versions"))
+
+        // Tapping the notification leads to the update from anywhere.
+        tap(hasText("Home"))
+        app.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(MainActivity.SHOW_UPDATE))
+        }
+        waitFor("Settings to open") { compose.onAllNodesWithText("Podcasts 99.0 is available").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun journey9_aPaidShowWithAPassword() {

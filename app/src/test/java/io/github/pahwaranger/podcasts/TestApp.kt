@@ -20,6 +20,7 @@ import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.Speaker
+import io.github.pahwaranger.podcasts.update.Installer
 import io.github.pahwaranger.podcasts.watch.Peer
 import io.github.pahwaranger.podcasts.watch.Wire
 import java.io.File
@@ -57,6 +58,10 @@ class TestApp : PodcastsApp() {
     /** Simulated Android can't decode audio. This is what the emulator finds in the sample episodes. */
     override val silenceIn: suspend (File, (Float) -> Unit) -> Long = { _, _ -> 427_000 }
 
+    public override val installer = FakeInstaller()
+
+    override fun lookForUpdates() = Unit
+
     override fun onTerminate() {
         playback.stop()
         scope.cancel()
@@ -66,6 +71,13 @@ class TestApp : PodcastsApp() {
         database.close()
         super.onTerminate()
     }
+}
+
+/** Remembers what it was asked to install. */
+class FakeInstaller : Installer {
+    override var allowed = true
+    val installed = mutableListOf<Pair<String, Boolean>>()
+    override suspend fun install(apk: File, byHand: Boolean) { installed += apk.name to byHand }
 }
 
 /** Holds what the phone and the watch leave for each other, and lets a test say how near they are. */

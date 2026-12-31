@@ -37,6 +37,7 @@ import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.playback.Speaker
+import io.github.pahwaranger.podcasts.releases
 import io.github.pahwaranger.podcasts.watch.Peer
 import java.time.Instant
 import java.time.ZoneOffset
@@ -66,6 +67,7 @@ class ScreenshotTest {
     private lateinit var model: PodcastsViewModel
     private lateinit var explore: ExploreViewModel
     private var longChart = false
+    private var newest = "1.0"
 
     @Before fun startDirectory() {
         server.dispatcher = object : Dispatcher() {
@@ -73,6 +75,7 @@ class ScreenshotTest {
         }
         server.start()
         app.directoryUrl = server.url("/").toString()
+        app.releasesUrl = server.url("/releases").toString()
     }
 
     @After fun stopDirectory() = server.close()
@@ -215,6 +218,31 @@ class ScreenshotTest {
         subscribe()
         app.wire.peer.value = Peer.NEAR
         shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
+    }
+
+    @Test fun settingsUpdate() {
+        subscribe()
+        newest = "1.1"
+        shoot("settings-update", waitFor = "Subscriptions") { click("Settings"); await("You have 1.0. The app closes to update.") }
+    }
+
+    @Test fun appUpdates() {
+        subscribe()
+        app.installer.allowed = false
+        shoot("app-updates", waitFor = "Subscriptions") {
+            click("Settings")
+            await("You have the latest version")
+            compose.onNode(hasText("Version 1.0")).performScrollTo()
+        }
+    }
+
+    @Test fun autoUpdateChoice() {
+        subscribe()
+        shoot("auto-update", waitFor = "Subscriptions") {
+            click("Settings")
+            compose.onNode(hasText("Update automatically")).performScrollTo()
+            click("Update automatically")
+        }
     }
 
     @Test fun autoDownloading() {
@@ -666,6 +694,7 @@ class ScreenshotTest {
         }
         fun results(items: List<JSONObject>) = MockResponse(body = json("results" to JSONArray(items)).toString())
         return when {
+            path == "/releases" -> MockResponse(body = releases(newest))
             path == "/garden.xml" -> MockResponse(body = gardenFeed)
             "toppodcasts" in path -> MockResponse(
                 body = """{"feed":{"entry":[${(0 until if (longChart) 45 else authors.size).joinToString { """{"id":{"attributes":{"im:id":"${it + 1}"}}}""" }}]}}""",

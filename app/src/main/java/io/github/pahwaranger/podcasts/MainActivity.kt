@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) playSpoken(intent)
+        if (savedInstanceState == null) follow(intent)
         val theme = (application as PodcastsApp).settings.theme.flow
         setContent {
             val chosen by theme.collectAsStateWithLifecycle()
@@ -44,6 +44,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as PodcastsApp).onScreen = true
+    }
+
+    override fun onStop() {
+        (application as PodcastsApp).onScreen = false
+        super.onStop()
+    }
+
+    private fun follow(intent: Intent) {
+        if (intent.action == SHOW_UPDATE) (application as PodcastsApp).showUpdate.value = true
         playSpoken(intent)
     }
 
@@ -56,9 +71,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
+    companion object {
+        const val SHOW_UPDATE = "io.github.pahwaranger.podcasts.SHOW_UPDATE"
+
         /** Android's own colours behind its three navigation buttons. */
-        val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
-        val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+        private val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        private val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

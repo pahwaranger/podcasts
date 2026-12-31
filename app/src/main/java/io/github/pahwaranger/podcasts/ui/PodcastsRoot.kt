@@ -22,6 +22,8 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +109,9 @@ fun PodcastsRoot(
     model: PodcastsViewModel = viewModel(factory = PodcastsViewModel.Factory),
     explore: ExploreViewModel = viewModel(factory = ExploreViewModel.Factory),
 ) {
-    val version = (LocalContext.current.applicationContext as PodcastsApp).version
+    val app = LocalContext.current.applicationContext as PodcastsApp
+    val version = app.version
+    val update by app.updater.state.collectAsStateWithLifecycle()
     val home by model.home.collectAsStateWithLifecycle()
     val shows by model.shows.collectAsStateWithLifecycle()
     val nowPlaying by model.nowPlaying.collectAsStateWithLifecycle()
@@ -239,6 +243,16 @@ fun PodcastsRoot(
             }
         }
     }
+    LaunchedEffect(app) {
+        app.showUpdate.collect {
+            if (!it) return@collect
+            app.showUpdate.value = false
+            playerOpen = false
+            if (tab != SETTINGS) open(SETTINGS)
+            // The tab comes back with whatever page was open in it.
+            navigation.popBackStack(SETTINGS, inclusive = false)
+        }
+    }
     val openShow = { feedUrl: String -> navigation.navigate(showRoute(feedUrl)) }
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
     val playingRow = nowPlaying?.takeIf { it.playing }?.row
@@ -300,7 +314,9 @@ fun PodcastsRoot(
                     NavigationBarItem(
                         selected = tab == SETTINGS,
                         onClick = { open(SETTINGS) },
-                        icon = { Icon(painterResource(R.drawable.ic_settings), null) },
+                        icon = {
+                            BadgedBox({ if (update.available != null) Badge() }) { Icon(painterResource(R.drawable.ic_settings), null) }
+                        },
                         label = { Text(stringResource(R.string.settings)) },
                     )
                 }
@@ -363,6 +379,8 @@ fun PodcastsRoot(
                         model.settings, shows.orEmpty(),
                         downloaded = downloaded.orEmpty().count { it.download.state == DownloadState.DONE },
                         hasWatch = hasWatch,
+                        updater = app.updater,
+                        version = version,
                         onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,

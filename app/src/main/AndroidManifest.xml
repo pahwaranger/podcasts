@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- The app updates itself from its releases on GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Lets the app see whether the phone is connected to a car. -->
     <queries>
@@ -70,6 +74,10 @@
                 <data android:host="*" android:path="/report" android:scheme="wear" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".update.InstallResult"
+            android:exported="false" />
 
         <!-- Lets you change the speaker from Android's own media controls. -->
         <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" />

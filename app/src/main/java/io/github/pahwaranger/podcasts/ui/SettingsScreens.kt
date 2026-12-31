@@ -1,5 +1,10 @@
 package io.github.pahwaranger.podcasts.ui
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -22,12 +28,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +43,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
@@ -43,18 +54,28 @@ import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.update.AutoUpdate
+import io.github.pahwaranger.podcasts.update.UpdateState
+import io.github.pahwaranger.podcasts.update.UpdateStep
+import io.github.pahwaranger.podcasts.update.Updater
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
+    val update by updater.state.collectAsStateWithLifecycle()
+    LaunchedEffect(updater) { updater.check() }
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            update.available?.let {
+                UpdateRow(it, version, update, updater::update)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
             Section(R.string.downloads)
             SettingRow(
                 stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
@@ -95,8 +116,81 @@ fun SettingsScreen(
             ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
             ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AppUpdates(settings, updater, version, update)
         }
     }
+}
+
+/** A newer version, at the top of Settings. */
+@Composable
+private fun UpdateRow(newer: String, version: String, update: UpdateState, onUpdate: () -> Unit) = SettingRow(
+    stringResource(R.string.update_available, newer),
+    when (update.step) {
+        UpdateStep.DOWNLOADING -> stringResource(R.string.update_downloading)
+        UpdateStep.INSTALLING -> stringResource(R.string.update_installing)
+        UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
+        else -> stringResource(R.string.update_closes, version)
+    },
+) { Button(onUpdate, enabled = update.step != UpdateStep.DOWNLOADING && update.step != UpdateStep.INSTALLING) { Text(stringResource(R.string.update)) } }
+
+@Composable
+private fun AppUpdates(settings: Settings, updater: Updater, version: String, update: UpdateState) {
+    val context = LocalContext.current
+    val auto by settings.autoUpdate.flow.collectAsStateWithLifecycle()
+    var mayInstall by remember { mutableStateOf(true) }
+    var mayNotify by remember { mutableStateOf(true) }
+    // Both can change in Android's own settings.
+    LifecycleResumeEffect(updater) {
+        mayInstall = updater.mayInstall
+        mayNotify = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    val openNotificationSettings = {
+        context.startActivity(
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
+    // Android stops asking after two refusals, and then only its settings help.
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) mayNotify = true else openNotificationSettings()
+    }
+    Section(R.string.app_updates)
+    // Before Android 12, every update needs a tap.
+    val canBeAutomatic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    if (canBeAutomatic) {
+        ChoiceRow(R.string.auto_update, settings.autoUpdate, AutoUpdate.entries.reversed(), { autoUpdateBody(it) }) { autoUpdateLabel(it) }
+    }
+    if (canBeAutomatic && !mayInstall && auto != AutoUpdate.OFF) {
+        SettingRow(
+            stringResource(R.string.allow_updates), stringResource(R.string.allow_updates_body),
+            Modifier.clickable {
+                context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
+            },
+        )
+    }
+    if (!mayNotify) {
+        SettingRow(
+            stringResource(R.string.allow_notices), stringResource(R.string.allow_notices_body),
+            Modifier.clickable {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else openNotificationSettings()
+            },
+        )
+    }
+    SettingRow(
+        stringResource(R.string.installed_version, version),
+        update.available.let { newer ->
+            when {
+                update.step == UpdateStep.CHECKING -> stringResource(R.string.update_checking)
+                update.step == UpdateStep.CHECK_FAILED -> stringResource(R.string.update_check_failed)
+                newer != null -> stringResource(R.string.update_available, newer)
+                update.step == UpdateStep.CHECKED -> stringResource(R.string.update_none)
+                else -> stringResource(R.string.update_check)
+            }
+        },
+        Modifier.clickable(onClick = updater::check),
+    )
 }
 
 @Composable
@@ -243,6 +337,26 @@ private fun coversBody(covers: Covers) = stringResource(
     when (covers) {
         Covers.SHOW -> R.string.covers_show_body
         Covers.EPISODE -> R.string.covers_episode_body
+    },
+)
+
+@Composable
+private fun autoUpdateLabel(auto: AutoUpdate) = stringResource(
+    when (auto) {
+        AutoUpdate.OFF -> R.string.auto_update_off
+        AutoUpdate.PATCH -> R.string.auto_update_patch
+        AutoUpdate.MINOR -> R.string.auto_update_minor
+        AutoUpdate.MAJOR -> R.string.auto_update_major
+    },
+)
+
+@Composable
+private fun autoUpdateBody(auto: AutoUpdate) = stringResource(
+    when (auto) {
+        AutoUpdate.OFF -> R.string.auto_update_off_body
+        AutoUpdate.PATCH -> R.string.auto_update_patch_body
+        AutoUpdate.MINOR -> R.string.auto_update_minor_body
+        AutoUpdate.MAJOR -> R.string.auto_update_major_body
     },
 )
 
