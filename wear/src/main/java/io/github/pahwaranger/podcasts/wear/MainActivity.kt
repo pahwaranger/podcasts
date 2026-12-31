@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as WatchApp
         val model = app.model
-        if (savedInstanceState == null) tapped = intent.getStringExtra(OPEN) ?: START
+        if (savedInstanceState == null) tapped = intent.toOpen() ?: START
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.look() } }
         setContent {
             val navigation = rememberSwipeDismissableNavController()
@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
                     PLAY -> if (now != null) {
                         if (!now.playing) model.play(now.episode.id)
                         if (model.waiting.value == null) navigation.navigate(PLAYER) { popUpTo(HOME) }
+                    }
+                    PLAYER -> if (now != null) {
+                        model.showPhone()
+                        navigation.navigate(PLAYER) { popUpTo(HOME) }
                     }
                     else -> if (now?.playing == true) navigation.navigate(PLAYER) { popUpTo(HOME) }
                 }
@@ -64,13 +68,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        tapped = intent.getStringExtra(OPEN)
+        tapped = intent.toOpen()
     }
+
+    private fun Intent.toOpen() = if (action == REMOTE_MEDIA) PLAYER else getStringExtra(OPEN)
 
     companion object {
         /** The name of what to open: [QUEUE] or [PLAY]. */
         const val OPEN = "open"
         const val PLAY = "play"
         private const val START = "start"
+
+        /** Wear OS opens the app with this for what plays on the phone. */
+        const val REMOTE_MEDIA = "com.google.wear.services.media.action.REMOTE_MEDIA_ACTIVITY"
     }
 }
