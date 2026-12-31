@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.Show
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import java.time.Duration
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -81,8 +80,8 @@ class WatchLinkTest {
         assertEquals(1, library.keep)
         app.settings.keepOnWatch.set(false)
         await("keeping nothing") { told<Library>(Paths.LIBRARY)?.keep == 0 }
-        app.settings.autoUpdate.set(AutoUpdate.PATCH)
-        await("only patches") { told<Library>(Paths.LIBRARY)?.autoUpdate == AutoUpdate.PATCH }
+        app.settings.autoUpdate.set(false)
+        await("no updates") { told<Library>(Paths.LIBRARY)?.autoUpdate == false }
     }
 
     @Test fun `the watch plays, seeks, pauses and queues on the phone`() {

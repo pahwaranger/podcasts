@@ -255,15 +255,6 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun autoUpdateChoice() {
-        subscribe()
-        shoot("auto-update", waitFor = "Subscriptions") {
-            click("Settings")
-            compose.onNode(hasText("Update automatically")).performScrollTo()
-            click("Update automatically")
-        }
-    }
-
     @Test fun autoDownloading() {
         subscribe()
         shoot("auto-downloading", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings"); click("Auto Downloading") }

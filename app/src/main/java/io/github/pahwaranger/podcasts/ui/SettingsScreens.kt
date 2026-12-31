@@ -54,7 +54,6 @@ import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
@@ -159,10 +158,10 @@ private fun AppUpdates(settings: Settings, updater: Updater, version: String, up
     // Before Android 12, every update needs a tap.
     val canBeAutomatic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     if (canBeAutomatic) {
-        ChoiceRow(R.string.auto_update, settings.autoUpdate, AutoUpdate.entries.reversed(), { autoUpdateBody(it) }) { autoUpdateLabel(it) }
-        if (hasWatch) SettingRow(stringResource(R.string.watch_updates), stringResource(R.string.watch_updates_body))
+        val detail = stringResource(if (hasWatch) R.string.auto_update_watch else R.string.auto_update_body)
+        SwitchRow(stringResource(R.string.auto_update), auto, settings.autoUpdate::set, detail)
     }
-    if (canBeAutomatic && !mayInstall && auto != AutoUpdate.OFF) {
+    if (canBeAutomatic && !mayInstall && auto) {
         SettingRow(
             stringResource(R.string.allow_updates), stringResource(R.string.allow_updates_body),
             Modifier.clickable {
@@ -338,26 +337,6 @@ private fun coversBody(covers: Covers) = stringResource(
     when (covers) {
         Covers.SHOW -> R.string.covers_show_body
         Covers.EPISODE -> R.string.covers_episode_body
-    },
-)
-
-@Composable
-private fun autoUpdateLabel(auto: AutoUpdate) = stringResource(
-    when (auto) {
-        AutoUpdate.OFF -> R.string.auto_update_off
-        AutoUpdate.PATCH -> R.string.auto_update_patch
-        AutoUpdate.MINOR -> R.string.auto_update_minor
-        AutoUpdate.MAJOR -> R.string.auto_update_major
-    },
-)
-
-@Composable
-private fun autoUpdateBody(auto: AutoUpdate) = stringResource(
-    when (auto) {
-        AutoUpdate.OFF -> R.string.auto_update_off_body
-        AutoUpdate.PATCH -> R.string.auto_update_patch_body
-        AutoUpdate.MINOR -> R.string.auto_update_minor_body
-        AutoUpdate.MAJOR -> R.string.auto_update_major_body
     },
 )
 

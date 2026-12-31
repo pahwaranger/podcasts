@@ -1,6 +1,5 @@
 package io.github.pahwaranger.podcasts.watch
 
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -43,8 +42,8 @@ data class Library(
     val skipForwardSeconds: Int = 30,
     val speed: Float = 1f,
     val trimSilence: Boolean = false,
-    /** Which new versions of the watch app install by themselves. */
-    val autoUpdate: AutoUpdate = AutoUpdate.MINOR,
+    /** Whether new versions of the watch app install by themselves. */
+    val autoUpdate: Boolean = true,
     /** The [Report.at] of the last report that is part of all this. */
     val seen: Long = 0,
 )

@@ -62,7 +62,8 @@ class Updater(
     /** Holds the update between downloading and installing it. */
     private val folder: File,
     private val store: SharedPreferences,
-    private val auto: () -> AutoUpdate,
+    /** Whether new versions install by themselves. */
+    private val auto: () -> Boolean,
     private val installer: Installer,
     /** Whether ending the app now would disturb someone. */
     private val inUse: () -> Boolean,
@@ -90,7 +91,7 @@ class Updater(
         }
     }
 
-    /** Installs the newest version, whatever is set, because someone asked for it. */
+    /** Installs the newest version, even if [auto] is off, because someone asked for it. */
     fun update() = unlessBusy(UpdateStep.DOWNLOADING) {
         try {
             val apk = connection.use { http -> found(read(http))?.let { download(it, http) } }
@@ -108,7 +109,7 @@ class Updater(
         scope.launch { one.withLock { work() } }
     }
 
-    /** Installs what may install by itself, and tells about the rest. Returns false if it is worth trying again soon. */
+    /** Installs the newest version, or tells about it if it may not install by itself. Returns false if it is worth trying again soon. */
     suspend fun runInBackground(): Boolean = one.withLock {
         try {
             connection.use { http -> runWith(http) }
@@ -118,14 +119,13 @@ class Updater(
     }
 
     private suspend fun runWith(http: OkHttpClient): Boolean {
-        val releases = read(http)
-        found(releases)
-        val plan = Plan.of(releases, current, auto())
-        val install = plan.install?.takeIf { installer.allowed }
-        (plan.offer ?: plan.install.takeIf { install == null })?.let { offer(it.name) }
-        if (install == null) return true
+        val newest = found(read(http)) ?: return true
+        if (!auto() || !installer.allowed) {
+            offer(newest.name)
+            return true
+        }
         if (inUse()) return false
-        val apk = download(install, http)
+        val apk = download(newest, http)
         // The download took a while.
         if (inUse()) return false
         installer.install(apk, byHand = false)

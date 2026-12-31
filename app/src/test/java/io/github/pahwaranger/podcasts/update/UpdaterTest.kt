@@ -37,7 +37,7 @@ class UpdaterTest {
     private var downloads = 0
     private var offline = false
     private var inUse: () -> Boolean = { false }
-    private var auto = AutoUpdate.MINOR
+    private var auto = true
 
     @Before fun start() {
         server.dispatcher = object : Dispatcher() {
@@ -65,26 +65,12 @@ class UpdaterTest {
 
     private fun run(updater: Updater = updater()) = runBlocking { updater.runInBackground() }
 
-    private fun plan(auto: AutoUpdate, vararg names: String): Pair<String?, String?> {
-        val list = Releases.read(releases(*names), "podcasts")
-        return Plan.of(list, Version(0, 21, 0), auto).run { install?.name to offer?.name }
-    }
-
     @Test fun `versions compare by their numbers`() {
         assertEquals(Version(0, 21, 0), Version.of("0.21"))
         assertTrue(Version.of("0.9")!! < Version.of("0.21")!!)
         assertTrue(Version.of("0.21")!! < Version.of("0.21.1")!!)
         assertTrue(Version.of("0.21.10")!! < Version.of("1.0")!!)
         listOf("", "watch", "1.x", "1.2.3.4", "-1.2").forEach { assertNull(it, Version.of(it)) }
-    }
-
-    @Test fun `each choice installs its own kind of version and offers the rest`() {
-        val all = arrayOf("1.0", "0.23", "0.22.1", "0.21.2", "0.21.1", "0.21", "0.20")
-        assertEquals("1.0" to null, plan(AutoUpdate.MAJOR, *all))
-        assertEquals("0.23" to "1.0", plan(AutoUpdate.MINOR, *all))
-        assertEquals("0.21.2" to "1.0", plan(AutoUpdate.PATCH, *all))
-        assertEquals(null to "1.0", plan(AutoUpdate.OFF, *all))
-        assertEquals("The watch app's version doesn't count", null to null, plan(AutoUpdate.MAJOR, "0.21", "0.20"))
     }
 
     @Test fun `drafts, trials and other files don't count`() {
@@ -98,10 +84,10 @@ class UpdaterTest {
         assertEquals(listOf("9.0"), Releases.read(release("", "podcasts-watch-9.0.apk"), "podcasts-watch").map { it.name })
     }
 
-    @Test fun `a new version installs by itself, and nobody is told`() {
-        published = arrayOf("0.22", "0.21")
+    @Test fun `the newest version installs by itself, and nobody is told`() {
+        published = arrayOf("0.23", "1.0", "0.22", "0.21")
         assertTrue(run())
-        assertEquals(listOf("0.22.apk" to false), installer.installed)
+        assertEquals(listOf("1.0.apk" to false), installer.installed)
         assertEquals(emptyList<String>(), told)
     }
 
@@ -126,13 +112,13 @@ class UpdaterTest {
         assertEquals(1, downloads)
     }
 
-    @Test fun `a version outside the choice is told about once, and stays on offer`() {
+    @Test fun `with updates off, a version is told about once and stays on offer`() {
         published = arrayOf("0.22", "0.21.1")
-        auto = AutoUpdate.PATCH
+        auto = false
         assertTrue(run())
         assertTrue(run())
         assertEquals(listOf("0.22"), told)
-        assertEquals("0.21.1.apk" to false, installer.installed.last())
+        assertEquals(0, downloads)
         assertEquals("0.22", updater("0.21.1").state.value.available)
         assertNull("Once it is installed", updater("0.22").state.value.available)
     }
@@ -160,9 +146,9 @@ class UpdaterTest {
         await(updater, UpdateStep.CHECK_FAILED)
     }
 
-    @Test fun `asking for it installs the newest, whatever is set`() {
+    @Test fun `asking for it installs the newest, even with updates off`() {
         published = arrayOf("1.0", "0.22")
-        auto = AutoUpdate.OFF
+        auto = false
         inUse = { true }
         val updater = updater()
         updater.check()

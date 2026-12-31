@@ -13,7 +13,6 @@ import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
 import io.github.pahwaranger.podcasts.playback.SleepTimer
 import io.github.pahwaranger.podcasts.update.AndroidInstaller
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import io.github.pahwaranger.podcasts.update.Installer
 import io.github.pahwaranger.podcasts.update.Updater
 import io.github.pahwaranger.podcasts.update.Updating
@@ -58,7 +57,7 @@ open class WatchApp : Application(), Updating {
     override val updater by lazy {
         Updater(
             "podcasts-watch", version, { Updater.RELEASES }, WifiConnection(this), File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
-            auto = { model.library.value?.autoUpdate ?: AutoUpdate.OFF },
+            auto = { model.library.value?.autoUpdate ?: false },
             installer,
             inUse = { onScreen || playback.state.value.playing },
             // Home shows it.

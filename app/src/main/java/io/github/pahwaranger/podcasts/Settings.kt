@@ -2,7 +2,6 @@ package io.github.pahwaranger.podcasts
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import io.github.pahwaranger.podcasts.update.AutoUpdate
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,10 +52,8 @@ class Settings(private val store: SharedPreferences) {
         store.edit { putString("covers", it.name) }
     }
 
-    /** Which new versions of the app install by themselves. */
-    val autoUpdate = Setting(AutoUpdate.entries.firstOrNull { it.name == store.getString("auto_update", null) } ?: AutoUpdate.MINOR) {
-        store.edit { putString("auto_update", it.name) }
-    }
+    /** New versions of the app install by themselves. Version 0.22 had more choices than on and off, in "auto_update". */
+    val autoUpdate = flag("update_by_itself", store.getString("auto_update", null) != "OFF")
 
     /** The Queue tab also lists what you listened to. */
     val showHistory = flag("show_history", true)
