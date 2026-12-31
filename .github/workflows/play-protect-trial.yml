@@ -1,0 +1,80 @@
+name: Play Protect trial
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build an old and a new version that look for releases on this machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY/CodeQL"
+          sed -i 's#"https://api.github.com/[^"]*"#"http://10.0.2.2:8000/releases.json"#' shared/src/main/java/io/github/pahwaranger/podcasts/update/Updater.kt
+          u=app/src/main/java/io/github/pahwaranger/podcasts/update/AppUpdates.kt
+          sed -i 's/setInitialDelay(1, TimeUnit.HOURS)/setInitialDelay(40, TimeUnit.SECONDS)/; s/LINEAR, 30, TimeUnit.MINUTES/LINEAR, 10, TimeUnit.SECONDS/' $u
+          mkdir www
+          build() {
+            sed -i "s/versionCode = .*/versionCode = $1/; s/versionName = .*/versionName = \"$2\"/" app/build.gradle.kts
+            ./gradlew :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "www/podcasts-$2.apk"
+          }
+          build 1000 50.1
+          build 900 50.0
+          cd www
+          for v in 0.21 0.22; do gh release download v$v -R "$GITHUB_REPOSITORY" -p podcasts-$v.apk; done
+          echo "[{\"assets\":[{\"name\":\"podcasts-50.1.apk\",\"size\":$(stat -c %s podcasts-50.1.apk),\"browser_download_url\":\"http://10.0.2.2:8000/podcasts-50.1.apk\"}]}]" > releases.json
+          ls -la
+      - name: Write the trial
+        run: |
+          cat > trial.sh <<'EOF'
+          app=io.github.pahwaranger.podcasts
+          version() { adb shell dumpsys package $app | sed -n 's/ *versionName=//p' | head -1; }
+          texts() { adb shell uiautomator dump /sdcard/w.xml > /dev/null; echo "ON SCREEN: $(adb shell cat /sdcard/w.xml | grep -o 'text="[^"]\+"' | tr '\n' ' ')"; }
+          logs() { adb logcat -d -v time | grep -i "verif\|harmful\|playprotect\|play protect\|PackageInstallerSession\|InstallResult\|UpdateWorker" | grep -vi "dex2oat\|class verif\|nativeloader\|hiddenapi" | cut -c1-300 | tail -${1:-50}; adb logcat -c; }
+          python3 -m http.server 8000 --directory www > server.log 2>&1 &
+          adb shell dumpsys package com.android.vending | grep versionName | head -1
+          adb shell settings get global package_verifier_user_consent
+          adb shell settings get global verifier_verify_adb_installs
+          adb shell pm list packages | grep vending
+          sleep 45
+          for v in 0.21 0.22; do
+            echo "== The real $v, with the check on for adb"
+            adb uninstall $app
+            adb shell settings put global verifier_verify_adb_installs 1
+            adb shell settings put global package_verifier_user_consent 1
+            adb logcat -c
+            timeout 60 adb install www/podcasts-$v.apk; echo "exit $?, version: $(version)"; texts; logs
+            adb shell input keyevent HOME
+          done
+          echo "== Silent update"
+          adb uninstall $app
+          adb shell settings put global verifier_verify_adb_installs 0
+          adb install www/podcasts-50.0.apk
+          adb shell settings put global verifier_verify_adb_installs 1
+          adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
+          adb logcat -c
+          adb shell am start -W -n $app/.MainActivity; sleep 3; adb shell input keyevent HOME
+          for i in $(seq 50); do [ "$(version)" = 50.1 ] && break; sleep 3; done
+          echo "RESULT: version $(version) after $((i * 3)) s"; texts; logs 80
+          grep GET server.log
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          disable-animations: true
+          script: bash trial.sh
