@@ -67,6 +67,8 @@ open class WatchApp : Application(), Updating {
 
     protected open fun lookForUpdates() = UpdateWorker.schedule(this)
 
+    open fun lookForUpdatesNow() = updater.checkQuietly()
+
     fun httpOver(network: Network): OkHttpClient =
         http.newBuilder().socketFactory(network.socketFactory).dns(Dns { network.getAllByName(it).toList() }).build()
 
