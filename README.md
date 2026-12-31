@@ -69,7 +69,7 @@ versions, and the app offers the others there and in a notification. `Updater` i
   naming them like that.
 
 The watch app does the same with its own versions, while the watch charges on Wi-Fi, and follows the choice on the phone.
-What it doesn't install by itself is at the top of its home screen. The first time, it has to be allowed to install apps from
+What it doesn't install by itself is at the end of its home screen. The first time, it has to be allowed to install apps from
 a computer, after installing it as described below:
 `adb shell appops set io.github.pahwaranger.podcasts REQUEST_INSTALL_PACKAGES allow`.
 
