@@ -149,6 +149,13 @@ interface PodcastDao {
     )
     suspend fun startInbox(showId: Long)
 
+    /** Takes all but a show's latest episodes out of the inbox. Unlike [startInbox], it never brings back what you cleared. */
+    @Query(
+        "UPDATE episodes SET inInbox = 0 WHERE showId = :showId AND id NOT IN " +
+            "(SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT $FIRST_IN_INBOX)",
+    )
+    suspend fun trimInbox(showId: Long)
+
     /** Subscribes to a show that is stored already. */
     @Transaction
     suspend fun follow(showId: Long) {
@@ -381,7 +388,7 @@ interface PodcastDao {
             return StoredShow(id, mergeEpisodes(id, episodes))
         }
         val starting = show.subscribed && !known.subscribed
-        if (starting) setSubscribed(known.id, true)
+        if (starting) follow(known.id)
         return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes, starting))
     }
 
@@ -400,7 +407,7 @@ interface PodcastDao {
     @Transaction
     suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        return mergeEpisodes(show.id, episodes).also { if (starting) startInbox(show.id) }
+        return mergeEpisodes(show.id, episodes).also { if (starting) trimInbox(show.id) }
     }
 }
 
