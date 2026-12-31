@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -19,6 +18,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isOff
@@ -1034,8 +1034,10 @@ class JourneyTest {
     private fun see(text: String, substring: Boolean = false) = see(hasText(text, substring = substring))
 
     private fun see(what: SemanticsMatcher) {
-        waitFor(what.description) { compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(what)[0].assertIsDisplayed()
+        // It can be there before it is on screen, while a row or a page is still sliding.
+        waitFor(what.description + " to be on screen") {
+            compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() && compose.onAllNodes(what)[0].isDisplayed()
+        }
     }
 
     private fun tap(what: SemanticsMatcher) {
