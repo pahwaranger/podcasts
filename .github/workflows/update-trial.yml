@@ -6,7 +6,7 @@ permissions:
 jobs:
   trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -68,9 +68,23 @@ jobs:
           await
           logs
           echo "== Can it be allowed on the watch itself?"
-          adb shell cmd package resolve-activity --brief -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:$app
+          fresh old
+          texts() { adb shell uiautomator dump /sdcard/w.xml > /dev/null; adb shell cat /sdcard/w.xml > w.xml; grep -o 'text="[^"]\+"\|checked="true"' w.xml | tr '\n' ' '; echo; }
+          tapOn() {
+            for i in 1 2 3 4 5 6; do
+              texts
+              b=$(python3 -c "import re,sys; s=open('w.xml').read(); m=re.search(r'text=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', s); m and print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2)" "$1")
+              [ -n "$b" ] && echo "tap $1 at $b" && adb shell input tap $b && sleep 4 && return
+              adb shell input swipe 220 300 220 180 300; sleep 2
+            done
+            echo "no $1"
+          }
+          adb shell appops get $app REQUEST_INSTALL_PACKAGES
           adb shell am start -W -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:$app; sleep 4
-          adb shell uiautomator dump /sdcard/w.xml; adb shell cat /sdcard/w.xml | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo
+          tapOn "Install unknown apps"
+          tapOn "Podcasts"
+          texts
+          adb shell appops get $app REQUEST_INSTALL_PACKAGES
           grep GET server.log
           exit $result
           EOF
