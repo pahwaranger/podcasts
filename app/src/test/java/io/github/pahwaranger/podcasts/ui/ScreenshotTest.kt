@@ -446,7 +446,8 @@ class ScreenshotTest {
     @Test fun homeSwipeQueued() {
         subscribe()
         shoot("home-swipe-queued", waitFor = "Subscriptions") {
-            runBlocking { app.dao.addToQueue(id("Why your bread")) }
+            // Queueing takes an episode out of the inbox, but some were in both before it did.
+            runBlocking { app.dao.addToQueue(id("Why your bread")); app.dao.setInInbox(listOf(id("Why your bread")), true) }
             compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Remove Why your bread", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             swipe(195)
         }

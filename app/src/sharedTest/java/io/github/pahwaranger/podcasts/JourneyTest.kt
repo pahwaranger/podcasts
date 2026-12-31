@@ -347,13 +347,21 @@ class JourneyTest {
 
     @Test fun journey10_markEpisodesAsPlayed() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
+        // Undo also puts it back in the queue.
+        tap(hasContentDescription("Night Trains", substring = true))
+        // On a phone the messages lie over Vienna's buttons.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Add Vienna to queue"))
+        see("Added to queue")
+        waitFor("the message to go") { compose.onAllNodesWithText("Added to queue").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Options for Vienna"))
         tap(hasText("Mark as played"))
         see("Marked as played")
-        waitFor("Vienna to go") { compose.onAllNodesWithText("Vienna").fetchSemanticsNodes().isEmpty() }
+        see(hasContentDescription("Play Vienna, Played"))
+        see(hasContentDescription("Add Vienna to queue"))
         tap(hasText("Undo"))
         see(hasContentDescription("Remove Vienna from queue"))
+        tap(hasContentDescription("Back"))
 
         // Marking what is playing stops it, and it stays marked.
         tap(hasContentDescription("Play Lisbon", substring = true))
@@ -407,8 +415,9 @@ class JourneyTest {
         waitFor("the download to go") { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isEmpty() }
 
         tap(hasContentDescription("Add Lisbon to queue"))
-        see(hasContentDescription("Remove Lisbon from queue"))
+        waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
         tap(hasContentDescription("Add Vienna to queue"))
+        see("You’re all caught up")
         tap(hasText("Queue"))
         waitForOrder("Lisbon", "Vienna")
         hold("Lisbon")
@@ -578,33 +587,34 @@ class JourneyTest {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
         see("Lisbon")
 
-        // Right adds to the queue, and the row stays.
+        // Right moves it to the queue, and Undo brings it back.
         swipeRow("Lisbon", right = true)
         see("Added to queue")
-        see(hasContentDescription("Remove Lisbon from queue"))
-        see("Notes for Lisbon")
-
-        // Left removes from the inbox, but not from the queue or the show's page.
-        swipeRow("Lisbon", right = false)
-        see("Removed from inbox")
-        waitFor("Lisbon to go") { compose.onAllNodesWithText("Notes for Lisbon").fetchSemanticsNodes().isEmpty() }
+        leavesHome("Lisbon")
         tap(hasText("Undo"))
         see("Notes for Lisbon")
-        swipeRow("Lisbon", right = false)
-        waitFor("Lisbon to go") { compose.onAllNodesWithText("Notes for Lisbon").fetchSemanticsNodes().isEmpty() }
+        see(hasContentDescription("Add Lisbon to queue"))
+        swipeRow("Lisbon", right = true)
+        leavesHome("Lisbon")
+
+        // Left only removes it from the inbox.
+        swipeRow("Oslo", right = false)
+        see("Removed from inbox")
+        leavesHome("Oslo")
+        tap(hasText("Undo"))
+        see("Notes for Oslo")
+        swipeRow("Oslo", right = false)
+        leavesHome("Oslo")
         see("Vienna")
         tap(hasText("Queue"))
-        see(hasContentDescription("Reorder Lisbon"))
-        tap(hasText("Home"))
+        waitForOrder("Lisbon")
 
-        // Right again takes it out of the queue, and Undo puts it back.
-        swipeRow("Vienna", right = true)
-        see(hasContentDescription("Remove Vienna from queue"))
-        swipeRow("Vienna", right = true)
-        see(hasContentDescription("Add Vienna to queue"))
+        // Taking it out of the queue doesn't bring it back.
+        tap(hasContentDescription("Remove Lisbon from queue"))
         see("Removed from queue")
-        tap(hasText("Undo"))
-        see(hasContentDescription("Remove Vienna from queue"))
+        tap(hasText("Home"))
+        see("Notes for Vienna")
+        compose.onAllNodesWithText("Notes for Lisbon").assertCountEquals(0)
 
         // A short one does nothing.
         swipeRow("Vienna", right = false, by = 40)
@@ -612,7 +622,11 @@ class JourneyTest {
 
         tap(hasContentDescription("Night Trains", substring = true))
         see(hasContentDescription("Play Lisbon, 10 min"))
+        compose.onNode(hasTestTag("show")).performScrollToNode(hasContentDescription("Play Oslo, 10 min"))
     }
+
+    private fun leavesHome(title: String) =
+        waitFor("$title to go") { compose.onAllNodesWithText("Notes for $title").fetchSemanticsNodes().isEmpty() }
 
     /** Slowly, so that only the distance counts. */
     private fun swipeRow(title: String, right: Boolean, by: Int = 200) {
@@ -766,7 +780,8 @@ class JourneyTest {
         waitFor("the timer to clear") {
             compose.onAllNodes(hasContentDescription("Sleep timer, End")).fetchSemanticsNodes().isEmpty()
         }
-        see(hasContentDescription("Play Vienna", substring = true))
+        tap(hasText("Queue"))
+        waitForOrder("Vienna")
         compose.onAllNodes(hasContentDescription("Pause", substring = true)).assertCountEquals(0)
     }
 
@@ -961,22 +976,24 @@ class JourneyTest {
         tap(hasContentDescription("Back"))
         see("On for your queue")
         tap(hasText("Home"))
-        see(hasContentDescription("Remove download of Vienna"))
-
         tap(hasContentDescription("Night Trains", substring = true))
+        see(hasContentDescription("Remove download of Vienna"))
         tap(hasText("Auto queue new episodes"))
         see(hasText("Auto queue new episodes") and isOn())
         tap(hasContentDescription("Back"))
         feeds.host("Night Trains", SampleEpisode("Oslo", 1), SampleEpisode("Rome", 2), SampleEpisode("Lisbon", 30), SampleEpisode("Vienna", 60))
         compose.onNode(hasTestTag("feed")).performTouchInput { swipeDown() }
+        // They go to the queue instead of the inbox.
+        tap(hasText("Queue"))
+        waitForOrder("Vienna", "Rome", "Oslo")
         see(hasContentDescription("Remove download of Oslo"))
-        // On some screens the third row is just below the edge.
-        compose.onNode(hasTestTag("feed")).performScrollToNode(hasContentDescription("Download Lisbon"))
+        tap(hasText("Home"))
         see(hasContentDescription("Download Lisbon"))
+        compose.onAllNodesWithText("Oslo").assertCountEquals(0)
 
         // Changing your mind about queueing by hand also takes back the download.
         tap(hasContentDescription("Add Lisbon to queue"))
-        see(hasContentDescription("Remove download of Lisbon"))
+        see("Added to queue")
         tap(hasText("Undo"))
         see(hasContentDescription("Download Lisbon"))
 
