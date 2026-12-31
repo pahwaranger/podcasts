@@ -56,6 +56,17 @@ the phone app is tagged `v<version>` and has both apps attached. If only the wat
 start again on that one, so only the newer version is published. `publish-release` does this, and only with APKs that have
 the right signing key.
 
+## Updates
+
+The phone app updates itself from these releases. `UpdateWorker` looks for a new version twice a day on Wi-Fi, and installs it
+while the app isn't playing or open. "Update automatically" in Settings says whether that goes for patch, minor or major
+versions, and the app offers the others there and in a notification. `Updater` in `shared` does the work.
+
+- Android does this without a tap only from Android 12 on, only once you have allowed the app to install apps, and only while
+  `targetSdk` is recent enough. The documentation of `setRequireUserAction` lists what each Android version needs.
+- Android refuses an update that is signed with another key, so a build without the private key can't update itself.
+- The app finds its files by name, `podcasts-<version>.apk`, so keep `publish-release` naming them like that.
+
 ## The watch app
 
 `wear` is the watch app, `app` the phone app, and `shared` what both use. The watch controls the phone while it is near.

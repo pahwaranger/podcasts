@@ -23,6 +23,12 @@ import io.github.pahwaranger.podcasts.playback.ProgressRecorder
 import io.github.pahwaranger.podcasts.playback.ServicePlayback
 import io.github.pahwaranger.podcasts.playback.ShowArt
 import io.github.pahwaranger.podcasts.playback.SleepTimer
+import io.github.pahwaranger.podcasts.update.AndroidInstaller
+import io.github.pahwaranger.podcasts.update.Installer
+import io.github.pahwaranger.podcasts.update.UpdateNotice
+import io.github.pahwaranger.podcasts.update.UpdateWorker
+import io.github.pahwaranger.podcasts.update.Updater
+import io.github.pahwaranger.podcasts.update.Updating
 import io.github.pahwaranger.podcasts.watch.GoogleWire
 import io.github.pahwaranger.podcasts.watch.WatchLink
 import io.github.pahwaranger.podcasts.watch.Wire
@@ -31,6 +37,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -39,7 +46,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
 /** Builds the app's shared parts. Tests replace the ones marked open. */
-open class PodcastsApp : Application() {
+open class PodcastsApp : Application(), Updating {
     /** The installed version, such as "0.8". */
     open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -74,6 +81,25 @@ open class PodcastsApp : Application() {
         WatchLink(wire, dao, settings, { playback }, progress, downloads, { sleepTimer }, MusicLoudness(this), ::smallPicture, scope)
     }
 
+    /** Like [directoryUrl], but for the app's own releases. */
+    internal var releasesUrl = Updater.RELEASES
+    protected open val installer: Installer by lazy { AndroidInstaller(this) }
+    override val updater by lazy {
+        Updater(
+            "podcasts", version, { releasesUrl }, http, File(cacheDir, "update"), getSharedPreferences("updates", MODE_PRIVATE),
+            settings.autoUpdate::value, installer,
+            inUse = { onScreen || playback.state.value.playing },
+            tell = { UpdateNotice.show(this, it) },
+            scope,
+        )
+    }
+    override var onScreen = false
+
+    /** Someone tapped the notification about an update, and Settings hasn't opened for it yet. */
+    val showUpdate = MutableStateFlow(false)
+
+    protected open fun lookForUpdates() = UpdateWorker.schedule(this)
+
     private suspend fun smallPicture(showId: Long): ByteArray? {
         val picture = ShowArt.load(this, dao.show(showId).first()?.imageUrl ?: return null, 128) ?: return null
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
@@ -83,6 +109,7 @@ open class PodcastsApp : Application() {
         super.onCreate()
         casting.start()
         watch.start()
+        lookForUpdates()
         scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()

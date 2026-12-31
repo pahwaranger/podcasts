@@ -50,6 +50,9 @@ class Keeper(
 ) {
     private var wanted: List<WatchEpisode>? = null
     private var leave: Set<Long> = emptySet()
+
+    /** What not to delete. */
+    @Volatile private var stay: Set<Long> = emptySet()
     private val one = Mutex()
 
     private val _saving = MutableStateFlow<Saving?>(null)
@@ -66,8 +69,13 @@ class Keeper(
         wanted = episodes
         this.leave = leave
         val stay = episodes.mapTo(mutableSetOf()) { it.id } + leave
+        this.stay = stay
         store.saved.run { if (value.any { it.episode.id !in stay }) set(value.filter { it.episode.id in stay }) }
-        scope.launch(Dispatchers.IO) { files.keepOnly(stay) }
+        scope.launch(Dispatchers.IO) {
+            // This can take its turn late, so it goes by what should be here by then, and leaves files that came after the list.
+            val listed = files.all()
+            files.keepOnly(this@Keeper.stay, listed)
+        }
         if (missing().isEmpty()) jobs.cancel() else jobs.start()
     }
 

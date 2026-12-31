@@ -21,6 +21,18 @@ import org.junit.rules.ExternalResource
 
 data class SampleEpisode(val title: String, val hoursAgo: Long, val notes: String = "Notes for $title")
 
+/** GitHub's list of releases, with the phone app in these versions. Each also has a watch app, whose version is its own. */
+fun releases(vararg versions: String, size: Int = 0, digest: String? = null, link: (String) -> String = { "http://localhost:1/$it" }): String {
+    fun asset(name: String) = JSONObject().put("name", name).put("size", size).put("browser_download_url", link(name))
+        .put("digest", digest ?: JSONObject.NULL)
+    return JSONArray(
+        versions.map { version ->
+            JSONObject().put("tag_name", "v$version").put("draft", false).put("prerelease", false)
+                .put("assets", JSONArray(listOf(asset("podcasts-$version.apk"), asset("podcasts-watch-77.0.apk"))))
+        },
+    ).toString()
+}
+
 /** A podcast host that lives inside the test, so journeys never need the internet. */
 class SampleFeeds : ExternalResource() {
     private val server = MockWebServer()
@@ -32,6 +44,9 @@ class SampleFeeds : ExternalResource() {
 
     /** Makes the podcast directory impossible to reach. */
     @Volatile var directoryOffline = false
+
+    /** The newest version of the app that there is, if it isn't the installed one. */
+    @Volatile var newVersion: String? = null
 
     private class Listing(val name: String, val episodes: List<SampleEpisode>)
 
@@ -53,6 +68,7 @@ class SampleFeeds : ExternalResource() {
                     path.endsWith(".wav") && audioOffline -> MockResponse(code = 503)
                     path.endsWith(".wav") -> audio(request.headers["Range"])
                     path == "/page" -> MockResponse(body = "<html><body>Just a web page</body></html>")
+                    path == "/releases" -> MockResponse(body = newVersion?.let { releases(it) } ?: "[]")
                     else -> MockResponse(code = 404)
                 }
             }
