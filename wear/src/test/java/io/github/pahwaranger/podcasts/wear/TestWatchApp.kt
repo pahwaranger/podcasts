@@ -26,10 +26,7 @@ class TestWatchApp : WatchApp() {
     public override val playback = SilentPlayback()
     public override val headphones = MutableStateFlow(true)
     public override val loudness = FakeLoudness()
-    override val installer = object : Installer {
-        override val allowed = true
-        override suspend fun install(apk: File, byHand: Boolean) = Unit
-    }
+    public override val installer = FakeInstaller()
 
     override fun lookForUpdates() = Unit
 }
@@ -55,6 +52,11 @@ class FakeWire : Wire {
     fun tell(now: Now) = items.update { it + (Paths.NOW to now.toBytes()) }
     fun picture(showId: Long, bytes: ByteArray) = items.update { it + (Paths.art(showId) to bytes) }
     val report get() = items.value[Paths.REPORT]?.read<Report>()
+}
+
+class FakeInstaller : Installer {
+    override var allowed = true
+    override suspend fun install(apk: File, byHand: Boolean) = Unit
 }
 
 class FakeKeepJobs : KeepJobs {

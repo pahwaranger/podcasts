@@ -62,7 +62,7 @@ import io.github.pahwaranger.podcasts.wear.Saving
 import io.github.pahwaranger.podcasts.wear.WatchModel
 
 @Composable
-fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, onUpdate: () -> Unit, go: (String) -> Unit) {
+fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, allowUpdates: Boolean, onUpdate: () -> Unit, go: (String) -> Unit) {
     val library by model.library.collectAsStateWithLifecycle()
     val now by model.now.collectAsStateWithLifecycle()
     val saved by model.saved.collectAsStateWithLifecycle()
@@ -108,7 +108,7 @@ fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, onUpdate
                             UpdateStep.DOWNLOADING -> R.string.update_downloading
                             UpdateStep.INSTALLING -> R.string.update_installing
                             UpdateStep.INSTALL_FAILED -> R.string.update_failed
-                            else -> R.string.update_tap
+                            else -> if (allowUpdates) R.string.update_allow else R.string.update_tap
                         },
                     ),
                     { SymbolOf(R.drawable.ic_watch) }, onClick = onUpdate,

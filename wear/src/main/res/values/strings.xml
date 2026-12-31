@@ -67,6 +67,7 @@
 
     <string name="update_available">Update to %s</string>
     <string name="update_tap">Tap to install</string>
+    <string name="update_allow">First allow updates</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing…</string>
     <string name="update_failed">Couldn’t update</string>

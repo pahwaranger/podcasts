@@ -1,11 +1,20 @@
 package io.github.pahwaranger.podcasts.wear.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.wear.compose.material3.AppScaffold
@@ -60,6 +69,23 @@ fun WatchRoot(
         if (model.waiting.value == null) player()
     }
 
+    // You allow it in the watch's settings, or from a computer.
+    var allowUpdates by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(updater) {
+        allowUpdates = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !updater.mayInstall
+        onPauseOrDispose {}
+    }
+
+    fun update() {
+        if (!allowUpdates) return updater.update()
+        try {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
+        } catch (_: ActivityNotFoundException) {
+            // This watch has no such setting, so Android has to ask.
+            updater.update()
+        }
+    }
+
     LaunchedEffect(model) {
         model.problems.collect {
             Toast.makeText(context, if (it == Problem.NO_ANSWER) R.string.no_answer else R.string.not_saved, Toast.LENGTH_SHORT).show()
@@ -72,7 +98,7 @@ fun WatchRoot(
     }
     AppScaffold(timeText = time) {
         SwipeDismissableNavHost(navigation, HOME) {
-            composable(HOME) { HomeScreen(model, underWay, update, updater::update, ::go) }
+            composable(HOME) { HomeScreen(model, underWay, update, allowUpdates, ::update, ::go) }
             composable(PLAYER) { PlayerScreen(model, ::go) }
             composable(QUEUE) { QueueScreen(model, ::go, ::play) }
             composable(NEW) { NewEpisodesScreen(model, ::go) }

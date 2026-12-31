@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.wear
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
+import android.provider.Settings
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performScrollToNode
@@ -40,6 +42,7 @@ import io.github.pahwaranger.podcasts.wear.ui.WatchTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,10 +69,20 @@ class WatchScreenshotTest {
 
     @Test fun home() = shoot("home")
 
-    @Test fun homeUpdate() {
+    @Test fun homeUpdate() = shootUpdate("home-update")
+
+    @Test fun homeUpdateAllow() {
+        app.installer.allowed = false
+        shootUpdate("home-update-allow")
+        compose.onNodeWithText("First allow updates").performClick()
+        compose.waitForIdle()
+        assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, shadowOf(compose.activity).nextStartedActivity.action)
+    }
+
+    private fun shootUpdate(name: String) {
         // As the last look for new versions left it.
         app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit(commit = true) { putString("update_available", "99.0") }
-        shoot("home-update") {
+        shoot(name) {
             compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Update to 99.0"))
         }
     }
