@@ -58,6 +58,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Home, compact, dark](home-compact-dark.png) | ![Home, compact, large text](home-compact-large-text.png) | ![Show page, compact, large text](show-compact-large-text.png) |
 
+| Starting to swipe right | Just far enough | Starting to swipe left |
+| --- | --- | --- |
+| ![Starting to swipe right](home-swipe-right-start.png) | ![Just far enough](home-swipe-spreading.png) | ![Starting to swipe left](home-swipe-left-start.png) |
+
 | Swipe right, to the queue | Swipe left, to remove | Swipe right, queued already |
 | --- | --- | --- |
 | ![Swipe right, to the queue](home-swipe-right.png) | ![Swipe left, to remove](home-swipe-left.png) | ![Swipe right, queued already](home-swipe-queued.png) |
