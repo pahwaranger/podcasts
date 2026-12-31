@@ -861,7 +861,10 @@ class JourneyTest {
         tap(hasText("Settings"))
         see("1 episode")
         tap(hasText("Downloaded episodes"))
-        see("Lisbon")
+        // Rows here only have a bin, and playing is on the episode's page.
+        see("Night Trains · ", substring = true)
+        compose.onAllNodes(hasContentDescription("Play Lisbon", substring = true)).assertCountEquals(0)
+        tap(hasText("Lisbon"))
         tap(hasContentDescription("Play Lisbon", substring = true))
         see(hasContentDescription("Pause Lisbon", substring = true))
         tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
@@ -916,10 +919,10 @@ class JourneyTest {
         compose.onNode(hasText("Downloaded episodes")).performScrollTo()
         tap(hasText("Downloaded episodes"))
         see("Vienna")
-        // Rows here have these two buttons, and playing is on the episode's page.
-        compose.onAllNodes(hasContentDescription("Play Vienna", substring = true)).assertCountEquals(0)
-        tap(hasContentDescription("Add Vienna to queue"))
-        see(hasContentDescription("Remove Vienna from queue"))
+        // What has no button is a press away.
+        compose.onAllNodes(hasContentDescription("Add Vienna to queue")).assertCountEquals(0)
+        hold("Vienna")
+        tap(hasText("Add to queue"))
         tap(hasContentDescription("Remove download of Lisbon"))
         see("Removed 1 download")
         waitFor("the row to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }

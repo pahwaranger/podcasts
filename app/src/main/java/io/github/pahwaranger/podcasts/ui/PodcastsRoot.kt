@@ -126,6 +126,7 @@ fun PodcastsRoot(
     val layout by model.settings.layout.flow.collectAsStateWithLifecycle()
     val covers by model.settings.covers.flow.collectAsStateWithLifecycle()
     val speaker by model.casting.speaker.collectAsStateWithLifecycle()
+    val downloadSizes by model.downloadSizes.collectAsStateWithLifecycle()
     val downloadProgress by model.downloadProgress.collectAsStateWithLifecycle()
     // Keeps "3 hours ago" true while the app stays open.
     val minute by produceState(System.currentTimeMillis()) {
@@ -369,9 +370,10 @@ fun PodcastsRoot(
                 }
                 page(DOWNLOADS) {
                     DownloadsScreen(
-                        downloaded, episodes, minute,
+                        downloaded, downloadSizes, episodes,
                         onBack = { navigation.popBackStack() },
                         onRemove = model::removeDownloads,
+                        onRemoveOne = model::removeDownload,
                         onEpisode = openEpisode,
                     )
                 }
@@ -503,6 +505,7 @@ fun PodcastsRoot(
             EpisodeMenu(
                 it,
                 episodes.status(id),
+                allButtons = layout == Layout.COMPACT || route == DOWNLOADS && !playerOpen,
                 onDismiss = { episodeMenu = null },
                 onPlayed = { played ->
                     episodeMenu = null

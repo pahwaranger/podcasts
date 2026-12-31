@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -174,6 +175,11 @@ class PodcastsViewModel(
     val queue: StateFlow<List<EpisodeWithShow>?> = dao.queue().state(null)
 
     val downloaded: StateFlow<List<DownloadRow>?> = dao.downloads().state(null)
+
+    /** How many bytes each finished download takes up. */
+    val downloadSizes: StateFlow<Map<Long, Long>> = dao.downloads()
+        .map { rows -> rows.mapNotNull { (_, download) -> downloads.file(download.episodeId)?.let { download.episodeId to it.length() } }.toMap() }
+        .flowOn(Dispatchers.IO).state(emptyMap())
 
     /** What you have played or started. */
     val heard: StateFlow<List<EpisodeWithShow>> = dao.heard().state(emptyList())
@@ -316,6 +322,14 @@ class PodcastsViewModel(
                 DownloadState.DONE -> _messages.send(Message.RemovedDownloads(downloads.remove(listOf(episodeId))))
                 null, DownloadState.FAILED, DownloadState.NO_SPACE -> downloads.add(listOf(episodeId))
             }
+        }
+    }
+
+    /** Removes one however far it got, with a chance to undo if it had finished. */
+    fun removeDownload(episodeId: Long) {
+        viewModelScope.launch {
+            val removed = downloads.remove(listOf(episodeId))
+            if (removed.isNotEmpty()) _messages.send(Message.RemovedDownloads(removed))
         }
     }
 

@@ -36,14 +36,14 @@ import io.github.pahwaranger.podcasts.data.Show
 
 /**
  * The menu of one episode. [onNotes] or [onShow] is null on the page that it would open.
- * The compact layout has no room for every button, so there the menu has them too.
+ * With [allButtons] it also has those that the compact layout and the Downloads page have no room for.
  */
 @Composable
 fun EpisodeMenu(
-    row: EpisodeWithShow, status: EpisodeStatus, onDismiss: () -> Unit, onPlayed: (Boolean) -> Unit, onNotes: (() -> Unit)?, onShow: (() -> Unit)?,
+    row: EpisodeWithShow, status: EpisodeStatus, allButtons: Boolean, onDismiss: () -> Unit, onPlayed: (Boolean) -> Unit, onNotes: (() -> Unit)?, onShow: (() -> Unit)?,
 ) {
     MenuSheet(row.showImageUrl, row.episode.title, row.showTitle, onDismiss) {
-        if (status.compact) {
+        if (allButtons) {
             if (status.queued) SheetItem(R.drawable.ic_playlist_remove, stringResource(R.string.menu_unqueue)) { onDismiss(); status.onQueue() }
             else SheetItem(R.drawable.ic_playlist_add, stringResource(R.string.menu_queue)) { onDismiss(); status.onQueue() }
             val (icon, label) = when (status.download?.state) {

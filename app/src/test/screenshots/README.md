@@ -46,9 +46,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Settings, new version](settings-update.png) | ![App updates](app-updates.png) |
 
-| Home, compact | Show page, compact | Queue, compact | Downloads, compact |
-| --- | --- | --- | --- |
-| ![Home, compact](home-compact.png) | ![Show page, compact](show-compact.png) | ![Queue, compact](queue-compact.png) | ![Downloads, compact](downloads-compact.png) |
+| Home, compact | Show page, compact | Queue, compact |
+| --- | --- | --- |
+| ![Home, compact](home-compact.png) | ![Show page, compact](show-compact.png) | ![Queue, compact](queue-compact.png) |
 
 | Explore, compact | Episode menu, compact | Layout |
 | --- | --- | --- |
@@ -101,6 +101,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Downloads | Downloads, dark | Queue, large text | Queue, playing, compact |
 | --- | --- | --- | --- |
 | ![Downloads](downloads.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) | ![Queue, playing, compact](queue-playing-compact.png) |
+
+| Downloads, episode menu | Downloads, large text |
+| --- | --- |
+| ![Downloads, episode menu](downloads-episode-menu.png) | ![Downloads, large text](downloads-large-text.png) |
 
 | Playback speed, dark | Episode menu, dark | History, dark | Playback speed, large text |
 | --- | --- | --- | --- |

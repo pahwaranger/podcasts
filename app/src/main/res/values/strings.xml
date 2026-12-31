@@ -147,6 +147,7 @@
     <string name="menu_retry_download">Try the download again</string>
     <string name="downloaded">Downloaded</string>
     <string name="downloading">Downloading</string>
+    <string name="downloading_part">Downloading %1$d%%</string>
     <string name="download_waiting">Waiting to download</string>
     <string name="download_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="download_failed">Couldn’t download</string>
