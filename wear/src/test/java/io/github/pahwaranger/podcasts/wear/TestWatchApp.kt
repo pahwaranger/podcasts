@@ -4,6 +4,7 @@ import io.github.pahwaranger.podcasts.playback.Loudness
 import io.github.pahwaranger.podcasts.playback.Playback
 import io.github.pahwaranger.podcasts.playback.PlaybackState
 import io.github.pahwaranger.podcasts.update.Installer
+import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.watch.Ask
 import io.github.pahwaranger.podcasts.watch.Library
 import io.github.pahwaranger.podcasts.watch.Now
@@ -29,6 +30,9 @@ class TestWatchApp : WatchApp() {
     public override val headphones = MutableStateFlow(true)
     public override val loudness = FakeLoudness()
     public override val installer = FakeInstaller()
+
+    /** Apart from the updater, which has to start after a test has set it up. */
+    override val updates = MutableStateFlow(UpdateState())
 
     /** How often the app looked for a new version because you opened it. */
     var looks = 0

@@ -2,8 +2,12 @@ package io.github.pahwaranger.podcasts.wear
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
 import android.provider.Settings
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -32,6 +36,9 @@ import androidx.wear.protolayout.ProtoLayoutScope
 import androidx.wear.protolayout.expression.VersionBuilders
 import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.tiles.renderer.TileRenderer
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.rendering.ComplicationDrawable
+import androidx.wear.watchface.complications.rendering.ComplicationStyle
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -145,6 +152,37 @@ class WatchScreenshotTest {
 
     @Test fun tileSmall() = tile("tile-small", small = true)
 
+    /** As Android's own drawing of complications has it. A watch face may draw the same differently, in its own colours. */
+    @Test fun complication() {
+        val quiet = sampleLibrary.copy(latest = emptyList())
+        val paused = sampleNow.copy(playing = false)
+        val round = listOf(
+            complicationOf(sampleNow, quiet, false, 0), complicationOf(paused, quiet, false, 0),
+            complicationOf(sampleNow, sampleLibrary, false, 0), complicationOf(paused, quiet.copy(queue = emptyList()), false, 0),
+        ).mapIndexed { i, content -> Triple(ComplicationType.RANGED_VALUE, content, Rect(118 + i % 2 * 120, 78 + i / 2 * 116, 218 + i % 2 * 120, 178 + i / 2 * 116)) }
+        val wide = Triple(ComplicationType.LONG_TEXT, complicationOf(sampleNow, sampleLibrary, false, 0), Rect(108, 314, 348, 384))
+        val view = object : View(compose.activity) {
+            override fun onDraw(canvas: Canvas) {
+                canvas.drawColor(Color.BLACK)
+                (round + wide).forEach { (type, content, place) ->
+                    ComplicationDrawable(app).apply {
+                        setComplicationData(dataOf(app, type, content, moving = false)!!, false)
+                        activeStyle.iconColor = 0xFF88CFFC.toInt()
+                        activeStyle.rangedValuePrimaryColor = 0xFF88CFFC.toInt()
+                        activeStyle.rangedValueSecondaryColor = 0xFF364954.toInt()
+                        activeStyle.rangedValueRingWidth = 6
+                        activeStyle.borderStyle = ComplicationStyle.BORDER_STYLE_NONE
+                        bounds = place
+                        draw(canvas)
+                    }
+                }
+            }
+        }
+        compose.activity.runOnUiThread { compose.activity.setContentView(view) }
+        shadowOf(Looper.getMainLooper()).idle()
+        save("complication")
+    }
+
     private fun tile(name: String, small: Boolean) {
         val size = if (small) 192 else 228
         if (small) RuntimeEnvironment.setQualifiers("+w192dp-h192dp")
@@ -155,7 +193,7 @@ class WatchScreenshotTest {
         val layout = materialScopeWithResources(app, scope, device, allowDynamicTheme = false, defaultColorScheme = TileColors) {
             layoutOf(tileOf(sampleNow.copy(playing = false), sampleLibrary, 0))
         }
-        val frame = FrameLayout(compose.activity).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        val frame = FrameLayout(compose.activity).apply { setBackgroundColor(Color.BLACK) }
         compose.activity.runOnUiThread { compose.activity.setContentView(frame) }
         val drawn = TileRenderer(app, { it.run() }) { }.inflateAsync(LayoutElementBuilders.Layout.fromLayoutElement(layout), scope.collectResources(), frame)
         repeat(100) { if (!drawn.isDone) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) } }
