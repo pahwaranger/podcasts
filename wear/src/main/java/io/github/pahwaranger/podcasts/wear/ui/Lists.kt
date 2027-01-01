@@ -73,7 +73,7 @@ fun HomeScreen(
     val peer by model.peer.collectAsStateWithLifecycle()
     val told = library ?: return if (peer == null) Unit else NoPhone()
     if (peer != Peer.NEAR && peer != null && saved.isEmpty()) return NothingSaved()
-    val queue = shownQueue(model)
+    val queued = shownQueue(model).size + if (now == null) 0 else 1
     ListScreen {
         heading(R.string.app_name, version)
         now?.let { item(key = "now") { NowRow(model, it) { go(PLAYER) } } }
@@ -101,7 +101,7 @@ fun HomeScreen(
         }
         item(key = "queue") {
             Row(
-                stringResource(R.string.queue), pluralStringResource(R.plurals.episodes, queue.size, queue.size),
+                stringResource(R.string.queue), pluralStringResource(R.plurals.episodes, queued, queued),
                 { SymbolOf(R.drawable.ic_playlist_play) },
             ) { go(QUEUE) }
         }

@@ -48,10 +48,10 @@ data class TileContent(val title: String?, val playing: Boolean, val durationMs:
 /** As on the phone's Queue tab. The phone only tells of the start of a long queue. */
 fun shortCount(count: Int) = if (count > 99) "99+" else "$count"
 
-/** Times are cut to the minute, because that is all that shows. The queue is counted without the episode that the tile shows above it. */
+/** Times are cut to the minute, because that is all that shows. */
 fun tileOf(now: Now?, library: Library?, time: Long) = TileContent(
     now?.episode?.title, now?.playing == true, now?.durationMs,
-    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, library?.queue.orEmpty().count { it.id != now?.episode?.id },
+    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, queueCount(now, library),
 )
 
 /** One swipe from the watch face: go on with your podcast, or pick something from the queue. */
