@@ -105,11 +105,39 @@ class PodcastRepositoryTest {
         assertEquals("https://example.com/new.png", dao.allShows().single().imageUrl)
     }
 
-    @Test fun `episodes that leave the feed stay in the app`() = runTest {
-        repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9)))
-        feeds.host("Night Trains", SampleEpisode("B", 1))
+    @Test fun `forgets episodes that leave the feed, except for queued and downloaded ones and the one in the player`() = runTest {
+        val names = listOf("Stays", "Heard", "Played", "Queued", "Downloaded", "On Home")
+        repository.subscribe(feeds.host("Night Trains", *names.mapIndexed { i, name -> SampleEpisode(name, 9L - i) }.toTypedArray()))
+        val show = dao.allShows().single().id
+        val ids = dao.episodesOf(show).associate { it.title to it.id }
+        dao.saveProgress(ids.getValue("Heard"), 42_000, now = 2)
+        dao.markFinished(ids.getValue("Played"), now = 3)
+        dao.addToQueue(ids.getValue("Queued"))
+        dao.saveDownloads(listOf(Download(ids.getValue("Downloaded"), addedAt = 1)))
+        suspend fun left() = dao.episodesOf(show).map { it.title }.toSet()
+
+        feeds.host("Night Trains")
         repository.refreshAll()
-        assertEquals(listOf("B", "A"), home().map { it.episode.title })
+        assertEquals("An empty feed changes nothing", names.toSet(), left())
+
+        feeds.host("Night Trains", SampleEpisode("Stays", 9))
+        repository.refreshAll()
+        assertEquals(setOf("Stays", "Heard", "Queued", "Downloaded"), left())
+
+        // It leaves the player, and the others are no longer needed either.
+        dao.saveProgress(ids.getValue("Stays"), 1_000, now = 4)
+        val queued = dao.queueNow()
+        dao.removeFromQueue(listOf(ids.getValue("Queued")))
+        dao.deleteDownloads(listOf(ids.getValue("Downloaded")))
+        repository.refreshAll()
+        assertEquals(setOf("Stays"), left())
+
+        // An undo can come too late.
+        dao.restoreToQueue(queued)
+        dao.addToQueue(ids.getValue("Queued"))
+        dao.saveDownloads(listOf(Download(ids.getValue("Downloaded"), addedAt = 1)))
+        assertEquals(emptyList<Queued>(), dao.queueNow())
+        assertEquals(emptyList<DownloadRow>(), dao.downloads().first())
     }
 
     @Test fun `one broken show doesn't stop the others from refreshing`() = runTest {
@@ -282,6 +310,7 @@ class PodcastRepositoryTest {
         assertEquals(a, repository.open(found("A")))
         val dropped = repository.open(found("Dropped"))!!
         assertEquals("https://example.com/Dropped.mp3", dao.episode(dropped).first()!!.episode.audioUrl)
+        assertEquals("Notes", dao.episode(dropped).first()!!.episode.notes)
         assertNull(repository.open(found("A").copy(feedUrl = feeds.link("/missing.xml"))))
     }
 
@@ -316,15 +345,6 @@ class PodcastRepositoryTest {
         app.progress.finish(row("A").episode.id)
         repository.refreshAll()
         assertEquals(mapOf("A" to "", "B" to "Notes for B", "C" to "Notes for C", "D" to "", "E" to "Notes for E"), notes())
-    }
-
-    @Test fun `keeps the notes of episodes that left their feed, and of those that may be next`() = runTest {
-        val feed = days("A" to 1, "B" to 2, "C" to 3, "New" to 100, "Leaving" to 180, "Gone" to 200)
-        repository.subscribe(feeds.host("Night Trains", *feed))
-        dao.setNotes(row("Gone").episode.id, "Notes for Gone")
-        feeds.host("Night Trains", *feed.dropLast(1).toTypedArray())
-        repository.refreshAll()
-        assertEquals(listOf("", "Notes for Leaving", "Notes for Gone"), listOf("New", "Leaving", "Gone").map { notes()[it] })
     }
 
     @Test fun `says whether the feed no longer has the notes or can't be reached`() = runTest {
