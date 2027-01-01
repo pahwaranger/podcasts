@@ -288,8 +288,8 @@ private fun AnnotatedString.laidOut(width: (String) -> TextUnit): AnnotatedStrin
             !line.collapsed && first == PARAGRAPH_GAP -> addGap()
             !line.collapsed && first == HEADING -> {
                 endPlain()
-                withStyle(ParagraphStyle(lineHeight = 22.sp)) {
-                    withStyle(SpanStyle(fontSize = 18.sp)) { append(source.subSequence(line.start + 1, line.end)) }
+                withStyle(ParagraphStyle(lineHeight = 21.sp)) {
+                    withStyle(SpanStyle(fontSize = 17.sp)) { append(source.subSequence(line.start + 1, line.end)) }
                 }
             }
             else -> plain = TextRange(plain?.start ?: line.start, line.end)
