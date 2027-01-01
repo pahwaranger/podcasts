@@ -96,6 +96,7 @@ private const val POPULAR_SHOWN = 20
 fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit, onMore: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
     val refreshing by model.refreshing.collectAsStateWithLifecycle()
+    val refreshed by model.refreshed.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadPopular() }
     val found = (popular as? Load.Done)?.value?.found
     val unplayed = found?.episodes.orEmpty().filter { actions.stored(it)?.played != true }.take(POPULAR_SHOWN)
@@ -103,7 +104,7 @@ fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -
     LaunchedEffect(popular, unplayed.size, refreshing) { if (!refreshing && unplayed.size < POPULAR_SHOWN) model.loadMorePopular() }
     Column(Modifier.fillMaxSize()) {
         MainBar()
-        RefreshBox(refreshing, model::refreshPopular, Modifier.fillMaxSize()) {
+        RefreshBox(refreshing, refreshed, model::refreshPopular, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
                 item {
                     val muted = MaterialTheme.colorScheme.onSurfaceVariant

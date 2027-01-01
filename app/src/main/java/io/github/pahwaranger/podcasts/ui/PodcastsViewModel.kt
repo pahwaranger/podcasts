@@ -16,6 +16,7 @@ import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.PlayedState
 import io.github.pahwaranger.podcasts.data.Queued
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.data.Refreshed
 import io.github.pahwaranger.podcasts.data.SubscribeResult
 import io.github.pahwaranger.podcasts.data.feedKey
 import io.github.pahwaranger.podcasts.directory.FoundEpisode
@@ -162,6 +163,9 @@ class PodcastsViewModel(
 
     val rssDialog = MutableStateFlow<RssDialog>(RssDialog.Hidden)
     val refreshing = MutableStateFlow(false)
+
+    /** How the last refresh that you could see went. Null if it has nothing to say. */
+    val refreshed = MutableStateFlow<Refreshed?>(null)
 
     /** The shows you subscribe to, as feed keys. */
     val subscribed: StateFlow<Set<String>> = repository.subscribed.state(emptySet())
@@ -478,8 +482,12 @@ class PodcastsViewModel(
             // The shows are saved first. If loading is cut short, the next refresh picks up the rest.
             val added = repository.import(offer.shows)
             _messages.send(Message.Imported(added.size))
+            refreshed.value = null
             refreshing.value = true
-            val failed = try { repository.refresh(added, starting = true) } finally { refreshing.value = false }
+            // The shows are what is new here, and a message says so already.
+            val failed = try {
+                repository.refresh(added, starting = true).also { if (it.failed > 0) refreshed.value = it }.failed
+            } finally { refreshing.value = false }
             if (failed > 0) _messages.send(Message.RefreshFailed(failed))
         }
     }
@@ -497,10 +505,15 @@ class PodcastsViewModel(
     fun refresh(quiet: Boolean = false) {
         if (refreshing.value) return
         // A quiet one can still be going when you pull down, and leaves the spinner to that one.
-        if (!quiet) refreshing.value = true
+        if (!quiet) {
+            refreshed.value = null
+            refreshing.value = true
+        }
         refreshedAt = now()
         viewModelScope.launch {
-            val failed = try { repository.refreshAll() } finally { if (!quiet) refreshing.value = false }
+            val failed = try {
+                repository.refreshAll().also { if (!quiet) refreshed.value = it }.failed
+            } finally { if (!quiet) refreshing.value = false }
             if (failed > 0 && !quiet) _messages.send(Message.RefreshFailed(failed))
         }
     }

@@ -178,6 +178,10 @@
         <item quantity="one">%1$d new</item>
         <item quantity="other">%1$d new</item>
     </plurals>
+    <plurals name="came_in">
+        <item quantity="one">%1$d new episode</item>
+        <item quantity="other">%1$d new episodes</item>
+    </plurals>
     <string name="up_to_date">Up to date</string>
     <string name="car_empty_title">No shows yet</string>
     <string name="car_empty_body">When you’re parked, subscribe to shows in Podcasts on your phone. They’ll appear here.</string>

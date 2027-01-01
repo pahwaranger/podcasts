@@ -74,6 +74,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Pulling down to refresh](home-pull.png) | ![Refreshing](home-refreshing.png) | ![Refreshing, dark](home-refreshing-dark.png) |
 
+| Refreshed, with something new | Refreshed, nothing new, dark | Refreshed, large text | A refresh that failed |
+| --- | --- | --- | --- |
+| ![Refreshed, with something new](home-refreshed.png) | ![Refreshed, nothing new, dark](home-refreshed-nothing-new-dark.png) | ![Refreshed, large text](home-refreshed-large-text.png) | ![A refresh that failed](home-refresh-failed.png) |
+
 | Home, two episodes played | Everything completed |
 | --- | --- |
 | ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
