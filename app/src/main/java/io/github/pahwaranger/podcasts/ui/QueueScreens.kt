@@ -78,6 +78,8 @@ import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadRow
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.HISTORY_MS
+import io.github.pahwaranger.podcasts.data.LEAST_HISTORY
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -205,11 +207,9 @@ private const val ABOVE_QUEUE = 1
 
 private const val HISTORY_HEADING = "history"
 
-private const val LEAST_HISTORY = 10
-
 /** The last week of a history that starts with the latest, or its last ten episodes if those go back further. */
 fun List<EpisodeWithShow>.recent(now: Long): List<EpisodeWithShow> =
-    filterIndexed { i, row -> i < LEAST_HISTORY || now - (row.episode.lastPlayedAt ?: 0) < WEEK }
+    filterIndexed { i, row -> i < LEAST_HISTORY || now - (row.episode.lastPlayedAt ?: 0) < HISTORY_MS }
 
 /** Shows or hides the history below it. */
 @Composable

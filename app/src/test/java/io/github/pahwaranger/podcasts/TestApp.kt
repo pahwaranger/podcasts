@@ -48,7 +48,7 @@ class TestApp : PodcastsApp() {
     /** Always the same, so that a new version doesn't change the pictures. */
     override val version = "1.0"
     private val queries = Executors.newFixedThreadPool(4)
-    override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).setQueryExecutor(queries).build() }
+    public override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).setQueryExecutor(queries).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }
     override val downloadJobs = PromptDownloads({ downloads.fetch(it) }, { downloads.measure(it) })
 
