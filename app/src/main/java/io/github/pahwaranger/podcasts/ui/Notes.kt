@@ -1,7 +1,9 @@
 package io.github.pahwaranger.podcasts.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -50,16 +52,20 @@ internal fun Notes(notes: String, lengthMs: Long?, onPlayFrom: (Long) -> Unit) {
             val uri = (clicked as? LinkAnnotation.Url)?.url?.toUri()
             // Notes are written by strangers, so they may only open web pages and mail.
             if (uri?.scheme?.lowercase() in setOf("http", "https", "mailto")) {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                } catch (_: ActivityNotFoundException) {
-                    // Nothing on this phone opens such links.
-                }
+                context.openLink(uri!!)
             }
         }.laidOut { number -> measurer.measure(number, style).size.width / with(density) { style.fontSize.toPx() } }
             .withTimestamps(lengthMs, TextLinkStyles(SpanStyle(color = link))) { playFrom(it) }
     }
     SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = style) }
+}
+
+internal fun Context.openLink(uri: Uri) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: ActivityNotFoundException) {
+        // Nothing on this phone opens such links.
+    }
 }
 
 /** Makes timestamps tappable, except where the author already put a link. */

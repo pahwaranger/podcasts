@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.ui
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -20,8 +21,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -32,7 +35,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -40,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,8 +53,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
@@ -60,10 +70,11 @@ import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -73,7 +84,7 @@ fun SettingsScreen(
     LaunchedEffect(updater) { updater.check() }
     if (update.updating) KeepScreenOn()
     val scroll = rememberScrollState()
-    // Updates are at the very end.
+    // Updates are in the last section.
     if (showUpdate) {
         LaunchedEffect(scroll) {
             scroll.scrollTo(snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE })
@@ -83,6 +94,10 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            if (update.available != null) {
+                val scope = rememberCoroutineScope()
+                UpdateHint { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }
+            }
             Section(R.string.downloads)
             SettingRow(
                 stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
@@ -124,8 +139,29 @@ fun SettingsScreen(
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
             ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Section(R.string.about)
             AppUpdates(updater, version, update)
+            val context = LocalContext.current
+            SettingRow(
+                stringResource(R.string.release_notes), stringResource(R.string.release_notes_body),
+                Modifier.clickable { context.openLink(Updater.RELEASE_NOTES.toUri()) },
+            )
+            DatabaseSize(databaseSize)
         }
+    }
+}
+
+/** Says what the dot on the Settings tab is for, and leads to the update at the end. */
+@Composable
+private fun UpdateHint(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Badge()
+        Text(stringResource(R.string.update_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Icon(painterResource(R.drawable.ic_expand_more), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -157,7 +193,6 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) mayNotify = true else openNotificationSettings()
     }
-    Section(R.string.app_updates)
     if (!mayNotify) {
         SettingRow(
             stringResource(R.string.allow_notices), stringResource(R.string.allow_notices_body),
@@ -177,6 +212,7 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
                 UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
                 else -> stringResource(R.string.update_installed, version)
             },
+            before = { Badge() },
         ) { Button(updater::update, enabled = !update.updating) { Text(stringResource(R.string.update)) } }
     } else {
         SettingRow(
@@ -190,6 +226,13 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
             Modifier.clickable(onClick = updater::check),
         )
     }
+}
+
+@Composable
+private fun DatabaseSize(measure: suspend () -> Long) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val size by produceState<Long?>(null, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = measure() } }
+    SettingRow(stringResource(R.string.database_size), size?.let { Formatter.formatShortFileSize(LocalContext.current, it) }.orEmpty())
 }
 
 @Composable

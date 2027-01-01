@@ -282,6 +282,11 @@
     <string name="covers_show_body">Makes it easy to spot a show. A show’s own page still has episode covers.</string>
     <string name="covers_episode">Episode’s cover</string>
     <string name="covers_episode_body">Episodes without one have the show’s.</string>
+    <string name="about">About</string>
+    <string name="release_notes">Release notes</string>
+    <string name="release_notes_body">See what changed in each version on GitHub</string>
+    <string name="database_size">Database size</string>
+    <!-- The name of the notifications about updates in Android's settings. -->
     <string name="app_updates">App updates</string>
     <string name="allow_notices">Get notified about updates</string>
     <string name="allow_notices_body">When there is a new version</string>
@@ -291,6 +296,7 @@
     <string name="update_none">You have the latest version</string>
     <string name="update_check_failed">Couldn’t check for updates. Check your connection, then try again.</string>
     <string name="update_available">Podcasts %1$s is available</string>
+    <string name="update_hint">Update available</string>
     <string name="update_tap">Tap to update</string>
     <string name="update_installed">You have %1$s</string>
     <string name="update_downloading">Downloading…</string>
