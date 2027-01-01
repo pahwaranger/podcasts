@@ -929,7 +929,7 @@ class JourneyTest {
         app.close()
         launch()
         tap(hasText("Settings"))
-        see("1 episode")
+        see("1 episode · ", substring = true)
         tap(hasText("Downloaded episodes"))
         // Rows here only have a bin, and playing is on the episode's page.
         see("Night Trains · ", substring = true)
@@ -950,7 +950,7 @@ class JourneyTest {
         tap(hasText("Undo"))
         see(hasContentDescription("Remove download of Lisbon"))
         tap(hasText("Settings"))
-        see("1 episode")
+        see("1 episode · ", substring = true)
         tap(hasText("Downloaded episodes"))
         tap(hasContentDescription("More options"))
         tap(hasText("Remove all"))

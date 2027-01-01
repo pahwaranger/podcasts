@@ -118,6 +118,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Downloads, episode menu](downloads-episode-menu.png) | ![Downloads, large text](downloads-large-text.png) |
 
+| Downloads, phone nearly full | Settings, phone nearly full |
+| --- | --- |
+| ![Downloads, phone nearly full](downloads-nearly-full.png) | ![Settings, phone nearly full](settings-nearly-full.png) |
+
 | Playback speed, dark | Episode menu, dark | History, dark | Playback speed, large text |
 | --- | --- | --- | --- |
 | ![Playback speed, dark](speed-dark.png) | ![Episode menu, dark](episode-menu-dark.png) | ![History, dark](history-dark.png) | ![Playback speed, large text](speed-large-text.png) |
