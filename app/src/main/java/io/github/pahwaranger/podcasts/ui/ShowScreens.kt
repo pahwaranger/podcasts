@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.feed.HEADING
 import io.github.pahwaranger.podcasts.feed.ITEM_CONTINUES
 import io.github.pahwaranger.podcasts.feed.NUMBERED_ITEM
 import io.github.pahwaranger.podcasts.feed.PARAGRAPH_GAP
@@ -269,7 +270,7 @@ private fun AnnotatedString.laidOut(width: (String) -> TextUnit): AnnotatedStrin
     }
     lines.forEachIndexed { i, line ->
         val above = lines.getOrNull(i - 1)
-        if (above != null && !above.collapsed && !line.collapsed && bulleted(above) != bulleted(line)) addGap()
+        if (above != null && !above.collapsed && !line.collapsed && bulleted(above) != bulleted(line) && source.text[above.start] != HEADING) addGap()
         val number = number(line)
         val first = source.text.getOrNull(line.start)
         when {
@@ -285,6 +286,12 @@ private fun AnnotatedString.laidOut(width: (String) -> TextUnit): AnnotatedStrin
                 withStyle(ParagraphStyle(textIndent = TextIndent(indent.sp, indent.sp))) { append(source.subSequence(line.start + 1, line.end)) }
             }
             !line.collapsed && first == PARAGRAPH_GAP -> addGap()
+            !line.collapsed && first == HEADING -> {
+                endPlain()
+                withStyle(ParagraphStyle(lineHeight = 22.sp)) {
+                    withStyle(SpanStyle(fontSize = 18.sp)) { append(source.subSequence(line.start + 1, line.end)) }
+                }
+            }
             else -> plain = TextRange(plain?.start ?: line.start, line.end)
         }
     }

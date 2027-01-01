@@ -88,6 +88,9 @@ private val paragraphTag = Regex("""</?p\b[^>]*>""", RegexOption.IGNORE_CASE)
 /** Starts a line that holds a numbered item, and ends its number. */
 const val NUMBERED_ITEM = '\uE001'
 
+/** Starts a line that holds a heading. */
+const val HEADING = '\uE003'
+
 /** Starts a line that carries on the numbered item above it. */
 const val ITEM_CONTINUES = '\uE002'
 
@@ -107,7 +110,7 @@ fun notesHtml(notes: String): String {
     if (!tags.containsMatchIn(notes)) return notes.trim().replace("\n", "<br>")
     val shown = notes.replace(hidden, " ").replace(pictureParagraph, "").replace(pictures, "")
         .replace(numberedList) { numbered(it.groupValues[1]) }
-        .replace(headingAboveText, "<p><b>$1</b><br>").replace(heading, "<p><b>$1</b></p>")
+        .replace(headingAboveText, "<p>$HEADING<b>$1</b><br>").replace(heading, "<p>$HEADING<b>$1</b></p>")
     val result = StringBuilder()
     var end = 0
     var above: String? = null
