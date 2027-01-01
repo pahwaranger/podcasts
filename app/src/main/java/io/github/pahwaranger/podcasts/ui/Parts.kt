@@ -137,11 +137,11 @@ fun BackBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit =
     actions = { actions() },
 )
 
-/** The small blue title above a part of a page. */
+/** The title above a part of a page. */
 @Composable
 fun Section(title: Int, modifier: Modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp)) = Text(
     stringResource(title), modifier.semantics { heading() },
-    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    style = MaterialTheme.typography.titleMedium,
 )
 
 @Composable
