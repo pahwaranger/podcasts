@@ -189,6 +189,9 @@ class Updater(
 
     companion object {
         const val RELEASES = "https://api.github.com/repos/pahwaranger/podcasts/releases?per_page=100"
+
+        /** The same releases, as a page to read. */
+        const val RELEASE_NOTES = "https://github.com/pahwaranger/podcasts/releases"
         private const val AVAILABLE = "update_available"
         private const val TOLD = "update_told"
     }

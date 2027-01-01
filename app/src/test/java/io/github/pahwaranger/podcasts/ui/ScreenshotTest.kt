@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -30,6 +31,7 @@ import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.Covers
+import io.github.pahwaranger.podcasts.DATABASE
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.data.Download
@@ -87,6 +89,12 @@ class ScreenshotTest {
     }
 
     @After fun stopDirectory() = server.close()
+
+    /** Simulated Android keeps the real one in memory, so these stand in for its files. */
+    @Before fun startDatabaseFiles() = listOf("" to 5_900_000L, "-wal" to 268_000L, "-shm" to 32_000L).forEach { (end, bytes) ->
+        val file = app.getDatabasePath(DATABASE + end).apply { parentFile!!.mkdirs() }
+        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
+    }
 
     @Before fun startArtwork() = paintArtwork()
 
@@ -268,22 +276,32 @@ class ScreenshotTest {
         shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
     }
 
+    @Test fun settingsUpdateHint() {
+        subscribe()
+        newest = "1.1"
+        shoot("settings-update-hint", waitFor = "Subscriptions") { click("Settings"); await("Update available") }
+    }
+
+    /** Gets there by tapping the hint at the top. */
     @Test fun settingsUpdate() {
         subscribe()
         newest = "1.1"
         shoot("settings-update", waitFor = "Subscriptions") {
             click("Settings")
             await("You have 1.0")
-            compose.onNode(hasText("Update")).performScrollTo()
+            await("6.2 MB")
+            click("Update available")
+            compose.onNode(hasText("6.2 MB")).assertIsDisplayed()
         }
     }
 
-    @Test fun appUpdates() {
+    @Test fun about() {
         subscribe()
-        shoot("app-updates", waitFor = "Subscriptions") {
+        shoot("about", waitFor = "Subscriptions") {
             click("Settings")
             await("You have the latest version")
-            compose.onNode(hasText("Version 1.0")).performScrollTo()
+            await("6.2 MB")
+            compose.onNode(hasText("6.2 MB")).performScrollTo()
         }
     }
 
