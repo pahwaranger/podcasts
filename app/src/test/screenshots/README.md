@@ -134,9 +134,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Player, downloading](player-downloading.png) | ![Player, downloading, dark](player-downloading-dark.png) |
 
-| Settings, with a watch |
-| --- |
-| ![Settings, with a watch](settings-watch.png) |
+| Settings, with a watch | Speed in Settings | Speed in Settings, dark | Speed in Settings, large text |
+| --- | --- | --- | --- |
+| ![Settings, with a watch](settings-watch.png) | ![Speed in Settings](settings-speed.png) | ![Speed in Settings, dark](settings-speed-dark.png) | ![Speed in Settings, large text](settings-speed-large-text.png) |
 
 | Covers setting | Home, episode covers | Queue, episode covers | Explore, episode covers |
 | --- | --- | --- | --- |
