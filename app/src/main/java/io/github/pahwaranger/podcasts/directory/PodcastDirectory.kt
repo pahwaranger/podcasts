@@ -38,6 +38,9 @@ data class FoundEpisode(
     /** The directory's id for the show. */
     val showId: Long = 0,
 ) {
+    /** The episode's cover, if it isn't just the show's, which is what the directory gives an episode without one. */
+    val ownImageUrl get() = imageUrl.takeIf { showImageUrl != null && it != showImageUrl }
+
     fun toEpisode() = Episode(
         showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(300),
         audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs, imageUrl = imageUrl,

@@ -189,7 +189,7 @@ fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                Artwork(page.row.showImageUrl, 67.dp)
+                Artwork(page.row.cover(ofEpisode = true), 67.dp)
                 Column {
                     Text(page.row.showTitle, style = MaterialTheme.typography.titleMedium)
                     Text(page.author, style = MaterialTheme.typography.bodyMedium, color = muted)

@@ -75,8 +75,13 @@ class PodcastRepository(
     /**
      * Stores an episode that the directory found, along with its show, and returns its id. Feeds often drop old
      * episodes that the directory still knows, so one that is missing from its feed is stored as the directory has it.
+     *
+     * The feed of a show you don't subscribe to isn't checked again for an episode that is stored already. It may have
+     * been stored without its cover, so the directory's fills in.
      */
-    suspend fun open(found: FoundEpisode): Long? {
+    suspend fun open(found: FoundEpisode): Long? = store(found)?.also { id -> found.ownImageUrl?.let { dao.addCover(id, it) } }
+
+    private suspend fun store(found: FoundEpisode): Long? {
         suspend fun stored(showId: Long) = dao.findEpisode(showId, found.guid, found.audioUrl)
         val known = showFor(found.feedUrl)?.id
         known?.let { stored(it) }?.let { return it }
