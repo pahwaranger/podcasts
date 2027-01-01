@@ -97,7 +97,7 @@ fun QueueBadge(count: Int) {
     }
 }
 
-/** What is playing, what comes after it, and what came before. */
+/** What is playing, what comes after it, and what came before. Its rows are short in both layouts. */
 @Composable
 fun QueueScreen(
     playing: EpisodeWithShow?,
@@ -110,7 +110,6 @@ fun QueueScreen(
     onReorder: (List<Long>) -> Unit,
     onClearQueue: () -> Unit,
     onClearHistory: () -> Unit,
-    onShow: (feedUrl: String) -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
     // Each episode has one place on the page, although what is playing can be in the queue and is always in the history.
@@ -147,8 +146,7 @@ fun QueueScreen(
             // Always there, even if empty. The list would otherwise keep its place, and leave what starts playing above the top.
             item(key = "now-playing") {
                 if (playing != null) QueueCard(
-                    playing, actions, now, onShow, onEpisode, Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
-                    nowPlaying = true,
+                    playing, actions, now, onEpisode, Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
                 ) { Listening(actions.status(playing.episode.id).playing) }
             }
             items(rows, key = { it.episode.id }) { row ->
@@ -159,7 +157,7 @@ fun QueueScreen(
                 } else {
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 }
-                QueueCard(row, actions, now, onShow, onEpisode, modifier.background(MaterialTheme.colorScheme.surface)) {
+                QueueCard(row, actions, now, onEpisode, modifier.background(MaterialTheme.colorScheme.surface)) {
                     Handle(row.episode.title, id, order, rows.map { it.episode.id }, reorder)
                 }
             }
@@ -174,7 +172,7 @@ fun QueueScreen(
                 items(past, key = { it.episode.id }) { row ->
                     val done = row.episode.played
                     QueueCard(
-                        row, actions, now, onShow, onEpisode,
+                        row, actions, now, onEpisode,
                         Modifier.animateItem().background(if (done) completedColor else MaterialTheme.colorScheme.surface),
                         label = dayLabel(row.episode.lastPlayedAt ?: 0, now), done = done,
                     )
@@ -185,18 +183,18 @@ fun QueueScreen(
     }
 }
 
-/** An episode as it looks on Home, with the line below it. */
+/** One short row, with the line below it. History says when it was played, as its [label], instead of when it came out. */
 @Composable
 private fun QueueCard(
-    row: EpisodeWithShow, actions: EpisodeActions, now: Long, onShow: (String) -> Unit, onEpisode: (Long) -> Unit, modifier: Modifier,
-    label: String? = null, done: Boolean = false, line: Boolean = true, nowPlaying: Boolean = false,
-    handle: (@Composable () -> Unit)? = null,
+    row: EpisodeWithShow, actions: EpisodeActions, now: Long, onEpisode: (Long) -> Unit, modifier: Modifier,
+    label: String? = null, done: Boolean = false, line: Boolean = true, handle: (@Composable () -> Unit)? = null,
 ) {
-    val id = row.episode.id
+    val episode = row.episode
+    val status = actions.status(episode.id)
     Column(modifier.fillMaxWidth()) {
-        EpisodeLayout(
-            row, actions.status(id), now, { onShow(row.showFeedUrl) }, { onEpisode(id) },
-            label = label, done = done, nowPlaying = nowPlaying, handle = handle,
+        EpisodeRow(
+            episode, status, label ?: ageLabel(episode.publishedAt, now, short = true), { onEpisode(episode.id) },
+            row.cover(status.episodeCovers), row.showTitle, handle, done = done,
         )
         if (line) EpisodeDivider(done)
     }
