@@ -77,8 +77,8 @@ const val FIRST_IN_INBOX = 3
 /** How long a summary can be. A longer one is cut off there. */
 const val SUMMARY_LENGTH = 300
 
-/** Episodes that came out this soon after the last one to leave their feed may be the next to leave. */
-private const val LEAVING_SOON_MS = 30 * 24 * 3_600_000L
+/** How a feed calls a stored episode. */
+data class StoredGuid(val id: Long, val guid: String)
 
 /** When a show's latest unplayed episode came out. */
 data class LatestUnplayed(val showId: Long, val publishedAt: Long)
@@ -300,7 +300,10 @@ interface PodcastDao {
     @Query("SELECT * FROM queue")
     suspend fun queueNow(): List<Queued>
 
-    @Query("INSERT OR IGNORE INTO queue (episodeId, position) SELECT :id, IFNULL(MAX(position), 0) + 1 FROM queue")
+    @Query(
+        "INSERT OR IGNORE INTO queue (episodeId, position) " +
+            "SELECT id, (SELECT IFNULL(MAX(position), 0) + 1 FROM queue) FROM episodes WHERE id = :id",
+    )
     suspend fun putLastInQueue(id: Long)
 
     @Query("SELECT inInbox FROM episodes WHERE id = :id")
@@ -318,9 +321,15 @@ interface PodcastDao {
     @Query("DELETE FROM queue WHERE episodeId IN (:ids)")
     suspend fun removeFromQueue(ids: List<Long>)
 
-    /** Puts episodes back where they were. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun restoreToQueue(queued: List<Queued>)
+    suspend fun insertQueued(queued: List<Queued>)
+
+    @Query("SELECT COUNT(*) FROM episodes WHERE id = :id")
+    suspend fun isStored(id: Long): Boolean
+
+    /** Puts episodes back where they were, unless they have been forgotten since. */
+    @Transaction
+    suspend fun restoreToQueue(queued: List<Queued>) = insertQueued(queued.filter { isStored(it.episodeId) })
 
     @Query("UPDATE queue SET position = :position WHERE episodeId = :id")
     suspend fun setQueuePosition(id: Long, position: Long)
@@ -350,7 +359,11 @@ interface PodcastDao {
     suspend fun waitingDownloads(): List<Download>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveDownloads(downloads: List<Download>)
+    suspend fun insertDownloads(downloads: List<Download>)
+
+    /** Leaves out episodes that have been forgotten since. */
+    @Transaction
+    suspend fun saveDownloads(downloads: List<Download>) = insertDownloads(downloads.filter { isStored(it.episodeId) })
 
     @Query("DELETE FROM downloads WHERE episodeId IN (:ids)")
     suspend fun deleteDownloads(ids: List<Long>)
@@ -415,9 +428,7 @@ interface PodcastDao {
      * episodes, and old ones that a feed lists again under another name. Those stay out of the inbox too, except for
      * the show's latest few.
      *
-     * Stores the full notes only of episodes that are [atHand], and removes the others', which the feed still has. Notes
-     * of episodes that have left the feed stay, because they can't be loaded again. So do those of the ones that may leave
-     * next. Feeds differ in which episodes they drop, so that goes by what this one has dropped before.
+     * Stores the full notes only of episodes that are [atHand], and removes the others', which the feed still has.
      */
     @Transaction
     suspend fun mergeEpisodes(showId: Long, incoming: List<Episode>): List<Long> {
@@ -439,17 +450,32 @@ interface PodcastDao {
     }
 
     private suspend fun storeNotes(showId: Long, incoming: List<Episode>, known: Collection<Episode>, added: Map<String, Long>) {
-        val listed = incoming.mapTo(mutableSetOf()) { it.guid }
-        val lastToLeave = known.filter { it.guid !in listed }.maxOfOrNull { it.publishedAt }
         val atHand = atHand(showId).toSet()
         val stored = known.associateBy { it.guid }
         for (new in incoming) {
             val old = stored[new.guid]
             val id = old?.id ?: added.getValue(new.guid)
-            val leavingSoon = lastToLeave != null && new.publishedAt < lastToLeave + LEAVING_SOON_MS
-            val notes = if (id in atHand || leavingSoon) new.notes else ""
+            val notes = if (id in atHand) new.notes else ""
             if (notes != old?.notes.orEmpty()) setNotes(id, notes)
         }
+    }
+
+    @Query("SELECT id, guid FROM episodes WHERE showId = :showId")
+    suspend fun guidsOf(showId: Long): List<StoredGuid>
+
+    /** Leaves those that are queued or downloaded, and the one in the player. */
+    @Query(
+        "DELETE FROM episodes WHERE id IN (:ids) AND id NOT IN (SELECT episodeId FROM queue) " +
+            "AND id NOT IN (SELECT episodeId FROM downloads) AND id NOT IN " +
+            "(SELECT id FROM episodes WHERE lastPlayedAt IS NOT NULL AND NOT played ORDER BY lastPlayedAt DESC LIMIT 1)",
+    )
+    suspend fun forgetUnlessKept(ids: List<Long>)
+
+    /** Forgets the episodes that a show's feed no longer lists. A feed that lists nothing at all is more likely broken. */
+    private suspend fun forgetDropped(showId: Long, feed: List<Episode>) {
+        if (feed.isEmpty()) return
+        val listed = feed.mapTo(mutableSetOf()) { it.guid }
+        guidsOf(showId).filter { it.guid !in listed }.map { it.id }.chunked(900).forEach { forgetUnlessKept(it) }
     }
 
     /** Adds a show, or updates the one that already has this feed. Never unsubscribes. */
@@ -480,7 +506,10 @@ interface PodcastDao {
     @Transaction
     suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        return mergeEpisodes(show.id, episodes).also { if (starting) trimInbox(show.id) }
+        return mergeEpisodes(show.id, episodes).also {
+            forgetDropped(show.id, episodes)
+            if (starting) trimInbox(show.id)
+        }
     }
 }
 

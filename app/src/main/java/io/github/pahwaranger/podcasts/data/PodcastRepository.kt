@@ -102,7 +102,8 @@ class PodcastRepository(
         val showId = open(found.feedUrl).showId ?: known ?: return null
         stored(showId)?.let { return it }
         dao.mergeEpisodes(showId, listOf(found.toEpisode()))
-        return stored(showId)
+        // The feed doesn't have it, so its notes can't be loaded later.
+        return stored(showId)?.also { dao.setNotes(it, found.notes) }
     }
 
     /** Subscribes to all the listed shows straight away and returns the new ones. Their episodes come with [refresh]. */
