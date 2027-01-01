@@ -221,6 +221,10 @@ interface PodcastDao {
     )
     fun episode(id: Long): Flow<EpisodeWithShow?>
 
+    /** Gives an episode a cover, unless it has one. */
+    @Query("UPDATE episodes SET imageUrl = :imageUrl WHERE id = :id AND imageUrl IS NULL")
+    suspend fun addCover(id: Long, imageUrl: String)
+
     /** What the mini player offers to resume after the app restarts. */
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +

@@ -244,6 +244,17 @@ class PodcastRepositoryTest {
         assertNull(repository.open(found("A").copy(feedUrl = feeds.link("/missing.xml"))))
     }
 
+    @Test fun `opening a found episode gives a stored one its cover, unless it is just the show's`() = runTest {
+        val link = feeds.host("Night Trains", SampleEpisode("A", 9), SampleEpisode("B", 8))
+        fun found(name: String, cover: String) =
+            FoundEpisode(link, name, name, "", "https://example.com/$name.mp3", 5, null, "Night Trains", "show.png", cover)
+        suspend fun cover(found: FoundEpisode) = dao.episode(repository.open(found)!!).first()!!.episode.imageUrl
+        assertNull(cover(found("A", "show.png")))
+        assertEquals("a.png", cover(found("A", "a.png")))
+        assertEquals("Keeps the one it has", "a.png", cover(found("A", "other.png")))
+        assertNull("The show's cover isn't known", cover(found("B", "b.png").copy(showImageUrl = null)))
+    }
+
     @Test fun `accepts links the way people paste them`() {
         for (link in listOf("https://a.com/f", " a.com/f ", "feed://a.com/f", "feed:https://a.com/f", "PCAST://a.com/f")) {
             assertEquals(link, "https://a.com/f", feedUrl(link).toString())
