@@ -2,6 +2,7 @@ package io.github.pahwaranger.podcasts.directory
 
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.SUMMARY_LENGTH
 import io.github.pahwaranger.podcasts.data.feedKey
 import io.github.pahwaranger.podcasts.data.feedUrl
 import io.github.pahwaranger.podcasts.feed.parseFeedDate
@@ -42,7 +43,7 @@ data class FoundEpisode(
     val ownImageUrl get() = imageUrl.takeIf { showImageUrl != null && it != showImageUrl }
 
     fun toEpisode() = Episode(
-        showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(300),
+        showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(SUMMARY_LENGTH),
         audioUrl = audioUrl, publishedAt = publishedAt, durationMs = durationMs, imageUrl = imageUrl,
     )
 

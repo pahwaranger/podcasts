@@ -242,7 +242,7 @@ class JourneyTest {
     }
 
     @Test fun journey7_goThroughTheBackCatalogue() {
-        val episodes = (1..30).map { SampleEpisode("Stop $it", it * 24L * 8, "Notes for stop $it. Read &lt;a href=\"https://example.com\"&gt;more&lt;/a&gt;.") }
+        val episodes = (1..30).map { SampleEpisode("Stop $it", it * 24L * 8, "Notes for stop $it. ${"The train was late. ".repeat(20)}Read &lt;a href=\"https://example.com\"&gt;more&lt;/a&gt;.") }
         subscribe(feeds.host("Night Trains", *episodes.toTypedArray()))
         tap(hasContentDescription("Night Trains", substring = true))
         see("Night Trains team")
@@ -253,7 +253,8 @@ class JourneyTest {
         tap(hasText("Stop 30"))
         // The list that it leaves has the same words and button.
         val onItsPage = hasAnyAncestor(hasTestTag("episode"))
-        see(hasText("Notes for stop 30. Read more.") and onItsPage)
+        // Lists show only the start of its notes, and the end comes from the feed.
+        see(hasText("The train was late. Read more.", substring = true) and onItsPage)
         tap(hasContentDescription("Play Stop 30", substring = true) and onItsPage)
         see(hasContentDescription("Pause Stop 30", substring = true))
 

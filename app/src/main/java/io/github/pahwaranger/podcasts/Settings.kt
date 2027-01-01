@@ -88,6 +88,9 @@ class Settings(private val store: SharedPreferences) {
         return off
     }
 
+    /** Whether the notes that older versions stored for every episode are gone. */
+    val oldNotesDropped = flag("old_notes_dropped", false)
+
     private fun flag(key: String, default: Boolean) =
         Setting(store.getBoolean(key, default)) { store.edit { putBoolean(key, it) } }
 

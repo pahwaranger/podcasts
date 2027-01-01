@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,10 +36,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.SUMMARY_LENGTH
 import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
@@ -166,7 +169,8 @@ private fun NewEpisodes(show: Show, downloadAll: Boolean, onDownload: (Boolean) 
 
 @Composable
 fun EpisodeScreen(
-    page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onShow: (String) -> Unit, onPlayFrom: (Long) -> Unit,
+    page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onRetry: () -> Unit, onShow: (String) -> Unit,
+    onPlayFrom: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         BackBar("", onBack)
@@ -194,8 +198,34 @@ fun EpisodeScreen(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
-                Notes(episode.notes, episode.durationMs, onPlayFrom)
+                when (val notes = page.notes) {
+                    is Load.Done -> if (notes.value != null) Notes(notes.value, episode.durationMs, onPlayFrom) else {
+                        StartOfNotes(episode.summary)
+                        Text(stringResource(R.string.notes_gone), Modifier.padding(top = 16.dp), muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Load.Loading -> {
+                        StartOfNotes(episode.summary)
+                        Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    }
+                    Load.Failed -> {
+                        StartOfNotes(episode.summary)
+                        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                stringResource(R.string.notes_failed), Modifier.padding(bottom = 12.dp), muted,
+                                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+                            )
+                            EmptyAction(R.drawable.ic_replay, stringResource(R.string.try_again), main = false, onClick = onRetry)
+                        }
+                    }
+                }
             }
         }
     }
 }
+
+/** What is stored of every episode's notes. */
+@Composable
+private fun StartOfNotes(summary: String) = Text(
+    if (summary.length < SUMMARY_LENGTH) summary else "$summary…", Modifier.padding(top = 14.dp),
+    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp),
+)

@@ -465,6 +465,7 @@ fun PodcastsRoot(
                         episodes,
                         now = minute,
                         onBack = { navigation.popBackStack() },
+                        onRetry = episode::loadNotes,
                         onShow = openShow,
                         onPlayFrom = { model.playFrom(id, it) },
                     )
