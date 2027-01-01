@@ -154,18 +154,21 @@ class PodcastRepository(
     private fun ParsedFeed.toShow(feedUrl: String) =
         Show(feedUrl = feedUrl, title = title, author = author, description = description, imageUrl = imageUrl)
 
-    private fun ParsedFeed.toEpisodes(feedUrl: HttpUrl) = episodes.map {
-        Episode(
-            showId = 0,
-            guid = it.guid,
-            title = it.title,
-            notes = it.notes,
-            summary = plainText(it.notes).take(300),
-            audioUrl = feedUrl.signInTo(it.audioUrl),
-            publishedAt = it.publishedAt,
-            durationMs = it.durationMs,
-            imageUrl = it.imageUrl,
-        )
+    /** Not on the main thread, because some shows have thousands of episodes and the screen would stand still. */
+    private suspend fun ParsedFeed.toEpisodes(feedUrl: HttpUrl) = withContext(Dispatchers.Default) {
+        episodes.map {
+            Episode(
+                showId = 0,
+                guid = it.guid,
+                title = it.title,
+                notes = it.notes,
+                summary = plainText(it.notes).take(300),
+                audioUrl = feedUrl.signInTo(it.audioUrl),
+                publishedAt = it.publishedAt,
+                durationMs = it.durationMs,
+                imageUrl = it.imageUrl,
+            )
+        }
     }
 }
 

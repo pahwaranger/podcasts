@@ -7,10 +7,18 @@ import io.github.pahwaranger.podcasts.SampleFeeds
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.directory.FoundEpisode
 import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.feed.plainText
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.system.measureNanoTime
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +70,36 @@ class PodcastRepositoryTest {
         assertEquals(listOf("C", "A"), home().map { it.episode.title })
         val kept = home().last().episode
         assertEquals(listOf(a, 42_000L, 500_000L, "Fixed notes"), listOf(kept.id, kept.positionMs, kept.durationMs, kept.summary))
+    }
+
+    /** The screen calls it from the main thread, which has an animation to draw in the meantime. */
+    @Test fun `refreshing a long feed leaves the thread that asks for it free`() {
+        val notes = "&lt;p&gt;A line of the notes, with a &lt;b&gt;word&lt;/b&gt; in bold.&lt;/p&gt;".repeat(100)
+        val link = feeds.host("Night Trains", *Array(1_000) { SampleEpisode("$it", 2_000L - it, notes) })
+        val html = notes.replace("&lt;", "<").replace("&gt;", ">")
+        val work = measureNanoTime { repeat(1_000) { plainText(html) } }
+
+        var busy = 0L
+        val executor = Executors.newSingleThreadExecutor()
+        val caller = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = executor.execute { busy += measureNanoTime(block::run) }
+        }
+        runBlocking(caller) {
+            repository.subscribe(link)
+            repository.refreshAll()
+        }
+        executor.shutdown()
+        executor.awaitTermination(10, TimeUnit.SECONDS)
+        assertTrue("Busy for ${busy / 1_000_000} ms, and the notes alone take ${work / 1_000_000} ms", busy < work / 2)
+    }
+
+    /** Anything that is written makes every list on the screen load again. */
+    @Test fun `a show that hasn't changed isn't written again`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9)))
+        val show = dao.allShows().single()
+        assertEquals(0, dao.updateShow(show.id, show.title, show.author, show.description, show.imageUrl))
+        assertEquals(1, dao.updateShow(show.id, show.title, show.author, show.description, "https://example.com/new.png"))
+        assertEquals("https://example.com/new.png", dao.allShows().single().imageUrl)
     }
 
     @Test fun `episodes that leave the feed stay in the app`() = runTest {

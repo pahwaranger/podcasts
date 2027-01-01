@@ -359,9 +359,15 @@ interface PodcastDao {
 
     @Insert suspend fun insertShow(show: Show): Long
 
-    /** Leaves [Show.subscribed] alone, since you may have changed it while the feed was loading. */
-    @Query("UPDATE shows SET title = :title, author = :author, description = :description, imageUrl = :imageUrl WHERE id = :id")
-    suspend fun updateShow(id: Long, title: String, author: String, description: String, imageUrl: String?)
+    /**
+     * Leaves [Show.subscribed] alone, since you may have changed it while the feed was loading. Writes nothing if nothing
+     * is new, because every list with shows loads again after a write. Returns how many shows changed.
+     */
+    @Query(
+        "UPDATE shows SET title = :title, author = :author, description = :description, imageUrl = :imageUrl WHERE id = :id " +
+            "AND (title != :title OR author != :author OR description != :description OR imageUrl IS NOT :imageUrl)",
+    )
+    suspend fun updateShow(id: Long, title: String, author: String, description: String, imageUrl: String?): Int
 
     @Insert suspend fun insertEpisodes(episodes: List<Episode>): List<Long>
 
