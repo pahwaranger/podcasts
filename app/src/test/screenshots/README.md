@@ -78,6 +78,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Refreshed, with something new](home-refreshed.png) | ![Refreshed, nothing new, dark](home-refreshed-nothing-new-dark.png) | ![Refreshed, large text](home-refreshed-large-text.png) | ![A refresh that failed](home-refresh-failed.png) |
 
+| One show that couldn’t be updated | Two | Many |
+| --- | --- | --- |
+| ![One show that couldn’t be updated](home-refresh-failed-one.png) | ![Two shows that couldn’t be updated](home-refresh-failed-two.png) | ![Many shows that couldn’t be updated](home-refresh-failed-many.png) |
+
 | Home, two episodes played | Everything completed |
 | --- | --- |
 | ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |
