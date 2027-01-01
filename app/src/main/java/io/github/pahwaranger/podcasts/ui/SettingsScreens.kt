@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -49,7 +50,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -64,6 +69,7 @@ import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.Storage
 import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.update.UpdateState
@@ -74,7 +80,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -100,7 +106,7 @@ fun SettingsScreen(
             }
             Section(R.string.downloads)
             SettingRow(
-                stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
+                stringResource(R.string.downloaded_episodes), downloadedLabel(downloaded, downloadedBytes, storage),
                 Modifier.clickable(onClick = onDownloads),
             )
             val on = shows.count { it.autoDownload }
@@ -147,6 +153,22 @@ fun SettingsScreen(
                 Modifier.clickable { context.openLink(Updater.RELEASE_NOTES.toUri()) },
             )
             DatabaseSize(databaseSize)
+        }
+    }
+}
+
+/** How many downloads there are, the space they take up and what is left, which is red when there is little. */
+@Composable
+private fun downloadedLabel(count: Int, bytes: Long, storage: Storage?): AnnotatedString {
+    val context = LocalContext.current
+    return buildAnnotatedString {
+        append(pluralStringResource(R.plurals.episodes, count, count))
+        if (bytes > 0) append(DOT + Formatter.formatShortFileSize(context, bytes))
+        if (storage != null) {
+            append(DOT)
+            withStyle(SpanStyle(color = if (storage.nearlyFull) MaterialTheme.colorScheme.error else Color.Unspecified)) {
+                append(stringResource(R.string.free_on_phone, Formatter.formatShortFileSize(context, storage.free)))
+            }
         }
     }
 }
@@ -273,6 +295,12 @@ fun AutoDownloadingScreen(
 @Composable
 private fun SettingRow(
     title: String, detail: String, modifier: Modifier = Modifier, margin: Dp = 24.dp,
+    before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
+) = SettingRow(title, AnnotatedString(detail), modifier, margin, before, after)
+
+@Composable
+private fun SettingRow(
+    title: String, detail: AnnotatedString, modifier: Modifier = Modifier, margin: Dp = 24.dp,
     before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
 ) {
     Row(

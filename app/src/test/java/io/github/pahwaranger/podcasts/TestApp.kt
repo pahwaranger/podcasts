@@ -47,6 +47,9 @@ import kotlinx.coroutines.runBlocking
 class TestApp : PodcastsApp() {
     /** Always the same, so that a new version doesn't change the pictures. */
     override val version = "1.0"
+    /** What the phone says about its storage. */
+    @Volatile var phoneStorage = Storage(total = 128_000_000_000, free = 41_000_000_000)
+    override fun measureStorage() = phoneStorage
     private val queries = Executors.newFixedThreadPool(4)
     public override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).setQueryExecutor(queries).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }

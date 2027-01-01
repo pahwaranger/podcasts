@@ -46,10 +46,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -69,6 +75,14 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     /** The bytes that everything in the database takes up. SQLite keeps its latest changes in files next to the main one. */
     suspend fun databaseSize() = withContext(Dispatchers.IO) {
         listOf("", "-wal", "-shm").sumOf { getDatabasePath(DATABASE + it).length() }
+    }
+
+    protected open fun measureStorage(): Storage? = Storage.of(this)
+
+    /** Looks again every few seconds while a screen shows it, because removed audio goes only once it's too late to undo. */
+    val storage: StateFlow<Storage?> by lazy {
+        flow { while (true) { emit(measureStorage()); delay(3_000) } }
+            .flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), null)
     }
 
     val dao by lazy { database.podcasts() }

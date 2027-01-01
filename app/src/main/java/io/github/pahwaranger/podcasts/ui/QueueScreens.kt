@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.Storage
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadRow
 import io.github.pahwaranger.podcasts.data.DownloadState
@@ -410,6 +412,7 @@ private fun List<Long>.moved(from: Int, to: Int) = toMutableList().apply { add(t
 fun DownloadsScreen(
     downloads: List<DownloadRow>?,
     sizes: Map<Long, Long>,
+    storage: Storage?,
     actions: EpisodeActions,
     onBack: () -> Unit,
     onRemove: (RemoveDownloads) -> Unit,
@@ -430,6 +433,13 @@ fun DownloadsScreen(
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize().testTag("downloads")) {
+            // Always there, or the list would stay where it is and leave the bar out of sight above.
+            item(key = "storage") {
+                if (storage != null) {
+                    StorageBar(storage, sizes.values.sum(), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
             items(downloads, key = { it.download.episodeId }) { (row, download) ->
                 val id = row.episode.id
                 DownloadedRow(row, download, sizes[id], actions.status(id), { onEpisode(id) }, { onRemoveOne(id) }, Modifier.animateItem())

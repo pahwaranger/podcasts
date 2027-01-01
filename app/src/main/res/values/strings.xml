@@ -160,6 +160,9 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
+    <string name="free_on_phone">%1$s free on this phone</string>
+    <string name="storage_other">Everything else</string>
+    <string name="storage_free">Free</string>
     <string name="downloads_empty_title">No downloads</string>
     <string name="downloads_empty_body">Downloaded episodes play without a connection.</string>
     <string name="remove_all">Remove all</string>
