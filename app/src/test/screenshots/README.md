@@ -70,6 +70,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Swipe right, dark](home-swipe-right-dark.png) | ![Swipe left, compact](home-swipe-left-compact.png) |
 
+| Pulling down to refresh | Refreshing | Refreshing, dark |
+| --- | --- | --- |
+| ![Pulling down to refresh](home-pull.png) | ![Refreshing](home-refreshing.png) | ![Refreshing, dark](home-refreshing-dark.png) |
+
 | Home, two episodes played | Everything completed |
 | --- | --- |
 | ![Home, two episodes played](home-completed.png) | ![Everything completed](home-all-completed.png) |

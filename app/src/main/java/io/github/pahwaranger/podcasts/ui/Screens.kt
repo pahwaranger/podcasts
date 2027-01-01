@@ -20,14 +20,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Show
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     version: String,
@@ -76,7 +73,7 @@ fun HomeScreen(
             NoSubscriptions(onFind, onImport, onAdd)
             return@Column
         }
-        PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
+        RefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
                 item(key = "shows") { Carousel(home.shows, actions.compact, onMore, onShow) }
                 if (home.episodes.isNotEmpty()) item(key = "inbox") { InboxHeading(actions.compact, onClear) }

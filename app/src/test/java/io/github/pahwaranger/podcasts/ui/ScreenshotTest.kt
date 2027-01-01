@@ -520,6 +520,29 @@ class ScreenshotTest {
         repeat(10) { moveBy(Offset(by.dp.toPx() / 10, 0f)) }
     }
 
+    /** Before letting go refreshes, with the app's icon half drawn. */
+    @Test fun homePull() { subscribe(); shoot("home-pull", waitFor = "Subscriptions") { pull(58) } }
+
+    /** Partway through the animation, with the outer ring opening. */
+    @Test fun homeRefreshing() { subscribe(); shoot("home-refreshing", waitFor = "Subscriptions") { refreshing() } }
+
+    @Test fun homeRefreshingDark() { subscribe(); shoot("home-refreshing-dark", dark = true, waitFor = "Subscriptions") { refreshing() } }
+
+    /** Leaves the finger on the list once the circle has come down [by] this many dp. */
+    private fun pull(by: Int) = compose.onNode(hasTestTag("feed")).performTouchInput {
+        down(topCenter + Offset(0f, 10f))
+        moveBy(Offset(0f, viewConfiguration.touchSlop))
+        // The circle moves half as far as the finger.
+        repeat(10) { moveBy(Offset(0f, by.dp.toPx() / 5)) }
+    }
+
+    private fun refreshing() {
+        compose.mainClock.autoAdvance = false
+        model.refreshing.value = true
+        // Whole at first, and then for most of a round.
+        compose.mainClock.advanceTimeBy(1_230)
+    }
+
     @Test fun homeAllCompleted() {
         subscribe()
         markPlayed("")

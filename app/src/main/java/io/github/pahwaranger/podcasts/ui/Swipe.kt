@@ -146,7 +146,7 @@ fun SwipeRow(queued: Boolean, onQueue: () -> Unit, onRemove: () -> Unit, modifie
 private class Stroke(val x: Float, val y: Float, val length: Float, val angle: Float = 0f)
 
 /** How far a part of the drawing is that runs from [start] to [end] of the whole. */
-private fun part(drawn: Float, start: Float, end: Float) = FastOutSlowInEasing.transform(((drawn - start) / (end - start)).coerceIn(0f, 1f))
+internal fun part(drawn: Float, start: Float, end: Float) = FastOutSlowInEasing.transform(((drawn - start) / (end - start)).coerceIn(0f, 1f))
 
 /** The lines of a queue, one after the other from the left. */
 private fun lines(drawn: Float) = listOf(280f to part(drawn, .05f, .4f), 440f to part(drawn, .15f, .5f)).map { (y, on) -> Stroke(130 + 220 * on, y, 440 * on) } +
