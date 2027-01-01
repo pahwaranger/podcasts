@@ -510,6 +510,9 @@ class PodcastsViewModel(
         if (state.episodeId == episodeId && state.playing) playback.pause() else playback.play(episodeId)
     }
 
+    /** Plays an episode from a place in it, whatever was playing. */
+    fun playFrom(episodeId: Long, positionMs: Long) = playback.play(episodeId, positionMs)
+
     fun skipBack() = skip(-settings.skipBackSeconds.value)
 
     fun skipForward() = skip(settings.skipForwardSeconds.value)

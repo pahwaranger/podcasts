@@ -77,8 +77,9 @@ class FakeKeepJobs : KeepJobs {
 
 class SilentPlayback : Playback {
     override val state = MutableStateFlow(PlaybackState())
-    override fun play(episodeId: Long) {
+    override fun play(episodeId: Long, fromMs: Long?) {
         state.value = if (state.value.episodeId == episodeId) state.value.copy(playing = true) else PlaybackState(episodeId, true, durationMs = 3_600_000)
+        if (fromMs != null) seekTo(episodeId, fromMs)
     }
     override fun pause() { state.value = state.value.copy(playing = false) }
     override fun seekTo(episodeId: Long, positionMs: Long) { state.value = state.value.copy(positionMs = positionMs) }

@@ -7,7 +7,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,16 +34,18 @@ import io.github.pahwaranger.podcasts.feed.ITEM_CONTINUES
 import io.github.pahwaranger.podcasts.feed.NUMBERED_ITEM
 import io.github.pahwaranger.podcasts.feed.PARAGRAPH_GAP
 import io.github.pahwaranger.podcasts.feed.notesHtml
+import io.github.pahwaranger.podcasts.feed.timestampsIn
 
-/** Show notes with their paragraphs, headings, lists and links. */
+/** Show notes with their paragraphs, headings, lists and links. Their timestamps call [onPlayFrom]. */
 @Composable
-internal fun Notes(notes: String) {
+internal fun Notes(notes: String, lengthMs: Long?, onPlayFrom: (Long) -> Unit) {
+    val playFrom by rememberUpdatedState(onPlayFrom)
     val context = LocalContext.current
     val link = MaterialTheme.colorScheme.primary
     val style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val text = remember(notes, link, style, density) {
+    val text = remember(notes, lengthMs, link, style, density) {
         AnnotatedString.fromHtml(notesHtml(notes), TextLinkStyles(SpanStyle(color = link))) { clicked ->
             val uri = (clicked as? LinkAnnotation.Url)?.url?.toUri()
             // Notes are written by strangers, so they may only open web pages and mail.
@@ -53,8 +57,23 @@ internal fun Notes(notes: String) {
                 }
             }
         }.laidOut { number -> measurer.measure(number, style).size.width / with(density) { style.fontSize.toPx() } }
+            .withTimestamps(lengthMs, TextLinkStyles(SpanStyle(color = link))) { playFrom(it) }
     }
     SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = style) }
+}
+
+/** Makes timestamps tappable, except where the author already put a link. */
+private fun AnnotatedString.withTimestamps(lengthMs: Long?, styles: TextLinkStyles, onTap: (Long) -> Unit): AnnotatedString {
+    val source = this
+    return buildAnnotatedString {
+        append(source)
+        timestampsIn(source.text, lengthMs).forEach { (range, ms) ->
+            val end = range.last + 1
+            if (!source.hasLinkAnnotations(range.first, end)) {
+                addLink(LinkAnnotation.Clickable("timestamp", styles) { onTap(ms) }, range.first, end)
+            }
+        }
+    }
 }
 
 private val gapStyle = ParagraphStyle(

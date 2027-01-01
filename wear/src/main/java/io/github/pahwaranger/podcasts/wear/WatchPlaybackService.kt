@@ -137,7 +137,7 @@ class WatchPlaybackService : MediaSessionService() {
         override fun onSetMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>, startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaItemsWithStartPosition> = scope.future { startAt(mediaItems.first().mediaId.toLong()) }
+        ): ListenableFuture<MediaItemsWithStartPosition> = scope.future { startAt(mediaItems.first().mediaId.toLong(), startPositionMs) }
 
         /** Play pressed on headphones or in the media controls after the app was closed. */
         override fun onPlaybackResumption(
@@ -148,8 +148,10 @@ class WatchPlaybackService : MediaSessionService() {
             startAt(requireNotNull(last) { "Nothing to resume" })
         }
 
-        private fun startAt(id: Long) =
-            MediaItemsWithStartPosition(listOf(requireNotNull(item(id)) { "No such episode" }), 0, model.placeOf(id))
+        /** Starts where you left off, unless a place was asked for. */
+        private fun startAt(id: Long, askedMs: Long = C.TIME_UNSET) = MediaItemsWithStartPosition(
+            listOf(requireNotNull(item(id)) { "No such episode" }), 0, if (askedMs == C.TIME_UNSET) model.placeOf(id) else askedMs,
+        )
     }
 
     /** Plays the saved copy if there is one, and otherwise streams. */

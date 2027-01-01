@@ -28,6 +28,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -688,6 +689,34 @@ class JourneyTest {
         waitFor("10 seconds to be repeated") { elapsed() in stopped - 11..stopped - 9 }
         tap(inPlayer("Play"))
         waitFor("the audio to carry on") { elapsed() in stopped - 8..stopped + 60 }
+        tap(inPlayer("Pause"))
+        see(inPlayer("Play"))
+    }
+
+    @Test fun journey2_playFromATimestamp() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3, "(5:00) The border")))
+        fun tapTimestamp(line: String) {
+            see(line)
+            compose.onNode(hasText(line)).performFirstLinkClick()
+        }
+
+        // An episode that isn't in the player yet.
+        tap(hasText("Lisbon"))
+        tapTimestamp("(5:00) The border")
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        waitFor("the audio to start at five minutes") { elapsed() in 300..360 }
+        tap(inPlayer("Forward 30 seconds"))
+        waitFor("30 seconds to be skipped") { elapsed() >= 330 }
+        tap(inPlayer("Pause"))
+        see(inPlayer("Play"))
+        val stopped = elapsed()
+
+        // The one that is in it, paused further on.
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("player")))
+        tapTimestamp("(5:00) The border")
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        see(inPlayer("Pause"))
+        waitFor("the audio to go back to five minutes") { elapsed() in 300 until stopped }
         tap(inPlayer("Pause"))
         see(inPlayer("Play"))
     }

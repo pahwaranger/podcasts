@@ -39,6 +39,20 @@ fun parseFeedDuration(text: String): Long? {
     return (seconds * 1000).toLong().takeIf { it > 0 }
 }
 
+/** Leaves out what can only be a time of day, such as "7:30 pm" and "19:00 GMT". */
+private val timestampInText = Regex(
+    """(?<![\d:/.,])(?:(\d{1,2}):([0-5]\d)|(\d{1,3})):([0-5]\d)(?![\d:])(?![\s\u00A0]*(?:(?i:[ap]\.?m)|GMT|UTC|[ECMP][SD]?T)\b)""",
+)
+
+/** A place in the audio that a text mentions, as in "(32:55) The storm", and where in the text that is. */
+data class Timestamp(val range: IntRange, val ms: Long)
+
+/** Finds the timestamps in a description. One past the end of the episode, if its length is known, is something else. */
+fun timestampsIn(text: String, lengthMs: Long?): List<Timestamp> = timestampInText.findAll(text).mapNotNull { match ->
+    val ms = parseFeedDuration(match.value) ?: 0
+    Timestamp(match.range, ms).takeIf { lengthMs == null || ms < lengthMs }
+}.toList()
+
 private val blocks = Regex("""<\s*(?:br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val hidden = Regex("""<(script|style)\b.*?</\1\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val tags = Regex("""<[/!a-zA-Z][^>]*>""")

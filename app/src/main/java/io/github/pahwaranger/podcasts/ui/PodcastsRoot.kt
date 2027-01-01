@@ -466,6 +466,7 @@ fun PodcastsRoot(
                         now = minute,
                         onBack = { navigation.popBackStack() },
                         onShow = openShow,
+                        onPlayFrom = { model.playFrom(id, it) },
                     )
                 }
             }

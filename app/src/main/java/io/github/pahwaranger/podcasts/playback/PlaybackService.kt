@@ -466,7 +466,7 @@ class PlaybackService : MediaLibraryService() {
             else asked?.mediaId?.toLongOrNull()?.let { app.dao.episode(it).first() }
             requireNotNull(found) { "No such episode" }
             if (player.onSpeaker) findCopy(found)
-            startAt(found)
+            startAt(found, startPositionMs)
         }
 
         /** Play pressed on headphones or the system's media card after the app was closed. */
@@ -476,9 +476,11 @@ class PlaybackService : MediaLibraryService() {
             startAt(requireNotNull(app.dao.lastPlayed().first()) { "Nothing to resume" })
         }
 
-        private fun startAt(row: EpisodeWithShow): MediaItemsWithStartPosition {
+        /** Starts where you left off, unless a place was asked for. */
+        private fun startAt(row: EpisodeWithShow, askedMs: Long = C.TIME_UNSET): MediaItemsWithStartPosition {
             app.progress.open(row.episode.id)
-            return MediaItemsWithStartPosition(listOf(row.toMediaItem()), 0, row.episode.positionMs)
+            val place = if (askedMs == C.TIME_UNSET) row.episode.positionMs else askedMs
+            return MediaItemsWithStartPosition(listOf(row.toMediaItem()), 0, place)
         }
     }
 
