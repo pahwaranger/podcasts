@@ -196,6 +196,12 @@ class ScreenshotTest {
 
     @Test fun episodeTimestamps() { notes = timestampNotes; subscribe(); shoot("episode-timestamps", waitFor = "Subscriptions") { openEpisode() } }
 
+    /** It isn't on Home, so its notes aren't stored, and its feed can't be reached. */
+    @Test fun episodeWithoutConnection() {
+        subscribe()
+        shoot("episode-offline", waitFor = "Subscriptions") { openShow(); click("Forty words for fog"); await("Try again") }
+    }
+
     @Test fun episodePageDark() { subscribe(); shoot("episode-dark", dark = true, waitFor = "Subscriptions") { openEpisode() } }
 
     @Test fun importOffer() = shoot("import", waitFor = "Find shows") {

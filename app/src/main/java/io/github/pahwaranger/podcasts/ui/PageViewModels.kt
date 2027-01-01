@@ -29,10 +29,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -164,19 +164,36 @@ class ShowViewModel(
     }
 }
 
-data class EpisodePage(val row: EpisodeWithShow, val author: String)
+/** The [notes] are null if they aren't stored and the feed no longer has them. */
+data class EpisodePage(val row: EpisodeWithShow, val author: String, val notes: Load<String?>)
 
-class EpisodeViewModel(id: Long, dao: PodcastDao) : ViewModel() {
+class EpisodeViewModel(private val id: Long, private val dao: PodcastDao, private val repository: PodcastRepository) : ViewModel() {
+    /** What the page shows if the episode is stored without its notes, or loses them while it is open. */
+    private val notes = MutableStateFlow<Load<String?>>(Load.Loading)
+
     /** Done with null means that the episode is no longer stored. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val page: StateFlow<Load<EpisodePage?>> = dao.episode(id).flatMapLatest { row ->
         if (row == null) flowOf(Load.Done(null))
-        else dao.show(row.episode.showId).map { Load.Done(EpisodePage(row, it?.author.orEmpty())) }
+        else combine(dao.show(row.episode.showId), notes) { show, loaded ->
+            Load.Done(EpisodePage(row, show?.author.orEmpty(), if (row.episode.lacksNotes) loaded else Load.Done(row.episode.notes)))
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+
+    init { loadNotes() }
+
+    fun loadNotes() {
+        notes.value = Load.Loading
+        viewModelScope.launch {
+            val row = dao.episode(id).first() ?: return@launch
+            notes.value = if (!row.episode.lacksNotes) Load.Done(row.episode.notes)
+            else try { Load.Done(repository.loadNotes(row)) } catch (_: IOException) { Load.Failed }
+        }
+    }
 
     companion object {
         fun factory(id: Long) = viewModelFactory {
-            initializer { EpisodeViewModel(id, (this[APPLICATION_KEY] as PodcastsApp).dao) }
+            initializer { (this[APPLICATION_KEY] as PodcastsApp).run { EpisodeViewModel(id, dao, repository) } }
         }
     }
 }

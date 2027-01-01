@@ -1,5 +1,6 @@
 package io.github.pahwaranger.podcasts.data
 
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.SampleEpisode
@@ -7,10 +8,20 @@ import io.github.pahwaranger.podcasts.SampleFeeds
 import io.github.pahwaranger.podcasts.TestApp
 import io.github.pahwaranger.podcasts.directory.FoundEpisode
 import io.github.pahwaranger.podcasts.feed.ListedShow
+import io.github.pahwaranger.podcasts.feed.plainText
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.system.measureNanoTime
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +73,36 @@ class PodcastRepositoryTest {
         assertEquals(listOf("C", "A"), home().map { it.episode.title })
         val kept = home().last().episode
         assertEquals(listOf(a, 42_000L, 500_000L, "Fixed notes"), listOf(kept.id, kept.positionMs, kept.durationMs, kept.summary))
+    }
+
+    /** The screen calls it from the main thread, which has an animation to draw in the meantime. */
+    @Test fun `refreshing a long feed leaves the thread that asks for it free`() {
+        val notes = "&lt;p&gt;A line of the notes, with a &lt;b&gt;word&lt;/b&gt; in bold.&lt;/p&gt;".repeat(100)
+        val link = feeds.host("Night Trains", *Array(1_000) { SampleEpisode("$it", 2_000L - it, notes) })
+        val html = notes.replace("&lt;", "<").replace("&gt;", ">")
+        val work = measureNanoTime { repeat(1_000) { plainText(html) } }
+
+        var busy = 0L
+        val executor = Executors.newSingleThreadExecutor()
+        val caller = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = executor.execute { busy += measureNanoTime(block::run) }
+        }
+        runBlocking(caller) {
+            repository.subscribe(link)
+            repository.refreshAll()
+        }
+        executor.shutdown()
+        executor.awaitTermination(10, TimeUnit.SECONDS)
+        assertTrue("Busy for ${busy / 1_000_000} ms, and the notes alone take ${work / 1_000_000} ms", busy < work / 2)
+    }
+
+    /** Anything that is written makes every list on the screen load again. */
+    @Test fun `a show that hasn't changed isn't written again`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9)))
+        val show = dao.allShows().single()
+        assertEquals(0, dao.updateShow(show.id, show.title, show.author, show.description, show.imageUrl))
+        assertEquals(1, dao.updateShow(show.id, show.title, show.author, show.description, "https://example.com/new.png"))
+        assertEquals("https://example.com/new.png", dao.allShows().single().imageUrl)
     }
 
     @Test fun `episodes that leave the feed stay in the app`() = runTest {
@@ -253,6 +294,74 @@ class PodcastRepositoryTest {
         assertEquals("a.png", cover(found("A", "a.png")))
         assertEquals("Keeps the one it has", "a.png", cover(found("A", "other.png")))
         assertNull("The show's cover isn't known", cover(found("B", "b.png").copy(showImageUrl = null)))
+    }
+
+    private suspend fun notes() = dao.storedShows().flatMap { dao.episodesOf(it.id) }.associate { it.title to it.notes }
+
+    private suspend fun row(title: String) =
+        dao.episode(dao.storedShows().flatMap { dao.episodesOf(it.id) }.single { it.title == title }.id).first()!!
+
+    private fun days(vararg ages: Pair<String, Int>) = ages.map { (title, age) -> SampleEpisode(title, age * 24L) }.toTypedArray()
+
+    @Test fun `stores the full notes only of what is on Home or downloaded, and loads the rest`() = runTest {
+        val episodes = days("A" to 1, "B" to 2, "C" to 3, "D" to 4, "E" to 5)
+        repository.subscribe(feeds.host("Night Trains", *episodes))
+        assertEquals(mapOf("A" to "Notes for A", "B" to "Notes for B", "C" to "Notes for C", "D" to "", "E" to ""), notes())
+        assertEquals("Notes for D", row("D").episode.summary)
+        assertEquals("Notes for D", repository.loadNotes(row("D")))
+
+        dao.saveDownloads(listOf(Download(row("E").episode.id, addedAt = 1)))
+        repository.keepNotes(row("E").episode.id)
+        assertEquals("Notes for E", notes()["E"])
+        app.progress.finish(row("A").episode.id)
+        repository.refreshAll()
+        assertEquals(mapOf("A" to "", "B" to "Notes for B", "C" to "Notes for C", "D" to "", "E" to "Notes for E"), notes())
+    }
+
+    @Test fun `keeps the notes of episodes that left their feed, and of those that may be next`() = runTest {
+        val feed = days("A" to 1, "B" to 2, "C" to 3, "New" to 100, "Leaving" to 180, "Gone" to 200)
+        repository.subscribe(feeds.host("Night Trains", *feed))
+        dao.setNotes(row("Gone").episode.id, "Notes for Gone")
+        feeds.host("Night Trains", *feed.dropLast(1).toTypedArray())
+        repository.refreshAll()
+        assertEquals(listOf("", "Notes for Leaving", "Notes for Gone"), listOf("New", "Leaving", "Gone").map { notes()[it] })
+    }
+
+    @Test fun `says whether the feed no longer has the notes or can't be reached`() = runTest {
+        repository.subscribe(feeds.host("Night Trains", *days("A" to 1, "B" to 2, "C" to 3, "D" to 4)))
+        val d = row("D")
+        // Another app start, which remembers nothing of the feed.
+        val later = PodcastRepository(dao, OkHttpClient())
+        feeds.host("Night Trains", *days("A" to 1))
+        assertNull(later.loadNotes(d))
+        assertTrue(runCatching { later.loadNotes(d.copy(showFeedUrl = feeds.link("/missing.xml"))) }.exceptionOrNull() is IOException)
+        later.keepNotes(d.episode.id)
+        assertEquals("", notes()["D"])
+    }
+
+    @Test fun `opening a found episode stores its full notes`() = runTest {
+        val link = feeds.host("Night Trains", *days("A" to 1, "B" to 2))
+        repository.open(FoundEpisode(link, "A", "A", "Short", "https://example.com/A.mp3", 5, null, "Night Trains", null))
+        assertEquals(mapOf("A" to "Notes for A", "B" to ""), notes())
+    }
+
+    @Test fun `removing the notes that older versions stored makes the database smaller`() = runTest {
+        val database = Room.databaseBuilder(app, PodcastDatabase::class.java, "large.db").build()
+        val dao = database.podcasts()
+        val long = "word ".repeat(1_000)
+        val episodes = (1..400).map { SampleEpisode("$it", it * 24L, long) }.toTypedArray()
+        val link = feeds.host("Night Trains", *episodes)
+        val show = dao.insertShow(Show(feedUrl = link, title = "Night Trains", author = "", description = "", imageUrl = null))
+        dao.insertEpisodes(episodes.map { Episode(0, show, it.title, it.title, long, long.take(SUMMARY_LENGTH), "", 1, null, inInbox = false) })
+        database.shrink()
+        fun size() = listOf("", "-wal").sumOf { app.getDatabasePath("large.db$it").length() }
+        val before = size()
+        assertTrue("$before", before > 2_000_000)
+
+        assertTrue(PodcastRepository(dao, OkHttpClient()).dropOldNotes())
+        database.shrink()
+        assertTrue("${size()}", size() < before / 5)
+        database.close()
     }
 
     @Test fun `accepts links the way people paste them`() {
