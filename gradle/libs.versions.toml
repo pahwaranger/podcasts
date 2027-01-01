@@ -26,6 +26,7 @@ wearCompose = "1.7.2"
 tiles = "1.6.2"
 protolayout = "1.4.2"
 wearable = "20.0.1"
+complications = "1.3.0"
 
 [libraries]
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
@@ -59,6 +60,9 @@ wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation",
 wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "tiles" }
 wear-tiles-renderer = { module = "androidx.wear.tiles:tiles-renderer", version.ref = "tiles" }
 wear-protolayout-material3 = { module = "androidx.wear.protolayout:protolayout-material3", version.ref = "protolayout" }
+wear-complications = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "complications" }
+wear-complications-rendering = { module = "androidx.wear.watchface:watchface-complications-rendering", version = "1.3.0-alpha07" }
+wear-expression-pipeline = { module = "androidx.wear.protolayout:protolayout-expression-pipeline", version.ref = "protolayout" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
 androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTest" }
