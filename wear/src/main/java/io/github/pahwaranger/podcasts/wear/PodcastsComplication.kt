@@ -45,8 +45,8 @@ data class ComplicationContent(val queued: Int, val title: String?, val progress
 }
 
 /**
- * The whole queue: the episode in the player, which leaves it when it is finished, and the ones that come next. The tile and the
- * home screen show that episode by itself, so they only count the rest.
+ * What the queue screen lists: the episode in the player, which leaves it when it is finished, and the ones that come next.
+ * The watch face, the tile and the home screen all show this number, as the phone's Queue tab does.
  */
 fun queueCount(now: Now?, library: Library?) = library?.queue.orEmpty().map { it.id }.plus(listOfNotNull(now?.episode?.id)).distinct().size
 
