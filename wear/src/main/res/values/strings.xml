@@ -88,8 +88,8 @@
     </plurals>
 
     <string name="tile_description">Carry on with your podcast</string>
-    <string name="tile_queue">Queue · %d</string>
-    <string name="complication_queue">%d in queue</string>
+    <string name="tile_queue">Queue · %s</string>
+    <string name="complication_queue">%s in queue</string>
     <string name="complication_news">something new</string>
     <string name="complication_preview">Your episode</string>
 </resources>

@@ -86,9 +86,10 @@ show their own, which control the phone app's `PlaybackService` through the watc
 They only find each other if both have the same app id and are signed with the same key, so both use
 the key described above. The watch app has a version of its own, which goes up only when the watch app changes.
 
-`PodcastsComplication` puts Podcasts on the watch face: how many episodes are in the queue, how far the one is that plays, and
-a dot if the inbox has episodes or the watch app has a new version. The watch face decides how it looks, and colours the icon
-and its dot alike. It also moves the progress on by itself, so the app only speaks up when something changes.
+`PodcastsComplication` puts Podcasts on the watch face: how many episodes are in the queue, counting the one in the player, how
+far that one is while it plays, and a dot if the inbox has episodes or the watch app has a new version. The watch face decides
+how it looks, and colours the icon and its dot alike. It also moves the progress on by itself, so the app only speaks up when
+something changes.
 
 Build it with `./gradlew :wear:assembleRelease`, because a debug build is slow on a watch. A watch has no way to open an
 APK, so it is installed from a computer: turn on Developer options and Wireless debugging in the watch's settings, connect
