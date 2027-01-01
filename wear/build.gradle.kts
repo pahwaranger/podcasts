@@ -69,10 +69,13 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.wear.tiles)
     implementation(libs.wear.protolayout.material3)
+    implementation(libs.wear.complications)
     implementation(libs.play.services.wearable)
     debugImplementation(libs.compose.ui.test.manifest)
     // Draws the tile in the screenshot tests.
     debugImplementation(libs.wear.tiles.renderer)
+    // And the complication.
+    debugImplementation(libs.wear.complications.rendering)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
@@ -83,4 +86,6 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.okhttp.mockwebserver)
+    // Works out the complication's moving progress, as a watch face would.
+    testImplementation(libs.wear.expression.pipeline)
 }

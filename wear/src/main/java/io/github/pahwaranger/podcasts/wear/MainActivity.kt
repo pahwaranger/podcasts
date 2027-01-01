@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
-    /** What the tile was tapped for. */
+    /** What the tile or the watch face was tapped for. */
     private var tapped by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,7 +80,9 @@ class MainActivity : ComponentActivity() {
         /** The name of what to open: [QUEUE] or [PLAY]. */
         const val OPEN = "open"
         const val PLAY = "play"
-        private const val START = "start"
+
+        /** The player if something plays, and otherwise home. */
+        const val START = "start"
 
         /** Wear OS opens the app with this for what plays on the phone. */
         const val REMOTE_MEDIA = "com.google.wear.services.media.action.REMOTE_MEDIA_ACTIVITY"

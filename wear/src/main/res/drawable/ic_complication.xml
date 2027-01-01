@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shapes of the launcher icon in one colour. Watch faces give it theirs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="60"
+    android:viewportHeight="60">
+    <group android:translateX="-24" android:translateY="-23.6">
+        <path
+            android:pathData="M37.74,70.26A23,23 0,1 1,70.26 70.26M44.81,63.19A13,13 0,1 1,63.19 63.19M54,65V77"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="5.5" />
+        <path
+            android:pathData="M54,54V54.01"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="11.5" />
+    </group>
+</vector>

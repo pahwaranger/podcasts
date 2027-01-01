@@ -1,9 +1,11 @@
 package io.github.pahwaranger.podcasts.wear
 
 import android.app.Application
+import android.content.ComponentName
 import android.net.Network
 import android.os.SystemClock
 import androidx.wear.tiles.TileService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.pahwaranger.podcasts.download.AudioFiles
 import io.github.pahwaranger.podcasts.feed.SignIn
@@ -15,6 +17,7 @@ import io.github.pahwaranger.podcasts.playback.SleepTimer
 import io.github.pahwaranger.podcasts.update.AndroidInstaller
 import io.github.pahwaranger.podcasts.update.AnyConnection
 import io.github.pahwaranger.podcasts.update.Installer
+import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.Updater
 import io.github.pahwaranger.podcasts.update.Updating
 import io.github.pahwaranger.podcasts.watch.GoogleWire
@@ -65,6 +68,9 @@ open class WatchApp : Application(), Updating {
         )
     }
 
+    /** What the watch face knows of new versions. */
+    open val updates: StateFlow<UpdateState> get() = updater.state
+
     protected open fun lookForUpdates() = UpdateWorker.schedule(this)
 
     open fun lookForUpdatesNow() = updater.checkQuietly()
@@ -79,8 +85,17 @@ open class WatchApp : Application(), Updating {
             combine(model.now, model.library) { now, library -> tileOf(now, library, System.currentTimeMillis()) }.distinctUntilChanged().drop(1)
                 .collect { TileService.getUpdater(this@WatchApp).requestUpdate(PodcastsTile::class.java) }
         }
+        scope.launch {
+            val watchFace = ComplicationDataSourceUpdateRequester.create(this@WatchApp, ComponentName(this@WatchApp, PodcastsComplication::class.java))
+            combine(model.now, model.library, updates) { now, library, update ->
+                complicationOf(now, library, update.available != null, System.currentTimeMillis())
+            }.distinctUntilChanged { old, new -> old.goesOnAs(new) }.drop(1).collect { watchFace.requestUpdateAll() }
+        }
     }
 }
 
-/** Android starts the app for this when something changes on the phone, so that the watch saves the right episodes and the tile is up to date. */
+/**
+ * Android starts the app for this when something changes on the phone, so that the watch saves the right episodes, and the
+ * tile and the watch face are up to date.
+ */
 class PhoneNews : WearableListenerService()
