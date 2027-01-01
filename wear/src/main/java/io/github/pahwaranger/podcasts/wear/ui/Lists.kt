@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,7 +64,9 @@ import io.github.pahwaranger.podcasts.wear.Saving
 import io.github.pahwaranger.podcasts.wear.WatchModel
 
 @Composable
-fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, allowUpdates: Boolean, onUpdate: () -> Unit, go: (String) -> Unit) {
+fun HomeScreen(
+    model: WatchModel, version: String, saving: Saving?, update: UpdateState, allowUpdates: Boolean, onUpdate: () -> Unit, go: (String) -> Unit,
+) {
     val library by model.library.collectAsStateWithLifecycle()
     val now by model.now.collectAsStateWithLifecycle()
     val saved by model.saved.collectAsStateWithLifecycle()
@@ -71,7 +75,7 @@ fun HomeScreen(model: WatchModel, saving: Saving?, update: UpdateState, allowUpd
     if (peer != Peer.NEAR && peer != null && saved.isEmpty()) return NothingSaved()
     val queue = shownQueue(model)
     ListScreen {
-        heading(R.string.app_name)
+        heading(R.string.app_name, version)
         now?.let { item(key = "now") { NowRow(model, it) { go(PLAYER) } } }
         update.available?.let {
             item(key = "update") {
@@ -246,9 +250,20 @@ fun ListScreen(content: TransformingLazyColumnScope.() -> Unit) {
     }
 }
 
-fun TransformingLazyColumnScope.heading(text: Int) = item(key = "heading") {
+/** The [version], if any, goes in small print after the title. */
+fun TransformingLazyColumnScope.heading(text: Int, version: String? = null) = item(key = "heading") {
     val spec = rememberTransformationSpec()
-    ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) { Text(stringResource(text)) }
+    ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
+        Text(stringResource(text), Modifier.alignByBaseline())
+        if (version != null) {
+            val spoken = stringResource(R.string.version_spoken, version)
+            Text(
+                stringResource(R.string.version, version),
+                Modifier.padding(start = 6.dp).alignByBaseline().semantics { contentDescription = spoken },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

@@ -252,7 +252,7 @@ class WatchScreenshotTest {
         val time = object : TimeSource {
             @Composable override fun currentTime() = "10:10"
         }
-        compose.setContent { WatchTheme { WatchRoot(app.model, saving, app.updater, time = { TimeText(timeSource = time) }) } }
+        compose.setContent { WatchTheme { WatchRoot(app.model, app.version, saving, app.updater, time = { TimeText(timeSource = time) }) } }
         compose.waitForIdle()
         prepare()
         if (compose.mainClock.autoAdvance) compose.waitForIdle()

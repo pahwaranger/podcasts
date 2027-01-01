@@ -49,7 +49,8 @@ fun showRoute(id: Long) = "$SHOW/$id"
 /** The whole app. Swiping right goes back, as everywhere on a watch. */
 @Composable
 fun WatchRoot(
-    model: WatchModel, saving: StateFlow<Saving?>, updater: Updater, navigation: NavHostController = rememberSwipeDismissableNavController(),
+    model: WatchModel, version: String, saving: StateFlow<Saving?>, updater: Updater,
+    navigation: NavHostController = rememberSwipeDismissableNavController(),
     time: @Composable () -> Unit = { TimeText() },
 ) {
     val context = LocalContext.current
@@ -105,7 +106,7 @@ fun WatchRoot(
     }
     AppScaffold(timeText = time) {
         SwipeDismissableNavHost(navigation, HOME) {
-            composable(HOME) { HomeScreen(model, underWay, update, allowUpdates, ::update, ::go) }
+            composable(HOME) { HomeScreen(model, version, underWay, update, allowUpdates, ::update, ::go) }
             composable(PLAYER) { PlayerScreen(model, ::go) }
             composable(QUEUE) { QueueScreen(model, ::go, ::play) }
             composable(NEW) { NewEpisodesScreen(model, ::go) }

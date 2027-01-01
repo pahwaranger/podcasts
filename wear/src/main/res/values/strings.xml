@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Podcasts</string>
+    <string name="version">v%s</string>
+    <string name="version_spoken">Version %s</string>
     <string name="queue">Queue</string>
     <string name="up_next">Up next</string>
     <string name="queue_empty">Your queue is empty</string>
