@@ -157,7 +157,7 @@ private fun UpdateHint(onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Badge()
         Text(stringResource(R.string.update_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -212,6 +212,7 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
                 UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
                 else -> stringResource(R.string.update_installed, version)
             },
+            before = { Badge() },
         ) { Button(updater::update, enabled = !update.updating) { Text(stringResource(R.string.update)) } }
     } else {
         SettingRow(
