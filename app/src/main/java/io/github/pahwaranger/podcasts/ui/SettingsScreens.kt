@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,11 +59,12 @@ import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun SettingsScreen(
     settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
-    onImport: () -> Unit, onExport: () -> Unit,
+    onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
@@ -70,13 +72,17 @@ fun SettingsScreen(
     val update by updater.state.collectAsStateWithLifecycle()
     LaunchedEffect(updater) { updater.check() }
     if (update.updating) KeepScreenOn()
+    val scroll = rememberScrollState()
+    // Updates are at the very end.
+    if (showUpdate) {
+        LaunchedEffect(scroll) {
+            scroll.scrollTo(snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE })
+            onUpdateShown()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.settings))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            update.available?.let {
-                UpdateRow(it, version, update, updater::update)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Section(R.string.downloads)
             SettingRow(
                 stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
@@ -133,18 +139,6 @@ private fun KeepScreenOn() {
     }
 }
 
-/** A newer version, at the top of Settings. */
-@Composable
-private fun UpdateRow(newer: String, version: String, update: UpdateState, onUpdate: () -> Unit) = SettingRow(
-    stringResource(R.string.update_available, newer),
-    when (update.step) {
-        UpdateStep.DOWNLOADING -> stringResource(R.string.update_downloading)
-        UpdateStep.INSTALLING -> stringResource(R.string.update_installing)
-        UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
-        else -> stringResource(R.string.update_closes, version)
-    },
-) { Button(onUpdate, enabled = !update.updating) { Text(stringResource(R.string.update)) } }
-
 @Composable
 private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
     val context = LocalContext.current
@@ -173,19 +167,29 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
             },
         )
     }
-    SettingRow(
-        stringResource(R.string.installed_version, version),
-        update.available.let { newer ->
-            when {
-                update.step == UpdateStep.CHECKING -> stringResource(R.string.update_checking)
-                update.step == UpdateStep.CHECK_FAILED -> stringResource(R.string.update_check_failed)
-                newer != null -> stringResource(R.string.update_available, newer)
-                update.step == UpdateStep.CHECKED -> stringResource(R.string.update_none)
+    val newer = update.available
+    if (newer != null) {
+        SettingRow(
+            stringResource(R.string.update_available, newer),
+            when (update.step) {
+                UpdateStep.DOWNLOADING -> stringResource(R.string.update_downloading)
+                UpdateStep.INSTALLING -> stringResource(R.string.update_installing)
+                UpdateStep.INSTALL_FAILED -> stringResource(R.string.update_failed)
+                else -> stringResource(R.string.update_installed, version)
+            },
+        ) { Button(updater::update, enabled = !update.updating) { Text(stringResource(R.string.update)) } }
+    } else {
+        SettingRow(
+            stringResource(R.string.installed_version, version),
+            when (update.step) {
+                UpdateStep.CHECKING -> stringResource(R.string.update_checking)
+                UpdateStep.CHECK_FAILED -> stringResource(R.string.update_check_failed)
+                UpdateStep.CHECKED -> stringResource(R.string.update_none)
                 else -> stringResource(R.string.update_check)
-            }
-        },
-        Modifier.clickable(onClick = updater::check),
-    )
+            },
+            Modifier.clickable(onClick = updater::check),
+        )
+    }
 }
 
 @Composable

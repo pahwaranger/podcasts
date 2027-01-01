@@ -247,7 +247,11 @@ class ScreenshotTest {
     @Test fun settingsUpdate() {
         subscribe()
         newest = "1.1"
-        shoot("settings-update", waitFor = "Subscriptions") { click("Settings"); await("You have 1.0. The app closes to update.") }
+        shoot("settings-update", waitFor = "Subscriptions") {
+            click("Settings")
+            await("You have 1.0")
+            compose.onNode(hasText("Update")).performScrollTo()
+        }
     }
 
     @Test fun appUpdates() {

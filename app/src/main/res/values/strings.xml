@@ -286,7 +286,7 @@
     <string name="update_check_failed">Couldn’t check for updates. Check your connection, then try again.</string>
     <string name="update_available">Podcasts %1$s is available</string>
     <string name="update_tap">Tap to update</string>
-    <string name="update_closes">You have %1$s. The app closes to update.</string>
+    <string name="update_installed">You have %1$s</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing…</string>
     <string name="update_failed">Couldn’t update. Check your connection and free space, then try again.</string>
