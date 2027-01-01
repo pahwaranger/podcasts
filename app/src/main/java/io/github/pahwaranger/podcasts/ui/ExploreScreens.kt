@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -93,7 +92,6 @@ class FoundActions(
 /** How many popular shows Explore lists, and how many episodes. */
 private const val POPULAR_SHOWN = 20
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -> Unit, onMore: () -> Unit) {
     val popular by model.popular.collectAsStateWithLifecycle()
@@ -105,7 +103,7 @@ fun ExploreScreen(model: ExploreViewModel, actions: FoundActions, onSearch: () -
     LaunchedEffect(popular, unplayed.size, refreshing) { if (!refreshing && unplayed.size < POPULAR_SHOWN) model.loadMorePopular() }
     Column(Modifier.fillMaxSize()) {
         MainBar()
-        PullToRefreshBox(refreshing, model::refreshPopular, Modifier.fillMaxSize()) {
+        RefreshBox(refreshing, model::refreshPopular, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("explore")) {
                 item {
                     val muted = MaterialTheme.colorScheme.onSurfaceVariant
