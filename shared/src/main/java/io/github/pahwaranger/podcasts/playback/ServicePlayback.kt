@@ -41,9 +41,13 @@ class ServicePlayback(
     /** Keeps [state] in step with the service from now on. */
     fun follow() = withPlayer { publish(it) }
 
-    override fun play(episodeId: Long) = withPlayer { player ->
+    override fun play(episodeId: Long, fromMs: Long?) = withPlayer { player ->
         if (player.currentMediaItem?.mediaId != episodeId.toString() || player.playbackState == Player.STATE_ENDED) {
-            player.setMediaItem(MediaItem.Builder().setMediaId(episodeId.toString()).build())
+            val item = MediaItem.Builder().setMediaId(episodeId.toString()).build()
+            // Without a place, the service looks up where you left off.
+            if (fromMs == null) player.setMediaItem(item) else player.setMediaItems(listOf(item), 0, fromMs)
+        } else if (fromMs != null) {
+            player.seekTo(fromMs)
         }
         player.prepare()
         player.play()

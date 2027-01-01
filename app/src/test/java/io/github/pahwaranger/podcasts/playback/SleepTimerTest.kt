@@ -16,7 +16,7 @@ import org.junit.Test
 class SleepTimerTest {
     private class Player : Playback {
         override val state = MutableStateFlow(PlaybackState(1, playing = true))
-        override fun play(episodeId: Long) { state.value = PlaybackState(episodeId, playing = true) }
+        override fun play(episodeId: Long, fromMs: Long?) { state.value = PlaybackState(episodeId, playing = true) }
         override fun pause() { state.value = state.value.copy(playing = false) }
         override fun seekTo(episodeId: Long, positionMs: Long) = Unit
         override fun unload(episodeId: Long) = Unit

@@ -165,7 +165,9 @@ private fun NewEpisodes(show: Show, downloadAll: Boolean, onDownload: (Boolean) 
 }
 
 @Composable
-fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onShow: (String) -> Unit) {
+fun EpisodeScreen(
+    page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onShow: (String) -> Unit, onPlayFrom: (Long) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         BackBar("", onBack)
         if (page == null) return@Column
@@ -192,7 +194,7 @@ fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
-                Notes(episode.notes)
+                Notes(episode.notes, episode.durationMs, onPlayFrom)
             }
         }
     }

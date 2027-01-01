@@ -89,4 +89,23 @@ class FeedTextTest {
         val long = "word ".repeat(100_000).trim()
         assertEquals("<p>$long</p>", notesHtml("<p>$long</p>"))
     }
+
+    private fun times(text: String, lengthMs: Long? = null) = timestampsIn(text, lengthMs).map { text.substring(it.range) to it.ms / 1000 }
+
+    @Test fun `finds the timestamps in a description`() {
+        assertEquals(
+            listOf("0:00" to 0L, "32:55" to 1_975L, "01:06:22" to 3_982L, "75:30" to 4_530L),
+            times("(0:00) Intro\n[32:55] The storm\n01:06:22 - Credits, and 75:30."),
+        )
+        assertEquals(listOf("10:15" to 615L, "12:30" to 750L), times("10:15-12:30 The boat"))
+    }
+
+    @Test fun `leaves other numbers alone`() {
+        for (text in listOf("Live at 7:30 pm", "at 7:30\u00A0p.m.", "at 11:15AM", "19:00 GMT", "8:00 ET", "16:9", "1:75", "1:2:3:4", "1:02:03:04", "2024:10:11:12")) {
+            assertEquals(text, emptyList<Any>(), times(text))
+        }
+    }
+
+    @Test fun `a timestamp past the end of the episode is something else`() =
+        assertEquals(listOf("9:59" to 599L), times("9:59 and 10:00 and 18:30", lengthMs = 600_000))
 }

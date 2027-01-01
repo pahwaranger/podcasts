@@ -19,8 +19,8 @@ data class PlaybackState(
 interface Playback {
     val state: StateFlow<PlaybackState>
 
-    /** Plays an episode from where you left off. */
-    fun play(episodeId: Long)
+    /** Plays an episode from where you left off, or from [fromMs]. */
+    fun play(episodeId: Long, fromMs: Long? = null)
     fun pause()
 
     /** Moves within an episode. If it isn't loaded, its saved place changes and nothing starts playing. */

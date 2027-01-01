@@ -139,7 +139,7 @@ class SilentPlayback(
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
     private var ticking: Job? = null
 
-    override fun play(episodeId: Long) {
+    override fun play(episodeId: Long, fromMs: Long?) {
         scope.launch {
             progress.open(episodeId)
             if (state.value.episodeId != episodeId) {
@@ -147,7 +147,7 @@ class SilentPlayback(
                 val episode = dao.episode(episodeId).first()!!.episode
                 state.value = PlaybackState(episodeId, true, episode.positionMs, episode.durationMs)
             }
-            state.value = state.value.copy(playing = true)
+            state.value = state.value.run { copy(playing = true, positionMs = fromMs ?: positionMs) }
             ticking?.cancel()
             ticking = scope.launch {
                 while (true) {
