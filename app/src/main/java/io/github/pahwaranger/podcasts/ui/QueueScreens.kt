@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -80,6 +81,21 @@ import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/**
+ * How many episodes you have to listen to: what is in the player, unless it has finished, and what comes after it.
+ * The watch counts the same way.
+ */
+fun queueCount(playing: EpisodeWithShow?, queue: List<EpisodeWithShow>): Int =
+    queue.count { it.episode.id != playing?.episode?.id } + if (playing != null && !playing.episode.played) 1 else 0
+
+/** The number on the Queue tab. Its colour sets it apart from the red dot on Settings. */
+@Composable
+fun QueueBadge(count: Int) {
+    if (count > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+        Text(if (count > 99) "99+" else "$count")
+    }
+}
 
 /** What is playing, what comes after it, and what came before. */
 @Composable

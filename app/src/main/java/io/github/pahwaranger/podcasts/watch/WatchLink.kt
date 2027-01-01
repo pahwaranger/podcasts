@@ -102,7 +102,7 @@ class WatchLink(
         return Library(
             phone = settings.phoneId,
             // One more than it keeps, because the first may be the one that plays.
-            queue = dao.queue().first().take(MOST_LISTED).mapIndexed { i, row -> row.settled(audio = i <= keep) },
+            queue = dao.queue().first().take(MOST_QUEUED).mapIndexed { i, row -> row.settled(audio = i <= keep) },
             latest = fresh.take(MOST_LISTED).map { it.settled(audio = false) },
             thisWeek = new.values.sum(),
             shows = dao.shows().first().map { WatchShow(it.id, it.title, new[it.id] ?: 0) },
@@ -242,5 +242,8 @@ class WatchLink(
         /** How long one look lasts. The watch looks again before that. */
         const val LOOK_MS = 30_000L
         const val MOST_LISTED = 30
+
+        /** The watch shows how many there are, up to 99. */
+        const val MOST_QUEUED = 100
     }
 }
