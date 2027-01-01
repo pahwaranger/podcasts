@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.data
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.ui.queueCount
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -69,6 +70,20 @@ class QueueTest {
         listOf(a, b).forEach { dao.addToQueue(it) }
         app.progress.finish(a)
         assertEquals(listOf("B"), queue())
+    }
+
+    @Test fun `what is in the player counts once, until it has finished`() = runTest {
+        val (a, b, c) = store("A", "B", "C")
+        suspend fun count(playing: Long?) = queueCount(playing?.let { dao.episode(it).first() }, dao.queue().first())
+        assertEquals(0, count(null))
+        assertEquals(1, count(a))
+        listOf(b, c).forEach { dao.addToQueue(it) }
+        assertEquals(2, count(null))
+        assertEquals(3, count(a))
+        assertEquals(2, count(b))
+        // The last one stays in the player when nothing comes after it.
+        listOf(a, b, c).forEach { app.progress.finish(it) }
+        assertEquals(0, count(c))
     }
 
     @Test fun `shows you only looked at are kept while an episode is queued or downloaded`() = runTest {

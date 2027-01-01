@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -138,6 +140,7 @@ fun PodcastsRoot(
     var episodeMenu by rememberSaveable { mutableStateOf<Long?>(null) }
     var showMenu by rememberSaveable { mutableStateOf<Long?>(null) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var showUpdate by rememberSaveable { mutableStateOf(false) }
     val navigation = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -248,6 +251,7 @@ fun PodcastsRoot(
         app.showUpdate.collect {
             if (!it) return@collect
             app.showUpdate.value = false
+            showUpdate = true
             playerOpen = false
             if (tab != SETTINGS) open(SETTINGS)
             // The tab comes back with whatever page was open in it.
@@ -258,6 +262,7 @@ fun PodcastsRoot(
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
     val playingRow = nowPlaying?.takeIf { it.playing }?.row
     val playing = playingRow?.episode
+    val queued = remember(nowPlaying?.row, queue) { queue?.let { queueCount(nowPlaying?.row, it) } }
     val episodes = EpisodeActions(
         playingId = playing?.id,
         queued = remember(queue) { queue.orEmpty().mapTo(mutableSetOf()) { it.episode.id } },
@@ -293,6 +298,7 @@ fun PodcastsRoot(
                 nowPlaying?.let { now ->
                     MiniPlayer(now, speaker, onOpen = { playerOpen = true }, onToggle = { model.togglePlay(now.row.episode.id) })
                 }
+                val queuedLabel = queued?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.episodes, it, it) }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     NavigationBarItem(
                         selected = tab == HOME,
@@ -309,7 +315,8 @@ fun PodcastsRoot(
                     NavigationBarItem(
                         selected = tab == QUEUE,
                         onClick = { open(QUEUE) },
-                        icon = { Icon(painterResource(R.drawable.ic_playlist_play), null) },
+                        icon = { BadgedBox({ QueueBadge(queued ?: 0) }) { Icon(painterResource(R.drawable.ic_playlist_play), null) } },
+                        modifier = Modifier.semantics { if (queuedLabel != null) stateDescription = queuedLabel },
                         label = { Text(stringResource(R.string.queue)) },
                     )
                     NavigationBarItem(
@@ -338,7 +345,7 @@ fun PodcastsRoot(
                     HomeScreen(
                         version = version,
                         home = home,
-                        queued = queue?.size,
+                        queued = queued,
                         actions = episodes,
                         refreshing = refreshing,
                         now = minute,
@@ -389,6 +396,8 @@ fun PodcastsRoot(
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,
                         onExport = { saver.launch("podcasts.opml") },
+                        showUpdate = showUpdate,
+                        onUpdateShown = { showUpdate = false },
                     )
                 }
                 page(AUTO_DOWNLOADING) {
