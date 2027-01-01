@@ -90,7 +90,7 @@ class QueueTest {
         dao.addToQueue(store("Queued", subscribed = false).single())
         dao.saveDownloads(listOf(Download(store("Downloaded", subscribed = false).single(), addedAt = 1)))
         val gone = store("Gone", subscribed = false).single()
-        dao.forgetPreviews()
+        dao.forgetUnfollowed()
         assertEquals(listOf("Queued"), queue())
         assertEquals(1, dao.downloads().first().size)
         assertEquals(null, dao.episode(gone).first())
