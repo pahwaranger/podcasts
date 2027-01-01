@@ -30,6 +30,8 @@ class Downloads(
     private val settings: Settings,
     private val jobs: DownloadJobs,
     private val silenceIn: suspend (File, (Float) -> Unit) -> Long,
+    /** Stores an episode's notes, to read them without a connection too. */
+    private val keepNotes: suspend (Long) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** How far along the episodes that are loading right now are, from 0 to 1. */
@@ -161,6 +163,7 @@ class Downloads(
             val before = files.resumable(episodeId)
             try {
                 if (file(episodeId) == null) files.load(episodeId, audioUrl) { part -> progress.update { it + (episodeId to part) } }
+                keepNotes(episodeId)
                 if (dao.updateDownload(episodeId, DownloadState.DONE, now()) == 0) files.delete(episodeId) else jobs.measure(episodeId)
                 true
             } catch (_: NoSpaceException) {

@@ -1,8 +1,10 @@
 package io.github.pahwaranger.podcasts
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.util.Log
 import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -68,8 +70,8 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     protected open val silenceIn: suspend (File, (Float) -> Unit) -> Long = SilenceMeter::measure
 
     /** Kept out of backups, which are too small for audio. */
-    val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs, silenceIn) }
-    val repository by lazy { PodcastRepository(dao, http, downloads::addNew) }
+    val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs, silenceIn, { repository.keepNotes(it) }) }
+    val repository: PodcastRepository by lazy { PodcastRepository(dao, http, downloads::addNew) }
 
     /** Tests point this at a server of their own before the directory is first used. */
     internal var directoryUrl = "https://itunes.apple.com/"
@@ -118,6 +120,20 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     /** Loads every picture in the app. */
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context).components { add(covers) }.build()
 
+    /** Once, after the update that stopped storing all of them. Without a connection, it waits for the next start. */
+    private suspend fun dropOldNotes() {
+        if (settings.oldNotesDropped.value) return
+        tidying.join()
+        if (!repository.dropOldNotes()) return
+        try {
+            database.shrink()
+        } catch (e: SQLiteException) {
+            Log.w("PodcastsApp", "Can't shrink the database", e)
+            return
+        }
+        settings.oldNotesDropped.set(true)
+    }
+
     override fun onCreate() {
         super.onCreate()
         casting.start()
@@ -128,6 +144,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
             downloads.resume()
             dao.forgetPreviews()
         }
+        scope.launch { dropOldNotes() }
         scope.launch {
             combine(settings.autoDownloadAll.flow, settings.wifiOnly.flow, dao.shows()) { all, wifiOnly, shows ->
                 if (shows.any { all || it.autoDownload || it.autoQueue }) RegularCheck.On(wifiOnly) else RegularCheck.Off
