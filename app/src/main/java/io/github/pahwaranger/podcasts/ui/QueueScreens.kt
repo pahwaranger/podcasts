@@ -116,9 +116,9 @@ fun QueueScreen(
     // Each episode has one place on the page, although what is playing can be in the queue and is always in the history.
     val playingId = playing?.episode?.id
     val next = remember(queue, playingId) { queue?.filter { it.episode.id != playingId } }
-    val past = remember(history, next, playingId) {
+    val past = remember(history, next, playingId, now) {
         val above = next.orEmpty().mapTo(mutableSetOf(playingId)) { it.episode.id }
-        history?.filter { it.episode.id !in above }
+        history?.filter { it.episode.id !in above }?.recent(now)
     }
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.queue)) {
@@ -206,6 +206,12 @@ private fun QueueCard(
 private const val ABOVE_QUEUE = 1
 
 private const val HISTORY_HEADING = "history"
+
+private const val LEAST_HISTORY = 10
+
+/** The last week of a history that starts with the latest, or its last ten episodes if those go back further. */
+fun List<EpisodeWithShow>.recent(now: Long): List<EpisodeWithShow> =
+    filterIndexed { i, row -> i < LEAST_HISTORY || now - (row.episode.lastPlayedAt ?: 0) < WEEK }
 
 /** Shows or hides the history below it. */
 @Composable
