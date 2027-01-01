@@ -33,6 +33,9 @@ sealed interface SubscribeResult {
     data object Unreachable : SubscribeResult
 }
 
+/** How many shows couldn't be reached or read, and how many episodes came out since the last time. */
+data class Refreshed(val failed: Int, val new: Int)
+
 /** The stored show, or what went wrong. */
 data class Opened(val showId: Long?, val problem: SubscribeResult?)
 
@@ -101,31 +104,30 @@ class PodcastRepository(
         showFor(link)?.takeIf { it.subscribed }?.let { refresh(listOf(it), starting = true) }
     }
 
-    suspend fun refreshAll(): Int = refresh(dao.allShows())
+    suspend fun refreshAll(): Refreshed = refresh(dao.allShows())
 
     /**
-     * Checks the shows for new episodes and returns how many couldn't be reached or read. [starting] if you have only
-     * just subscribed to them.
+     * Checks the shows for new episodes. [starting] if you have only just subscribed to them.
      */
-    suspend fun refresh(shows: List<Show>, starting: Boolean = false): Int = coroutineScope {
+    suspend fun refresh(shows: List<Show>, starting: Boolean = false): Refreshed = coroutineScope {
         val slots = Semaphore(6)
         shows.map { show ->
             async {
                 slots.withPermit {
                     try {
-                        val url = show.feedUrl.toHttpUrlOrNull() ?: return@withPermit 1
+                        val url = show.feedUrl.toHttpUrlOrNull() ?: return@withPermit null
                         val feed = fetch(url)
                         val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url), starting)
                         if (new.isNotEmpty()) onNewEpisodes(show.id, new)
-                        0
+                        new.size
                     } catch (_: NotAFeedException) {
-                        1
+                        null
                     } catch (_: IOException) {
-                        1
+                        null
                     }
                 }
             }
-        }.awaitAll().sum()
+        }.awaitAll().let { new -> Refreshed(failed = new.count { it == null }, new = new.sumOf { it ?: 0 }) }
     }
 
     private suspend fun load(url: HttpUrl, subscribe: Boolean): Opened {

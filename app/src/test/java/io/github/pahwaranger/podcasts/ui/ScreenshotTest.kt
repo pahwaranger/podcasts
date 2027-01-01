@@ -36,6 +36,7 @@ import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.PlayedState
+import io.github.pahwaranger.podcasts.data.Refreshed
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.feed.ListedShow
 import io.github.pahwaranger.podcasts.playback.PlaybackState
@@ -528,6 +529,21 @@ class ScreenshotTest {
 
     @Test fun homeRefreshingDark() { subscribe(); shoot("home-refreshing-dark", dark = true, waitFor = "Subscriptions") { refreshing() } }
 
+    @Test fun homeRefreshed() { subscribe(); shoot("home-refreshed", waitFor = "Subscriptions") { refreshed(Refreshed(failed = 0, new = 3), 1_500) } }
+
+    @Test fun homeRefreshedNothingNewDark() {
+        subscribe()
+        shoot("home-refreshed-nothing-new-dark", dark = true, waitFor = "Subscriptions") { refreshed(Refreshed(failed = 0, new = 0), 1_500) }
+    }
+
+    @Test fun homeRefreshedLargeText() {
+        subscribe()
+        shoot("home-refreshed-large-text", fontScale = 2f, waitFor = "Subscriptions") { refreshed(Refreshed(failed = 0, new = 12), 1_500) }
+    }
+
+    /** The message about it comes from the refresh itself, which this leaves out. */
+    @Test fun homeRefreshFailed() { subscribe(); shoot("home-refresh-failed", waitFor = "Subscriptions") { refreshed(Refreshed(failed = 2, new = 1), 900) } }
+
     /** Leaves the finger on the list once the circle has come down [by] this many dp. */
     private fun pull(by: Int) = compose.onNode(hasTestTag("feed")).performTouchInput {
         down(topCenter + Offset(0f, 10f))
@@ -541,6 +557,12 @@ class ScreenshotTest {
         model.refreshing.value = true
         // Whole at first, and then for most of a round.
         compose.mainClock.advanceTimeBy(1_230)
+    }
+
+    private fun refreshed(how: Refreshed, after: Long) {
+        refreshing()
+        compose.runOnUiThread { model.refreshed.value = how; model.refreshing.value = false }
+        compose.mainClock.advanceTimeBy(after)
     }
 
     @Test fun homeAllCompleted() {

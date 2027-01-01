@@ -118,6 +118,7 @@ fun PodcastsRoot(
     val shows by model.shows.collectAsStateWithLifecycle()
     val nowPlaying by model.nowPlaying.collectAsStateWithLifecycle()
     val refreshing by model.refreshing.collectAsStateWithLifecycle()
+    val refreshed by model.refreshed.collectAsStateWithLifecycle()
     val dialog by model.rssDialog.collectAsStateWithLifecycle()
     val subscribed by model.subscribed.collectAsStateWithLifecycle()
     val subscribing by model.subscribing.collectAsStateWithLifecycle()
@@ -348,6 +349,7 @@ fun PodcastsRoot(
                         queued = queued,
                         actions = episodes,
                         refreshing = refreshing,
+                        refreshed = refreshed,
                         now = minute,
                         onRefresh = model::refresh,
                         onClear = model::clearInbox,
