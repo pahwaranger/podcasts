@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_complication with a dot for something new, which has a gap around it because it gets the same colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="60"
+    android:viewportHeight="60">
+    <group android:translateX="-24" android:translateY="-23.6">
+        <group>
+            <clip-path android:pathData="M0,0H108V108H0ZM88.3,35.8A14,14 0,1 0,60.3 35.8A14,14 0,1 0,88.3 35.8Z" />
+            <path
+                android:pathData="M37.74,70.26A23,23 0,1 1,70.26 70.26M44.81,63.19A13,13 0,1 1,63.19 63.19M54,65V77"
+                android:strokeColor="#FFFFFF"
+                android:strokeLineCap="round"
+                android:strokeWidth="5.5" />
+            <path
+                android:pathData="M54,54V54.01"
+                android:strokeColor="#FFFFFF"
+                android:strokeLineCap="round"
+                android:strokeWidth="11.5" />
+        </group>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M83.8,35.8A9.5,9.5 0,1 0,64.8 35.8A9.5,9.5 0,1 0,83.8 35.8Z" />
+    </group>
+</vector>

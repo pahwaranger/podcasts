@@ -33,3 +33,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Before the first charge, small watch | Tile, small watch | Home, large text | Player, large text |
 | --- | --- | --- | --- |
 | ![Before the first charge, small watch](nothing-saved-small.png) | ![Tile, small watch](tile-small.png) | ![Home, large text](home-large-text.png) | ![Player, large text](player-large-text.png) |
+
+| Complication |
+| --- |
+| ![Complication](complication.png) |
+
+The complication is drawn with Android's own code for it: playing, not playing, playing with something new, and with an
+empty queue, then in a wide space. Each watch face draws it in its own way and colours.
