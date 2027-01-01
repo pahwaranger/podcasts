@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     else -> if (now?.playing == true) navigation.navigate(PLAYER) { popUpTo(HOME) }
                 }
             }
-            WatchTheme { WatchRoot(model, app.keeper.saving, app.updater, navigation) }
+            WatchTheme { WatchRoot(model, app.version, app.keeper.saving, app.updater, navigation) }
         }
     }
 

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.update
 
 /** The watch app without Google's connection, a charger or sound. */
 class TestWatchApp : WatchApp() {
+    /** Always the same, so that a new version doesn't change the pictures. */
+    override val version = "1.0.0"
     public override val wire = FakeWire()
     public override val keepJobs = FakeKeepJobs()
     public override val playback = SilentPlayback()

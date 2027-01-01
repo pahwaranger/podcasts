@@ -52,7 +52,7 @@ open class WatchApp : Application(), Updating {
     protected open val loudness: Loudness by lazy { MusicLoudness(this) }
     val model: WatchModel by lazy { WatchModel(wire, store, keeper, playback, sleepTimer, headphones, loudness, scope) }
 
-    val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
+    open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     protected open val installer: Installer by lazy { AndroidInstaller(this) }
     override var onScreen = false
     override val updater by lazy {
