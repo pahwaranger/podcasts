@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -268,6 +269,13 @@ class ScreenshotTest {
         shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
     }
 
+    @Test fun settingsUpdateHint() {
+        subscribe()
+        newest = "1.1"
+        shoot("settings-update-hint", waitFor = "Subscriptions") { click("Settings"); await("Update available") }
+    }
+
+    /** Gets there by tapping the hint at the top. */
     @Test fun settingsUpdate() {
         subscribe()
         newest = "1.1"
@@ -275,7 +283,8 @@ class ScreenshotTest {
             click("Settings")
             await("You have 1.0")
             await("6.2 MB")
-            compose.onNode(hasText("6.2 MB")).performScrollTo()
+            click("Update available")
+            compose.onNode(hasText("6.2 MB")).assertIsDisplayed()
         }
     }
 

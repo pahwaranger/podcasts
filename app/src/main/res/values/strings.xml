@@ -290,6 +290,7 @@
     <string name="update_none">You have the latest version</string>
     <string name="update_check_failed">Couldn’t check for updates. Check your connection, then try again.</string>
     <string name="update_available">Podcasts %1$s is available</string>
+    <string name="update_hint">Update available</string>
     <string name="update_tap">Tap to update</string>
     <string name="update_installed">You have %1$s</string>
     <string name="update_downloading">Downloading…</string>

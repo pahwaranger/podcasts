@@ -21,8 +21,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -42,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +70,7 @@ import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -89,6 +94,10 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            if (update.available != null) {
+                val scope = rememberCoroutineScope()
+                UpdateHint { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }
+            }
             Section(R.string.downloads)
             SettingRow(
                 stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
@@ -139,6 +148,20 @@ fun SettingsScreen(
             )
             DatabaseSize(databaseSize)
         }
+    }
+}
+
+/** Says what the dot on the Settings tab is for, and leads to the update at the end. */
+@Composable
+private fun UpdateHint(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Badge()
+        Text(stringResource(R.string.update_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Icon(painterResource(R.drawable.ic_expand_more), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
