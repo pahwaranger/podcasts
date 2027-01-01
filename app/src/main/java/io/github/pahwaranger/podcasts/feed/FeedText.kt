@@ -65,11 +65,55 @@ fun plainText(html: String): String {
 
 private val pictures = Regex("""<\s*(?:img|picture|source|iframe)\b[^>]*>""", RegexOption.IGNORE_CASE)
 
-private val betweenParagraphs = Regex("""</p\s*>\s*<p\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val paragraph = Regex("""<p\b[^>]*>((?:(?!</?p\b).)*)</p\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val lineBreak = Regex("""<br\b""", RegexOption.IGNORE_CASE)
+private val timestamp = Regex("""[(\[]?\d{1,2}:\d{2}\b.*""")
+
+/** Timestamps and credits, which authors write as a paragraph each but mean as a list. */
+private fun isListLine(html: String): Boolean {
+    if (lineBreak.containsMatchIn(html)) return false
+    val text = plainText(html)
+    return timestamp.matches(text) || (text.length in 1..60 && text.last() !in ".!?”\"")
+}
+
+private val anyCase = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+private val pictureParagraph = Regex("""<p\b[^>]*>(?:\s|&nbsp;|<br\s*/?>|</?a\b[^>]*>|<img\b[^>]*>)*<img\b[^>]*>(?:\s|&nbsp;|<br\s*/?>|</?a\b[^>]*>|<img\b[^>]*>)*</p\s*>""", RegexOption.IGNORE_CASE)
+private val headingAboveText = Regex("""<h[1-6]\b[^>]*>((?:(?!</h[1-6]).)*)</h[1-6]\s*>\s*<p\b[^>]*>""", anyCase)
+private val heading = Regex("""<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>""", anyCase)
+private val numberedList = Regex("""<ol\b[^>]*>(.*?)</ol\s*>""", anyCase)
+private val listItem = Regex("""<li\b[^>]*>(.*?)(?:</li\s*>|(?=<li\b)|$)""", anyCase)
+private val paragraphTag = Regex("""</?p\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/** Android shows numbered lists with bullets, so the numbers are written out. */
+private fun numbered(items: String): String = listItem.findAll(items)
+    .mapIndexed { i, item -> "${i + 1}. " + item.groupValues[1].replace(paragraphTag, "").trim() }
+    .joinToString("<br>", "<p>", "</p>")
+
+/** Stands on a line of its own where the app adds a small gap between two paragraphs. */
+const val PARAGRAPH_GAP = '\uE000'
 
 /** Show notes ready to be displayed as HTML. Notes written as plain text keep their line breaks. */
 fun notesHtml(notes: String): String {
     if (!tags.containsMatchIn(notes)) return notes.trim().replace("\n", "<br>")
-    // Android puts no space between paragraphs, so an empty line goes there instead.
-    return notes.replace(hidden, " ").replace(pictures, "").replace(betweenParagraphs, "<br><br>")
+    val shown = notes.replace(hidden, " ").replace(pictureParagraph, "").replace(pictures, "")
+        .replace(numberedList) { numbered(it.groupValues[1]) }
+        .replace(headingAboveText, "<p><b>$1</b><br>").replace(heading, "<p><b>$1</b></p>")
+    val result = StringBuilder()
+    var end = 0
+    var above: String? = null
+    paragraph.findAll(shown).forEach { match ->
+        val between = shown.substring(end, match.range.first)
+        val html = match.groupValues[1]
+        val blank = plainText(html).isEmpty()
+        val previous = above.takeIf { between.isBlank() }
+        result.append(between)
+        // An empty paragraph is the author's own space, so nothing is added to it.
+        if (previous != null && previous.isNotEmpty() && !blank && !(isListLine(previous) && isListLine(html))) {
+            result.append("<p>$PARAGRAPH_GAP</p>")
+        }
+        result.append(if (blank) "<p><br></p>" else match.value)
+        above = if (blank) "" else html
+        end = match.range.last + 1
+    }
+    return result.append(shown.substring(end)).toString()
 }

@@ -42,15 +42,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.feed.PARAGRAPH_GAP
 import io.github.pahwaranger.podcasts.feed.notesHtml
 
 @Composable
@@ -226,7 +231,19 @@ private fun Notes(notes: String) {
                     // Nothing on this phone opens such links.
                 }
             }
-        }
+        }.withParagraphGaps()
     }
-    SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyLarge) }
+    SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp)) }
+}
+
+/** Turns each marked line into a gap half a line tall. */
+private fun AnnotatedString.withParagraphGaps(): AnnotatedString = buildAnnotatedString {
+    val source = this@withParagraphGaps
+    var start = 0
+    Regex("\n$PARAGRAPH_GAP\n").findAll(source.text).forEach { gap ->
+        append(source.subSequence(start, gap.range.first))
+        withStyle(ParagraphStyle(lineHeight = 10.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))) { withStyle(SpanStyle(fontSize = 1.sp)) { append(" ") } }
+        start = gap.range.last + 1
+    }
+    append(source.subSequence(start, source.length))
 }
