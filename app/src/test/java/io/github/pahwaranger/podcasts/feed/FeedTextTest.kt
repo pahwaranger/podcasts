@@ -46,6 +46,47 @@ class FeedTextTest {
 
     @Test fun `notes keep their line breaks and lose their pictures`() {
         assertEquals("One<br><br>Two", notesHtml("One\n\nTwo\n"))
-        assertEquals("<p>Hi<br><br>you</p>", notesHtml("<p>Hi</p>\n<p class=\"x\">you<img src=\"https://a.com/pixel.gif\"></p>"))
+        assertEquals("<p>Hi.</p><p>\uE000</p><p>you</p>", notesHtml("<p>Hi.</p>\n<p class=\"x\">you<img src=\"https://a.com/pixel.gif\"></p>"))
+    }
+
+    @Test fun `a picture leaves no hole`() =
+        assertEquals("<p>One.</p><p>\uE000</p><p>Two.</p>", notesHtml("<p>One.</p><p><a href='#'><img src='a.jpg'></a></p><p>Two.</p>"))
+
+    @Test fun `empty paragraphs are the author's own space`() {
+        for (empty in listOf("<p><br></p>", "<p> </p>", "<p>&nbsp;</p>")) {
+            assertEquals("<p>One.</p><p><br></p><p>Two.</p>", notesHtml("<p>One.</p>$empty<p>Two.</p>"))
+        }
+        assertEquals("<p>One.</p><p><br><br></p><p>Two.</p>", notesHtml("<p>One.</p><p><br><br></p><p>Two.</p>"))
+    }
+
+    @Test fun `timestamps and credits stay together`() {
+        val notes = "<p>(0:00) Intro</p><p>(1:02:33) Who won, and why does everyone say that it was the other team all along?</p><p>Host: Ada</p>"
+        assertEquals(notes, notesHtml(notes))
+        assertEquals("<p>It rained.</p><p>\uE000</p><p>We left.</p>", notesHtml("<p>It rained.</p><p>We left.</p>"))
+    }
+
+    @Test fun `headings belong to the text below them`() = assertEquals(
+        "<p>One.</p><p>\uE000</p><p>\uE001<b>Two three</b></p><p>Four.</p>",
+        notesHtml("<p>One.</p><h2 class='x'>Two<br>three</h2><p>Four.</p>"),
+    )
+
+    @Test fun `numbered lists get their numbers`() {
+        assertEquals(
+            "<p>\uE0021. \uE002One</p>".replace("</p>", "<br>\uE0022. \uE002Two<br>\uE003more</p>"),
+            notesHtml("<ol><li><p>One</p></li>\n<li>Two<br>more</li></ol>"),
+        )
+        assertEquals("<p>\uE0029. \uE002Nine</p>", notesHtml("<ol start=\"9\"><li>Nine</ol>"))
+        val nested = "<ol><li>One<ul><li>Two</li></ul></li></ol>"
+        assertEquals(nested, notesHtml(nested))
+    }
+
+    @Test fun `an unclosed or doubled paragraph is still one`() =
+        assertEquals("<p>One.</p><p>\uE000</p><p>Two.</p><p>\uE000</p><p>Three.</p>", notesHtml("<p>One.<p>Two.</p>\n<p><p>Three.</p></p>"))
+
+    @Test fun `marks in the notes themselves are ignored`() = assertEquals("<p>One</p>", notesHtml("<p>\uE001One</p>"))
+
+    @Test fun `very long notes are fine`() {
+        val long = "word ".repeat(100_000).trim()
+        assertEquals("<p>$long</p>", notesHtml("<p>$long</p>"))
     }
 }
