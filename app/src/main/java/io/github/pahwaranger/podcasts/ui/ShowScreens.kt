@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,16 +46,22 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.feed.ITEM_CONTINUES
+import io.github.pahwaranger.podcasts.feed.NUMBERED_ITEM
 import io.github.pahwaranger.podcasts.feed.PARAGRAPH_GAP
 import io.github.pahwaranger.podcasts.feed.notesHtml
 
@@ -220,7 +227,10 @@ fun EpisodeScreen(page: EpisodePage?, actions: EpisodeActions, now: Long, onBack
 private fun Notes(notes: String) {
     val context = LocalContext.current
     val link = MaterialTheme.colorScheme.primary
-    val text = remember(notes, link) {
+    val style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val text = remember(notes, link, density) {
         AnnotatedString.fromHtml(notesHtml(notes), TextLinkStyles(SpanStyle(color = link))) { clicked ->
             val uri = (clicked as? LinkAnnotation.Url)?.url?.toUri()
             // Notes are written by strangers, so they may only open web pages and mail.
@@ -231,19 +241,56 @@ private fun Notes(notes: String) {
                     // Nothing on this phone opens such links.
                 }
             }
-        }.withParagraphGaps()
+        }.laidOut { number -> with(density) { measurer.measure(number, style).size.width.toSp() } }
     }
-    SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp)) }
+    SelectionContainer { Text(text, Modifier.padding(top = 14.dp), style = style) }
 }
 
-/** Turns each marked line into a gap half a line tall. */
-private fun AnnotatedString.withParagraphGaps(): AnnotatedString = buildAnnotatedString {
-    val source = this@withParagraphGaps
-    var start = 0
-    Regex("\n$PARAGRAPH_GAP\n").findAll(source.text).forEach { gap ->
-        append(source.subSequence(start, gap.range.first))
-        withStyle(ParagraphStyle(lineHeight = 10.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))) { withStyle(SpanStyle(fontSize = 1.sp)) { append(" ") } }
-        start = gap.range.last + 1
+/**
+ * Lays out the lines that [notesHtml] marked: small gaps between paragraphs, and numbered items whose text lines up.
+ * Lists get the same small gap around them. [width] measures a number in the style of the notes.
+ */
+private fun AnnotatedString.laidOut(width: (String) -> TextUnit): AnnotatedString = buildAnnotatedString {
+    val source = this@laidOut
+    val lines = buildList {
+        var start = 0
+        source.text.split('\n').forEach { add(TextRange(start, start + it.length)); start += it.length + 1 }
     }
-    append(source.subSequence(start, source.length))
+    fun number(line: TextRange) = source.text.substring(line.start, line.end).takeIf { it.startsWith(NUMBERED_ITEM) }
+        ?.drop(1)?.substringBefore(NUMBERED_ITEM)
+    fun bulleted(line: TextRange) = source.paragraphStyles.any { it.start < line.end && it.end > line.start }
+    val indent = 8 + (lines.mapNotNull(::number).maxOfOrNull { width(it).value } ?: 0f)
+
+    var plain: TextRange? = null
+    fun endPlain() { plain?.let { append(source.subSequence(it)) }; plain = null }
+    fun addGap() {
+        endPlain()
+        withStyle(gap) { withStyle(SpanStyle(fontSize = 1.sp)) { append(" ") } }
+    }
+    lines.forEachIndexed { i, line ->
+        val above = lines.getOrNull(i - 1)
+        if (above != null && !above.collapsed && !line.collapsed && bulleted(above) != bulleted(line)) addGap()
+        val number = number(line)
+        val first = source.text.getOrNull(line.start)
+        when {
+            number != null -> {
+                endPlain()
+                withStyle(ParagraphStyle(textIndent = TextIndent((indent - width(number).value).sp, indent.sp))) {
+                    append(number)
+                    append(source.subSequence(line.start + number.length + 2, line.end))
+                }
+            }
+            !line.collapsed && first == ITEM_CONTINUES -> {
+                endPlain()
+                withStyle(ParagraphStyle(textIndent = TextIndent(indent.sp, indent.sp))) { append(source.subSequence(line.start + 1, line.end)) }
+            }
+            !line.collapsed && first == PARAGRAPH_GAP -> addGap()
+            else -> plain = TextRange(plain?.start ?: line.start, line.end)
+        }
+    }
+    endPlain()
 }
+
+private val gap = ParagraphStyle(
+    lineHeight = 10.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)

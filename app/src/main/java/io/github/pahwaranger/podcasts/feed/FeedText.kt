@@ -67,6 +67,7 @@ private val pictures = Regex("""<\s*(?:img|picture|source|iframe)\b[^>]*>""", Re
 
 private val paragraph = Regex("""<p\b[^>]*>((?:(?!</?p\b).)*)</p\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val lineBreak = Regex("""<br\b""", RegexOption.IGNORE_CASE)
+private val anyLineBreak = Regex("""<br\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val timestamp = Regex("""[(\[]?\d{1,2}:\d{2}\b.*""")
 
 /** Timestamps and credits, which authors write as a paragraph each but mean as a list. */
@@ -84,9 +85,18 @@ private val numberedList = Regex("""<ol\b[^>]*>(.*?)</ol\s*>""", anyCase)
 private val listItem = Regex("""<li\b[^>]*>(.*?)(?:</li\s*>|(?=<li\b)|$)""", anyCase)
 private val paragraphTag = Regex("""</?p\b[^>]*>""", RegexOption.IGNORE_CASE)
 
+/** Starts a line that holds a numbered item, and ends its number. */
+const val NUMBERED_ITEM = '\uE001'
+
+/** Starts a line that carries on the numbered item above it. */
+const val ITEM_CONTINUES = '\uE002'
+
 /** Android shows numbered lists with bullets, so the numbers are written out. */
 private fun numbered(items: String): String = listItem.findAll(items)
-    .mapIndexed { i, item -> "${i + 1}. " + item.groupValues[1].replace(paragraphTag, "").trim() }
+    .mapIndexed { i, item ->
+        val text = item.groupValues[1].replace(paragraphTag, "").trim().replace(anyLineBreak, "<br>$ITEM_CONTINUES")
+        "$NUMBERED_ITEM${i + 1}. $NUMBERED_ITEM$text"
+    }
     .joinToString("<br>", "<p>", "</p>")
 
 /** Stands on a line of its own where the app adds a small gap between two paragraphs. */
