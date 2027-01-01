@@ -12,6 +12,7 @@ import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
+import io.github.pahwaranger.podcasts.data.Refreshed
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.directory.Found
 import io.github.pahwaranger.podcasts.directory.PodcastDirectory
@@ -55,6 +56,7 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
 
     /** Whether the popular shows are being asked for again, because you pulled down. */
     val refreshing = MutableStateFlow(false)
+    val refreshed = MutableStateFlow<Refreshed?>(null)
     private val _messages = Channel<Message>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
     val query = TextFieldState()
@@ -84,9 +86,12 @@ class ExploreViewModel(private val directory: PodcastDirectory, private val rece
     /** Asks for the popular shows again. What is there stays until the answer comes, and also if none does. */
     fun refreshPopular() {
         if (refreshing.value || popular.value == Load.Loading) return
+        refreshed.value = null
         refreshing.value = true
         viewModelScope.launch {
-            val fresh = try { load { directory.popular() } } finally { refreshing.value = false }
+            val fresh = try {
+                load { directory.popular() }.also { refreshed.value = Refreshed(failed = if (it is Load.Done) 0 else 1, new = 0) }
+            } finally { refreshing.value = false }
             if (fresh is Load.Done) {
                 // It would add to the old chart.
                 loadingMore?.cancel()

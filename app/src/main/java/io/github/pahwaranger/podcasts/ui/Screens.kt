@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
+import io.github.pahwaranger.podcasts.data.Refreshed
 import io.github.pahwaranger.podcasts.data.Show
 
 @Composable
@@ -53,6 +54,7 @@ fun HomeScreen(
     queued: Int?,
     actions: EpisodeActions,
     refreshing: Boolean,
+    refreshed: Refreshed?,
     now: Long,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
@@ -73,7 +75,7 @@ fun HomeScreen(
             NoSubscriptions(onFind, onImport, onAdd)
             return@Column
         }
-        RefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
+        RefreshBox(refreshing, refreshed, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
                 item(key = "shows") { Carousel(home.shows, actions.compact, onMore, onShow) }
                 if (home.episodes.isNotEmpty()) item(key = "inbox") { InboxHeading(actions.compact, onClear) }

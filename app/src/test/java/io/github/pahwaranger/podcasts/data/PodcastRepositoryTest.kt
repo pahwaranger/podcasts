@@ -57,7 +57,7 @@ class PodcastRepositoryTest {
         assertEquals(SubscribeResult.NeedsSignIn, repository.subscribe(link))
         assertEquals(SubscribeResult.NeedsSignIn, repository.subscribe(link.replace("://", "://amy:wrong@")))
         assertEquals(SubscribeResult.Subscribed("Members Only"), repository.subscribe(link.replace("://", "://amy:s3cret@")))
-        assertEquals(0, repository.refreshAll())
+        assertEquals(Refreshed(0, 0), repository.refreshAll())
         assertEquals(true, home().single().episode.audioUrl.contains("://amy:s3cret@"))
     }
 
@@ -68,7 +68,7 @@ class PodcastRepositoryTest {
         app.progress.finish(b)
 
         feeds.host("Night Trains", SampleEpisode("A", 9, "Fixed notes"), SampleEpisode("B", 8), SampleEpisode("C", 1))
-        assertEquals(0, repository.refreshAll())
+        assertEquals(Refreshed(failed = 0, new = 1), repository.refreshAll())
 
         assertEquals(listOf("C", "A"), home().map { it.episode.title })
         val kept = home().last().episode
@@ -116,7 +116,7 @@ class PodcastRepositoryTest {
         dao.addShow(Show(feedUrl = feeds.link("/missing.xml"), title = "Gone", author = "", description = "", imageUrl = null), emptyList())
         repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9)))
         feeds.host("Night Trains", SampleEpisode("A", 9), SampleEpisode("B", 1))
-        assertEquals(1, repository.refreshAll())
+        assertEquals(1, repository.refreshAll().failed)
         assertEquals(listOf("B", "A"), home().map { it.episode.title })
         assertEquals(listOf("Gone", "Night Trains"), dao.shows().first().map { it.title })
     }
@@ -187,7 +187,7 @@ class PodcastRepositoryTest {
         )
         assertEquals(listOf("Looked at", "Old name", "Gone"), added.map { it.title })
         assertEquals(4, dao.shows().first().size)
-        assertEquals(1, repository.refresh(added))
+        assertEquals(1, repository.refresh(added).failed)
         assertEquals(listOf("Followed", "Gone", "Looked at", "New"), dao.shows().first().map { it.title })
         assertEquals(listOf("N", "L", "Old"), home().map { it.episode.title })
     }
