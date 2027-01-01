@@ -13,10 +13,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +73,7 @@ class ScreenshotTest {
     private lateinit var model: PodcastsViewModel
     private lateinit var explore: ExploreViewModel
     private var longChart = false
+    private var notes: String? = null
     private var newest = "1.0"
 
     @Before fun startDirectory() {
@@ -170,6 +173,20 @@ class ScreenshotTest {
     @Test fun showPageLargeText() { subscribe(); shoot("show-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() } }
 
     @Test fun episodePage() { subscribe(); shoot("episode", waitFor = "Subscriptions") { openEpisode() } }
+
+    @Test fun episodeFormatting() { notes = formattedNotes; subscribe(); shoot("episode-formatting", waitFor = "Subscriptions") { openEpisode() } }
+
+    @Test fun episodeFormattingLargeText() {
+        notes = formattedNotes
+        subscribe()
+        shoot("episode-formatting-large-text", waitFor = "Subscriptions", fontScale = 1.5f) {
+            openEpisode()
+            compose.onNodeWithTag("episode").performTouchInput { swipeUp() }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun episodeTimestamps() { notes = timestampNotes; subscribe(); shoot("episode-timestamps", waitFor = "Subscriptions") { openEpisode() } }
 
     @Test fun episodePageDark() { subscribe(); shoot("episode-dark", dark = true, waitFor = "Subscriptions") { openEpisode() } }
 
@@ -812,7 +829,7 @@ class ScreenshotTest {
         val episodes = mapOf(
             "tides" to listOf(
                 episode("The lighthouse keeper’s last winter", 3, 74, "In 1911 one keeper stayed behind on the rock after the boat stopped coming. We read the logbook that explains why.", at = 17)
-                    .copy(notes = keeperNotes, imageUrl = "https://example.com/lighthouse.png"),
+                    .copy(notes = notes ?: keeperNotes, imageUrl = "https://example.com/lighthouse.png"),
                 episode("Who owns the beach?", 24 * 4, 52, "A fence went up overnight. By morning there was a queue to climb it.")
                     .copy(imageUrl = "https://example.com/beach.png"),
                 episode("Forty words for fog", 24 * 6, 38, "A harbour pilot teaches us to see with our ears.").copy(played = true),
@@ -837,6 +854,15 @@ class ScreenshotTest {
         <p>Historian Lena Voss joins us at the harbour. Her book is <a href="https://example.com/book">The Lamp Room</a>.</p>
         <ul><li>00:00 The last boat</li><li>12:40 What a keeper ate</li><li>27:15 The storm</li></ul>
         <p>Produced by Tom Arrey.</p>"""
+    private val formattedNotes = """<p>In 1911 <i>one keeper</i> stayed behind on the rock after the boat stopped coming.</p>
+        <p><img src="https://example.com/rock.jpg"></p>
+        <h2>Guests</h2><p><b>Lena Voss</b> spent nine years on the logbook.</p>
+        <ul><li>Her book is <a href="https://example.com/book">The Lamp Room</a></li><li>She talks about it at the harbour, every second Sunday of the month</li></ul>
+        <h3>Ten things in the lamp room</h3><ol><li>A lamp</li><li>Oil for one winter, and a letter that promises more of it</li><li>Rope</li><li>A clock</li>
+        <li>Salt</li><li>Two chairs</li><li>A flag</li><li>Maps</li><li>Soap</li><li>The logbook, which was found under the stairs</li></ol>"""
+    private val timestampNotes = """<p>In 1911 one keeper stayed behind on the rock after the boat stopped coming. Then, a historian tells us what the logbook leaves out.</p>
+        <p><br></p><p>(0:00) Intro</p><p>(2:33) The last boat</p><p>(32:55) What a keeper ate through a winter with no deliveries</p><p>(01:06:22) The storm</p>
+        <p><br></p><p>Host: Tom Arrey</p><p>Guest: Lena Voss</p><p>Producers: Ada Finch and Joan Hale</p>"""
     private val authors = linkedMapOf(
         "tides" to "Harbour Institute", "press" to "Civic Desk", "market" to "Penny Lane Audio", "garden" to "Garden Press", "orbit" to "Halden Audio",
     )

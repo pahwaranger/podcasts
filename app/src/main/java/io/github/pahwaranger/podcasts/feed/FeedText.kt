@@ -65,68 +65,104 @@ fun plainText(html: String): String {
 
 private val pictures = Regex("""<\s*(?:img|picture|source|iframe)\b[^>]*>""", RegexOption.IGNORE_CASE)
 
-private val paragraph = Regex("""<p\b[^>]*>((?:(?!</?p\b).)*)</p\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-private val lineBreak = Regex("""<br\b""", RegexOption.IGNORE_CASE)
-private val anyLineBreak = Regex("""<br\b[^>]*>""", RegexOption.IGNORE_CASE)
-private val timestamp = Regex("""[(\[]?\d{1,2}:\d{2}\b.*""")
-
-/** Timestamps and credits, which authors write as a paragraph each but mean as a list. */
-private fun isListLine(html: String): Boolean {
-    if (lineBreak.containsMatchIn(html)) return false
-    val text = plainText(html)
-    return timestamp.matches(text) || (text.length in 1..60 && text.last() !in ".!?”\"")
-}
-
 private val anyCase = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-private val pictureParagraph = Regex("""<p\b[^>]*>(?:\s|&nbsp;|<br\s*/?>|</?a\b[^>]*>|<img\b[^>]*>)*<img\b[^>]*>(?:\s|&nbsp;|<br\s*/?>|</?a\b[^>]*>|<img\b[^>]*>)*</p\s*>""", RegexOption.IGNORE_CASE)
-private val headingAboveText = Regex("""<h[1-6]\b[^>]*>((?:(?!</h[1-6]).)*)</h[1-6]\s*>\s*<p\b[^>]*>""", anyCase)
+private val paragraphTag = Regex("""<(/?)p\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val lineBreak = Regex("""<br\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val heading = Regex("""<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>""", anyCase)
-private val numberedList = Regex("""<ol\b[^>]*>(.*?)</ol\s*>""", anyCase)
-private val listItem = Regex("""<li\b[^>]*>(.*?)(?:</li\s*>|(?=<li\b)|$)""", anyCase)
-private val paragraphTag = Regex("""</?p\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val numberedList = Regex("""<ol\b([^>]*)>(.*?)</ol\s*>""", anyCase)
+private val innerList = Regex("""<[ou]l\b""", RegexOption.IGNORE_CASE)
+private val firstNumber = Regex("""\bstart\s*=\s*["']?(\d{1,6})""", RegexOption.IGNORE_CASE)
+private val listItem = Regex("""<li\b[^>]*>(.*?)(?=</li\b|<li\b|$)""", anyCase)
+private val timestamp = Regex("""[(\[]?\d{1,2}:\d{2}\b.*""")
+private val marks = Regex("[\uE000-\uE003]")
 
-/** Starts a line that holds a numbered item, and ends its number. */
-const val NUMBERED_ITEM = '\uE001'
-
-/** Starts a line that holds a heading. */
-const val HEADING = '\uE003'
-
-/** Starts a line that carries on the numbered item above it. */
-const val ITEM_CONTINUES = '\uE002'
-
-/** Android shows numbered lists with bullets, so the numbers are written out. */
-private fun numbered(items: String): String = listItem.findAll(items)
-    .mapIndexed { i, item ->
-        val text = item.groupValues[1].replace(paragraphTag, "").trim().replace(anyLineBreak, "<br>$ITEM_CONTINUES")
-        "$NUMBERED_ITEM${i + 1}. $NUMBERED_ITEM$text"
-    }
-    .joinToString("<br>", "<p>", "</p>")
-
-/** Stands on a line of its own where the app adds a small gap between two paragraphs. */
+/** A line with only this is a small gap that the app adds between two paragraphs. */
 const val PARAGRAPH_GAP = '\uE000'
 
-/** Show notes ready to be displayed as HTML. Notes written as plain text keep their line breaks. */
+/** Starts a line that holds a heading. */
+const val HEADING = '\uE001'
+
+/** Starts a line that holds a numbered item, and also ends its number. */
+const val NUMBERED_ITEM = '\uE002'
+
+/** Starts a line that carries on the numbered item above it. */
+const val ITEM_CONTINUES = '\uE003'
+
+/**
+ * Show notes ready to be displayed as HTML. Notes written as plain text keep their line breaks.
+ *
+ * Android's HTML has no space between paragraphs, no numbers in lists, and headings that touch the text above them.
+ * The characters above mark those places, for the screen to lay out.
+ */
 fun notesHtml(notes: String): String {
-    if (!tags.containsMatchIn(notes)) return notes.trim().replace("\n", "<br>")
-    val shown = notes.replace(hidden, " ").replace(pictureParagraph, "").replace(pictures, "")
-        .replace(numberedList) { numbered(it.groupValues[1]) }
-        .replace(headingAboveText, "<p>$HEADING<b>$1</b><br>").replace(heading, "<p>$HEADING<b>$1</b></p>")
+    val clean = notes.replace(marks, "")
+    if (!tags.containsMatchIn(clean)) return clean.trim().replace("\n", "<br>")
+    return spaceParagraphs(
+        clean.replace(hidden, " ")
+            .replace(numberedList) { list -> numbered(list.groupValues[1], list.groupValues[2]) ?: list.value }
+            .replace(heading) { "<p>$HEADING<b>${it.groupValues[1].replace(lineBreak, " ")}</b></p>" },
+    )
+}
+
+/** Writes out the numbers of a list, or returns null for one with other lists in it, which keeps Android's bullets. */
+private fun numbered(attributes: String, items: String): String? {
+    if (innerList.containsMatchIn(items)) return null
+    val first = firstNumber.find(attributes)?.groupValues?.get(1)?.toInt() ?: 1
+    return listItem.findAll(items).mapIndexed { i, item ->
+        val text = item.groupValues[1].replace(paragraphTag, "").trim().replace(lineBreak, "<br>$ITEM_CONTINUES")
+        "$NUMBERED_ITEM${first + i}. $NUMBERED_ITEM$text"
+    }.joinToString("<br>", "<p>", "</p>")
+}
+
+/**
+ * Puts a small gap between paragraphs, except in a run of timestamps or credits, which authors write as a paragraph
+ * each but mean as a list. Empty paragraphs are the author's own space: they stay, and get no gap on top.
+ */
+private fun spaceParagraphs(html: String): String {
     val result = StringBuilder()
-    var end = 0
     var above: String? = null
-    paragraph.findAll(shown).forEach { match ->
-        val between = shown.substring(end, match.range.first)
-        val html = match.groupValues[1]
-        val blank = plainText(html).isEmpty()
-        val previous = above.takeIf { between.isBlank() }
-        result.append(between)
-        // An empty paragraph is the author's own space, so nothing is added to it.
-        if (previous != null && previous.isNotEmpty() && !blank && !(isListLine(previous) && isListLine(html))) {
-            result.append("<p>$PARAGRAPH_GAP</p>")
+    var inside = false
+    var start = 0
+
+    fun add(text: String, closed: Boolean) {
+        val shown = text.replace(pictures, "")
+        val empty = plainText(shown).isEmpty()
+        when {
+            // Between two paragraphs, or where a picture was.
+            empty && (!inside || !closed || shown != text) -> Unit
+            !inside -> {
+                // A space after a list would get a line of its own.
+                result.append(shown.trim())
+                above = null
+            }
+            empty -> {
+                val lines = lineBreak.findAll(shown).count().coerceAtLeast(1)
+                result.append("<p>").append("<br>".repeat(lines)).append("</p>")
+                above = null
+            }
+            else -> {
+                val over = above
+                if (over != null && !over.startsWith(HEADING) && !(isListLine(over) && isListLine(shown))) {
+                    result.append("<p>$PARAGRAPH_GAP</p>")
+                }
+                result.append("<p>").append(shown).append("</p>")
+                above = shown
+            }
         }
-        result.append(if (blank) "<p><br></p>" else match.value)
-        above = if (blank) "" else html
-        end = match.range.last + 1
     }
-    return result.append(shown.substring(end)).toString()
+    paragraphTag.findAll(html).forEach { tag ->
+        val closes = tag.groupValues[1].isNotEmpty()
+        add(html.substring(start, tag.range.first), closed = closes)
+        inside = !closes
+        start = tag.range.last + 1
+    }
+    add(html.substring(start), closed = false)
+    return result.toString()
+}
+
+private fun isListLine(html: String): Boolean {
+    if (html.startsWith(HEADING) || lineBreak.containsMatchIn(html)) return false
+    val text = plainText(html)
+    // A short line that ends like a sentence is more likely a short paragraph.
+    return timestamp.matches(text) || (text.length in 1..60 && text.last() !in ".!?”\"")
 }
