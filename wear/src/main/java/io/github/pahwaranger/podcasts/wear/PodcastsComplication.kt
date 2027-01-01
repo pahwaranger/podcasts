@@ -44,9 +44,14 @@ data class ComplicationContent(val queued: Int, val title: String?, val progress
     }
 }
 
-/** The queue is counted as on the tile, without the episode that is in the player. */
+/**
+ * The whole queue: the episode in the player, which leaves it when it is finished, and the ones that come next. The tile and the
+ * home screen show that episode by itself, so they only count the rest.
+ */
+fun queueCount(now: Now?, library: Library?) = library?.queue.orEmpty().map { it.id }.plus(listOfNotNull(now?.episode?.id)).distinct().size
+
 fun complicationOf(now: Now?, library: Library?, update: Boolean, time: Long) = ComplicationContent(
-    queued = library?.queue.orEmpty().count { it.id != now?.episode?.id },
+    queued = queueCount(now, library),
     title = now?.episode?.title,
     progress = now?.takeIf { it.playing && it.speed > 0 }?.durationMs?.takeIf { it > 0 }?.let { Progress(now.positionAt(time), it, now.speed, time) },
     news = update || library?.latest.orEmpty().isNotEmpty(),
@@ -75,7 +80,7 @@ fun dataOf(
     context: Context, type: ComplicationType, content: ComplicationContent, moving: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
 ): ComplicationData? {
     fun words(text: String) = PlainComplicationText.Builder(text).build()
-    val queue = context.getString(R.string.complication_queue, content.queued)
+    val queue = context.getString(R.string.complication_queue, shortCount(content.queued))
     val spoken = words(
         listOfNotNull(
             context.getString(R.string.app_name), content.title?.takeIf { content.progress != null }, queue,
@@ -85,7 +90,7 @@ fun dataOf(
     val icon = MonochromaticImage.Builder(
         Icon.createWithResource(context, if (content.news) R.drawable.ic_complication_dot else R.drawable.ic_complication),
     ).build()
-    val count = words("${content.queued}")
+    val count = words(shortCount(content.queued))
     val tap = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN, MainActivity.START),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

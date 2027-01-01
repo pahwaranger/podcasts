@@ -158,7 +158,7 @@ class WatchScreenshotTest {
         val paused = sampleNow.copy(playing = false)
         val round = listOf(
             complicationOf(sampleNow, quiet, false, 0), complicationOf(paused, quiet, false, 0),
-            complicationOf(sampleNow, sampleLibrary, false, 0), complicationOf(paused, quiet.copy(queue = emptyList()), false, 0),
+            complicationOf(sampleNow, sampleLibrary, false, 0), complicationOf(null, quiet.copy(queue = emptyList()), false, 0),
         ).mapIndexed { i, content -> Triple(ComplicationType.RANGED_VALUE, content, Rect(118 + i % 2 * 120, 78 + i / 2 * 116, 218 + i % 2 * 120, 178 + i / 2 * 116)) }
         val wide = Triple(ComplicationType.LONG_TEXT, complicationOf(sampleNow, sampleLibrary, false, 0), Rect(108, 314, 348, 384))
         val view = object : View(compose.activity) {

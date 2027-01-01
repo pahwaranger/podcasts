@@ -45,7 +45,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the tile says. It is drawn again when this changes. */
 data class TileContent(val title: String?, val playing: Boolean, val durationMs: Long?, val positionMs: Long, val queued: Int)
 
-/** Times are cut to the minute, because that is all that shows. */
+/** As on the phone's Queue tab. The phone only tells of the start of a long queue. */
+fun shortCount(count: Int) = if (count > 99) "99+" else "$count"
+
+/** Times are cut to the minute, because that is all that shows. The queue is counted without the episode that the tile shows above it. */
 fun tileOf(now: Now?, library: Library?, time: Long) = TileContent(
     now?.episode?.title, now?.playing == true, now?.durationMs,
     now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, library?.queue.orEmpty().count { it.id != now?.episode?.id },
@@ -75,7 +78,7 @@ fun MaterialScope.layoutOf(content: TileContent): LayoutElement = primaryLayout(
     },
     bottomSlot = {
         textEdgeButton(onClick = open(QUEUE), colors = filledTonalButtonColors()) {
-            text(context.getString(R.string.tile_queue, content.queued).layoutString)
+            text(context.getString(R.string.tile_queue, shortCount(content.queued)).layoutString)
         }
     },
 )

@@ -18,8 +18,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // The watch app has versions of its own, so it only changes when something on the watch does.
-        versionCode = 10
-        versionName = "0.4.1"
+        versionCode = 11
+        versionName = "0.4.2"
     }
 
     signingConfigs {
