@@ -33,7 +33,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -155,8 +154,10 @@ fun PodcastsRoot(
             val text = when (message) {
                 is Message.Subscribed -> resources.getString(R.string.subscribed_to, message.title)
                 is Message.AlreadySubscribed -> resources.getString(R.string.already_subscribed, message.title)
-                is Message.RefreshFailed ->
-                    resources.getQuantityString(R.plurals.refresh_failed, message.shows, message.shows)
+                is Message.RefreshFailed -> {
+                    snackbar.showSnackbar(Boxes(refreshFailures(message.shows, resources)))
+                    return@collectLatest
+                }
                 Message.PopularFailed -> resources.getString(R.string.popular_failed)
                 is Message.Unsubscribed -> resources.getString(R.string.unsubscribed_from, message.title)
                 Message.SubscribeFailed -> resources.getString(R.string.subscribe_failed)
@@ -293,7 +294,7 @@ fun PodcastsRoot(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageHost(snackbar) },
         bottomBar = {
             Column {
                 nowPlaying?.let { now ->

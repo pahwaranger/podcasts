@@ -79,9 +79,10 @@
     <string name="error_unreachable">Couldn’t reach that link. Check it and your connection, then try again.</string>
     <string name="subscribed_to">Subscribed to %1$s</string>
     <string name="already_subscribed">You already subscribe to %1$s</string>
-    <plurals name="refresh_failed">
-        <item quantity="one">Couldn’t update %1$d show</item>
-        <item quantity="other">Couldn’t update %1$d shows</item>
+    <string name="refresh_failed">Couldn’t update %1$s</string>
+    <plurals name="refresh_failed_more">
+        <item quantity="one">Couldn’t update %1$d more show</item>
+        <item quantity="other">Couldn’t update %1$d more shows</item>
     </plurals>
     <string name="play">Play</string>
     <string name="playing">Playing</string>

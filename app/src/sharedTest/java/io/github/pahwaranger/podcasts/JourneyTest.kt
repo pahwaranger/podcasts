@@ -281,7 +281,7 @@ class JourneyTest {
         see("Lisbon")
         see("Beans")
         // A show whose feed is down is kept, and you are told.
-        see("Couldn’t update 1 show")
+        see("Couldn’t update Gone Quiet")
         tap(hasText("See all"))
         see("Gone Quiet")
 

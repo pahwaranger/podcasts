@@ -78,6 +78,8 @@ class ScreenshotTest {
     private var longChart = false
     private var notes: String? = null
     private var newest = "1.0"
+    /** Shows whose feeds can be read. They have no episodes. */
+    private var reachable = emptySet<String>()
 
     @Before fun startDirectory() {
         server.dispatcher = object : Dispatcher() {
@@ -559,8 +561,41 @@ class ScreenshotTest {
         shoot("home-refreshed-large-text", fontScale = 2f, waitFor = "Subscriptions") { refreshed(Refreshed(failed = 0, new = 12), 1_500) }
     }
 
-    /** The message about it comes from the refresh itself, which this leaves out. */
+    /** The circle alone. The message about it comes from the refresh itself, which this leaves out. */
     @Test fun homeRefreshFailed() { subscribe(); shoot("home-refresh-failed", waitFor = "Subscriptions") { refreshed(Refreshed(failed = 2, new = 1), 900) } }
+
+    @Test fun homeRefreshFailedOne() {
+        reachable = setOf("garden", "press")
+        subscribe("tides", "garden", "press")
+        shoot("home-refresh-failed-one", waitFor = "Subscriptions") { failToRefresh("Couldn’t update Tides") }
+    }
+
+    @Test fun homeRefreshFailedTwo() {
+        reachable = setOf("garden", "press")
+        subscribe("tides", "market", "garden", "press")
+        shoot("home-refresh-failed-two", waitFor = "Subscriptions") { failToRefresh("Couldn’t update Market Morning") }
+    }
+
+    /** None of the feeds can be reached. */
+    @Test fun homeRefreshFailedMany() {
+        subscribe()
+        addMoreShows()
+        shoot("home-refresh-failed-many", waitFor = "Subscriptions") { failToRefresh("Couldn’t update 5 more shows") }
+    }
+
+    private fun addMoreShows() = runBlocking {
+        listOf("Night Trains", "Slow Cooking", "The Long Way Round: Stories from the Road").forEach {
+            app.dao.addShow(Show(feedUrl = "http://localhost:1/$it", title = it, author = "", description = "", imageUrl = "https://example.com/press.png"), emptyList())
+        }
+    }
+
+    private fun failToRefresh(says: String) {
+        model.refresh()
+        await(says)
+        // Until the circle is gone, and the boxes aren't yet.
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(2_500)
+    }
 
     /** Leaves the finger on the list once the circle has come down [by] this many dp. */
     private fun pull(by: Int) = compose.onNode(hasTestTag("feed")).performTouchInput {
@@ -841,6 +876,12 @@ class ScreenshotTest {
         return when {
             path == "/releases" -> MockResponse(body = releases(newest))
             path == "/garden.xml" -> MockResponse(body = gardenFeed)
+            path.startsWith("/feed/") -> path.removePrefix("/feed/").let { name ->
+                MockResponse(
+                    body = """<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+                    <title>${titles[name]}</title><itunes:image href="https://example.com/$name.png"/></channel></rss>""",
+                )
+            }
             "toppodcasts" in path -> MockResponse(
                 body = """{"feed":{"entry":[${(0 until if (longChart) 45 else authors.size).joinToString { """{"id":{"attributes":{"im:id":"${it + 1}"}}}""" }}]}}""",
             )
@@ -902,7 +943,7 @@ class ScreenshotTest {
         )
         covers.keys.filter { only.isEmpty() || it in only }.forEach { name ->
             val title = titles.getValue(name)
-            val stored = app.dao.addShow(Show(feedUrl = "http://localhost:1/$name", title = title, author = authors.getValue(name), description = "Life along the coast, from harbour pilots to seaweed farmers.", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
+            val stored = app.dao.addShow(Show(feedUrl = if (name in reachable) server.url("/feed/$name").toString() else "http://localhost:1/$name", title = title, author = authors.getValue(name), description = "Life along the coast, from harbour pilots to seaweed farmers.", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
             // Storing an episode leaves out what you did with it, which comes after.
             val ids = app.dao.episodesOf(stored.id).associate { it.guid to it.id }
             for (episode in episodes[name].orEmpty()) {

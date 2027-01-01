@@ -79,7 +79,7 @@ sealed interface RssDialog {
 sealed interface Message {
     data class Subscribed(val title: String) : Message
     data class AlreadySubscribed(val title: String) : Message
-    data class RefreshFailed(val shows: Int) : Message
+    data class RefreshFailed(val shows: List<String>) : Message
     data object PopularFailed : Message
     data class Unsubscribed(val showId: Long, val title: String) : Message
     data object SubscribeFailed : Message
@@ -486,9 +486,9 @@ class PodcastsViewModel(
             refreshing.value = true
             // The shows are what is new here, and a message says so already.
             val failed = try {
-                repository.refresh(added, starting = true).also { if (it.failed > 0) refreshed.value = it }.failed
+                repository.refresh(added, starting = true).also { if (it.failed > 0) refreshed.value = it }.failedShows
             } finally { refreshing.value = false }
-            if (failed > 0) _messages.send(Message.RefreshFailed(failed))
+            if (failed.isNotEmpty()) _messages.send(Message.RefreshFailed(failed))
         }
     }
 
@@ -512,9 +512,9 @@ class PodcastsViewModel(
         refreshedAt = now()
         viewModelScope.launch {
             val failed = try {
-                repository.refreshAll().also { if (!quiet) refreshed.value = it }.failed
+                repository.refreshAll().also { if (!quiet) refreshed.value = it }.failedShows
             } finally { if (!quiet) refreshing.value = false }
-            if (failed > 0 && !quiet) _messages.send(Message.RefreshFailed(failed))
+            if (failed.isNotEmpty() && !quiet) _messages.send(Message.RefreshFailed(failed))
         }
     }
 

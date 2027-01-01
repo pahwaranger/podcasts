@@ -34,8 +34,8 @@ sealed interface SubscribeResult {
     data object Unreachable : SubscribeResult
 }
 
-/** How many shows couldn't be reached or read, and how many episodes came out since the last time. */
-data class Refreshed(val failed: Int, val new: Int)
+/** How many shows couldn't be reached or read, with their titles, and how many episodes came out since the last time. */
+data class Refreshed(val failed: Int, val new: Int, val failedShows: List<String> = emptyList())
 
 /** The stored show, or what went wrong. */
 data class Opened(val showId: Long?, val problem: SubscribeResult?)
@@ -171,7 +171,10 @@ class PodcastRepository(
                     }
                 }
             }
-        }.awaitAll().let { new -> Refreshed(failed = new.count { it == null }, new = new.sumOf { it ?: 0 }) }
+        }.awaitAll().let { new ->
+            val failed = shows.filterIndexed { i, _ -> new[i] == null }.map { it.title }
+            Refreshed(failed = failed.size, new = new.sumOf { it ?: 0 }, failedShows = failed)
+        }
     }
 
     private suspend fun load(url: HttpUrl, subscribe: Boolean): Opened {
