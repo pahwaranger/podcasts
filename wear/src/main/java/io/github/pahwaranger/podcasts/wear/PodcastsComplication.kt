@@ -44,6 +44,12 @@ data class ComplicationContent(val queued: Int, val title: String?, val progress
     }
 }
 
+/**
+ * The whole queue: the episode in the player, which leaves it when it is finished, and the ones that come next. The tile and the
+ * home screen show that episode by itself, so they only count the rest.
+ */
+fun queueCount(now: Now?, library: Library?) = library?.queue.orEmpty().map { it.id }.plus(listOfNotNull(now?.episode?.id)).distinct().size
+
 fun complicationOf(now: Now?, library: Library?, update: Boolean, time: Long) = ComplicationContent(
     queued = queueCount(now, library),
     title = now?.episode?.title,

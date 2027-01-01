@@ -45,16 +45,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the tile says. It is drawn again when this changes. */
 data class TileContent(val title: String?, val playing: Boolean, val durationMs: Long?, val positionMs: Long, val queued: Int)
 
-/** What the queue screen lists: the episode in the player, which leaves it when it is finished, and the ones that come next. */
-fun queueCount(now: Now?, library: Library?) = library?.queue.orEmpty().map { it.id }.plus(listOfNotNull(now?.episode?.id)).distinct().size
-
 /** As on the phone's Queue tab. The phone only tells of the start of a long queue. */
 fun shortCount(count: Int) = if (count > 99) "99+" else "$count"
 
-/** Times are cut to the minute, because that is all that shows. */
+/** Times are cut to the minute, because that is all that shows. The queue is counted without the episode that the tile shows above it. */
 fun tileOf(now: Now?, library: Library?, time: Long) = TileContent(
     now?.episode?.title, now?.playing == true, now?.durationMs,
-    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, queueCount(now, library),
+    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, library?.queue.orEmpty().count { it.id != now?.episode?.id },
 )
 
 /** One swipe from the watch face: go on with your podcast, or pick something from the queue. */

@@ -103,6 +103,12 @@ class ComplicationTest {
         assertNull(dataOf(app, ComplicationType.SMALL_IMAGE, content))
     }
 
+    @Test fun `the tile counts only what comes after the episode it shows`() {
+        assertEquals(2, tileOf(now, sampleLibrary, start).queued)
+        assertEquals(2, tileOf(now, sampleLibrary.copy(queue = listOf(keeper, bread, moons)), start).queued)
+        assertEquals(2, tileOf(null, sampleLibrary, start).queued)
+    }
+
     @Test fun `a long queue fits`() {
         assertEquals("99", shortCount(99))
         assertEquals("99+", shortCount(100))
