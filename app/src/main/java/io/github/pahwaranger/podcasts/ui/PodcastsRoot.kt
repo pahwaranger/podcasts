@@ -392,6 +392,7 @@ fun PodcastsRoot(
                         hasWatch = hasWatch,
                         updater = app.updater,
                         version = version,
+                        databaseSize = app::databaseSize,
                         onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,

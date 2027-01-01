@@ -48,8 +48,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+
+internal const val DATABASE = "podcasts.db"
 
 /** Builds the app's shared parts. Tests replace the ones marked open. */
 open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
@@ -57,8 +60,14 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     protected open val database by lazy {
-        Room.databaseBuilder(this, PodcastDatabase::class.java, "podcasts.db").build()
+        Room.databaseBuilder(this, PodcastDatabase::class.java, DATABASE).build()
     }
+
+    /** The bytes that everything in the database takes up. SQLite keeps its latest changes in files next to the main one. */
+    suspend fun databaseSize() = withContext(Dispatchers.IO) {
+        listOf("", "-wal", "-shm").sumOf { getDatabasePath(DATABASE + it).length() }
+    }
+
     val dao by lazy { database.podcasts() }
     val progress by lazy { ProgressRecorder(dao) }
     private val http by lazy { OkHttpClient.Builder().addInterceptor(SignIn).build() }

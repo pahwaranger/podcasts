@@ -3,6 +3,7 @@ package io.github.pahwaranger.podcasts.ui
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -47,8 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
@@ -63,7 +69,7 @@ import kotlinx.coroutines.flow.first
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -73,7 +79,7 @@ fun SettingsScreen(
     LaunchedEffect(updater) { updater.check() }
     if (update.updating) KeepScreenOn()
     val scroll = rememberScrollState()
-    // Updates are at the very end.
+    // Updates are in the last section.
     if (showUpdate) {
         LaunchedEffect(scroll) {
             scroll.scrollTo(snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE })
@@ -124,7 +130,14 @@ fun SettingsScreen(
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
             ChoiceRow(R.string.covers, settings.covers, Covers.entries, { coversBody(it) }) { coversLabel(it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Section(R.string.about)
             AppUpdates(updater, version, update)
+            val context = LocalContext.current
+            SettingRow(
+                stringResource(R.string.release_notes), stringResource(R.string.release_notes_body),
+                Modifier.clickable { context.openLink(Updater.RELEASE_NOTES.toUri()) },
+            )
+            DatabaseSize(databaseSize)
         }
     }
 }
@@ -157,7 +170,6 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) mayNotify = true else openNotificationSettings()
     }
-    Section(R.string.app_updates)
     if (!mayNotify) {
         SettingRow(
             stringResource(R.string.allow_notices), stringResource(R.string.allow_notices_body),
@@ -190,6 +202,13 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
             Modifier.clickable(onClick = updater::check),
         )
     }
+}
+
+@Composable
+private fun DatabaseSize(measure: suspend () -> Long) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val size by produceState<Long?>(null, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = measure() } }
+    SettingRow(stringResource(R.string.database_size), size?.let { Formatter.formatShortFileSize(LocalContext.current, it) }.orEmpty())
 }
 
 @Composable
