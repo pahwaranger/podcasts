@@ -269,6 +269,15 @@ class ScreenshotTest {
 
     @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
 
+    @Test fun settingsSpeed() { subscribe(); shoot("settings-speed", waitFor = "Subscriptions") { openSpeedSetting() } }
+
+    @Test fun settingsSpeedDark() { subscribe(); shoot("settings-speed-dark", dark = true, waitFor = "Subscriptions") { openSpeedSetting() } }
+
+    @Test fun settingsSpeedLargeText() {
+        subscribe()
+        shoot("settings-speed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openSpeedSetting() }
+    }
+
     @Test fun settingsWatch() {
         paintArtwork(size = 400)
         subscribe()
@@ -700,6 +709,14 @@ class ScreenshotTest {
         openPlayer()
         press("Playback speed, 1.5x")
         await("Trim silence")
+    }
+
+    private fun openSpeedSetting() {
+        app.settings.speed.set(1.5f)
+        app.settings.trimSilence.set(true)
+        click("Settings")
+        click("Playback speed")
+        await("Close")
     }
 
     private fun openEpisodeMenu() {

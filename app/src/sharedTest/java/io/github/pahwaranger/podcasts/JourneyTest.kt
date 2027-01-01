@@ -757,6 +757,31 @@ class JourneyTest {
         see(inPlayer("Playback speed, 1.2x"))
     }
 
+    @Test fun journey3_changeTheSpeedAndTrimmingInSettings() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
+        tap(hasText("Settings"))
+        tap(hasText("Playback speed"))
+        tap(hasText("1.5"))
+        tap(hasText("Close"))
+        see(hasText("Playback speed") and hasText("1.5x"))
+        tap(hasText("Trim silence"))
+        tap(hasText("Home"))
+
+        // The player has the same choices, and changing them there changes them in Settings.
+        tap(hasContentDescription("Play Lisbon", substring = true))
+        tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(inPlayer("Pause"))
+        tap(inPlayer("Playback speed, 1.5x"))
+        see(hasText("Trim silence") and isOn())
+        tap(hasText("2.0"))
+        tap(hasText("Trim silence"))
+        app.close()
+        launch()
+        tap(hasText("Settings"))
+        see(hasText("Playback speed") and hasText("2.0x"))
+        see(hasText("Trim silence") and isOff())
+    }
+
     @Test fun journey3_trimSilence() {
         subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3)))
         tap(hasContentDescription("Play Lisbon", substring = true))
