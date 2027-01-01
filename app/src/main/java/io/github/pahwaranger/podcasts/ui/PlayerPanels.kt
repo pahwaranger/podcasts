@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.Download
@@ -185,29 +188,8 @@ private val PRESETS = listOf(8, 10, 12, 15, 20)
 fun SpeedPanel(controls: PlayerControls, onClose: () -> Unit) {
     val fastest = if (controls.casting) (FASTEST_ON_SPEAKER * 10).roundToInt() else FASTEST
     val trimming = controls.trimSilence && !controls.casting
-    val tenths = (controls.speed * 10).roundToInt().coerceIn(SLOWEST, fastest)
-    val dial = rememberDialState(tenths - SLOWEST)
-    val scope = rememberCoroutineScope()
-    Panel(stringResource(R.string.playback_speed), stringResource(R.string.speed, tenths / 10f), onClose) {
-        Dial(
-            dial, fastest - SLOWEST + 1, stringResource(R.string.playback_speed), stringResource(R.string.speed, tenths / 10f),
-            label = { if ((it + SLOWEST) % 5 == 0) "%.1f".format((it + SLOWEST) / 10f) else null },
-        ) { controls.onSpeed((it + SLOWEST) / 10f) }
-        Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(16.dp)) {
-            for (preset in PRESETS) {
-                val chosen = preset == tenths
-                val colors = MaterialTheme.colorScheme
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(if (chosen) colors.secondaryContainer else Color.Transparent)
-                        .border(1.dp, colors.outline, CircleShape)
-                        .selectable(chosen, role = Role.RadioButton) {
-                            controls.onSpeed(preset / 10f)
-                            scope.launch { dial.goTo(preset - SLOWEST) }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { Text("%.1f".format(preset / 10f), style = MaterialTheme.typography.labelLarge) }
-            }
-        }
+    Panel(stringResource(R.string.playback_speed), onClose) {
+        SpeedPicker(controls.speed, controls.onSpeed, Modifier.padding(top = 18.dp), fastest, gap = 16.dp)
         val shape = RoundedCornerShape(8.dp)
         Row(
             Modifier.padding(top = 14.dp).heightIn(min = 48.dp).clip(shape)
@@ -228,6 +210,46 @@ fun SpeedPanel(controls: PlayerControls, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
         )
     }
+}
+
+/** The chosen speed over a dial for any speed, and buttons for the usual ones. */
+@Composable
+fun SpeedPicker(speed: Float, onSpeed: (Float) -> Unit, modifier: Modifier = Modifier, fastest: Int = FASTEST, gap: Dp = 8.dp) {
+    val tenths = (speed * 10).roundToInt().coerceIn(SLOWEST, fastest)
+    val value = stringResource(R.string.speed, tenths / 10f)
+    val dial = rememberDialState(tenths - SLOWEST)
+    val scope = rememberCoroutineScope()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        DialValue(value)
+        Dial(
+            dial, fastest - SLOWEST + 1, stringResource(R.string.playback_speed), value,
+            label = { if ((it + SLOWEST) % 5 == 0) "%.1f".format((it + SLOWEST) / 10f) else null },
+        ) { onSpeed((it + SLOWEST) / 10f) }
+        Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(gap)) {
+            for (preset in PRESETS) {
+                val chosen = preset == tenths
+                val colors = MaterialTheme.colorScheme
+                Box(
+                    // Smaller where five of them don't fit.
+                    Modifier.weight(1f, fill = false).widthIn(max = 48.dp).aspectRatio(1f).clip(CircleShape)
+                        .background(if (chosen) colors.secondaryContainer else Color.Transparent)
+                        .border(1.dp, colors.outline, CircleShape)
+                        .selectable(chosen, role = Role.RadioButton) {
+                            onSpeed(preset / 10f)
+                            scope.launch { dial.goTo(preset - SLOWEST) }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Text("%.1f".format(preset / 10f), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+            }
+        }
+    }
+}
+
+/** What a dial is set to, and the pointer to its mark. */
+@Composable
+private fun DialValue(value: String) {
+    Text(value, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+    Box(Modifier.padding(top = 8.dp, bottom = 8.dp).size(2.dp, 8.dp).background(MaterialTheme.colorScheme.primary))
 }
 
 /** How much trimming saves, or would save, at the chosen speed. Until that is known, says what it is waiting for. */
@@ -257,7 +279,9 @@ fun SleepPanel(controls: PlayerControls, onClose: () -> Unit) {
     val dial = rememberDialState(mark)
     val minutes = (mark + 1) * SLEEP_STEP
     val length = stringResource(R.string.minutes, minutes)
-    Panel(stringResource(R.string.sleep_timer), length, onClose) {
+    Panel(stringResource(R.string.sleep_timer), onClose) {
+        Spacer(Modifier.height(18.dp))
+        DialValue(length)
         Dial(
             dial, SLEEP_MARKS, stringResource(R.string.sleep_timer), length,
             label = { if (it % 5 == 0) "${(it + 1) * SLEEP_STEP}" else null },
@@ -284,12 +308,10 @@ fun SleepPanel(controls: PlayerControls, onClose: () -> Unit) {
 
 /** As tall as the artwork and the row under the player, so the sheet stays the same size on most phones. */
 @Composable
-private fun Panel(title: String, value: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
+private fun Panel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 385.dp), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.bodyLarge)
-    Text(value, Modifier.padding(top = 18.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
-    Box(Modifier.padding(top = 8.dp, bottom = 8.dp).size(2.dp, 8.dp).background(MaterialTheme.colorScheme.primary))
     content()
     TextButton(onClose, Modifier.padding(top = 8.dp)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {

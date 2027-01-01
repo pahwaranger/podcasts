@@ -240,6 +240,7 @@
     <string name="playback_speed">Playback speed</string>
     <string name="speed">%1$.1fx</string>
     <string name="trim_silence">Trim silence</string>
+    <string name="trim_silence_body">Shorten the quiet parts of episodes</string>
     <string name="saves_here">Saves %1$s on this episode</string>
     <string name="would_save_here">Would save %1$s on this episode</string>
     <string name="saving_not_downloaded">Download this episode to see how much it saves</string>

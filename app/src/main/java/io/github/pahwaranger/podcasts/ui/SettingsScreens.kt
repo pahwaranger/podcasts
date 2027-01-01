@@ -25,12 +25,14 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +82,7 @@ fun SettingsScreen(
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
+    val trimSilence by settings.trimSilence.flow.collectAsStateWithLifecycle()
     val update by updater.state.collectAsStateWithLifecycle()
     LaunchedEffect(updater) { updater.check() }
     if (update.updating) KeepScreenOn()
@@ -124,6 +127,8 @@ fun SettingsScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             Section(R.string.playback)
+            SpeedRow(settings.speed)
+            SwitchRow(stringResource(R.string.trim_silence), trimSilence, settings.trimSilence::set, stringResource(R.string.trim_silence_body))
             ChoiceRow(R.string.skip_back, settings.skipBackSeconds, listOf(5, 10, 30)) { secondsLabel(it) }
             ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }
             SwitchRow(stringResource(R.string.play_next), playNext, settings.playNext::set, stringResource(R.string.play_next_body))
@@ -335,6 +340,27 @@ private fun <T> ChoiceRow(
             }
         },
         confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Opens the player's dial. Every turn of it counts at once, so there is nothing to confirm. */
+@Composable
+private fun SpeedRow(setting: Setting<Float>) {
+    val title = stringResource(R.string.playback_speed)
+    val speed by setting.flow.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf(false) }
+    SettingRow(title, stringResource(R.string.speed, speed), Modifier.clickable { choosing = true })
+    if (!choosing) return
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            // The dialog's own color is for reading, and the dial stands out as in the player.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                SpeedPicker(speed, setting::set, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+            }
+        },
+        confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.close)) } },
     )
 }
 
