@@ -4,6 +4,7 @@ import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.DatabaseView
 import androidx.room.DeleteColumn
 import androidx.room.Embedded
 import androidx.room.Entity
@@ -16,6 +17,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.AutoMigrationSpec
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -36,13 +39,62 @@ data class Show(
     @ColumnInfo(defaultValue = "0") val autoQueue: Boolean = false,
 )
 
+/** Finds the history of the stored episode with this [StoredEpisode.id]. */
+private const val ENTRY =
+    "showId = (SELECT showId FROM episodes WHERE id = :id) AND guid = (SELECT guid FROM episodes WHERE id = :id)"
+
+/** What a feed says about an episode. What you did with it is in [History], because that outlives this. */
 @Entity(
     tableName = "episodes",
     foreignKeys = [ForeignKey(Show::class, ["id"], ["showId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("showId", "guid", unique = true), Index("publishedAt")],
 )
-data class Episode(
+data class StoredEpisode(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val showId: Long,
+    val guid: String,
+    val title: String,
+    val notes: String,
+    val summary: String,
+    val audioUrl: String,
+    val publishedAt: Long,
+    val durationMs: Long?,
+    val imageUrl: String?,
+    @ColumnInfo(defaultValue = "1") val inInbox: Boolean,
+)
+
+/**
+ * What you played, started or marked as played. An entry stays when its episode is deleted, and belongs to it again once it
+ * is stored again, such as after you come back to a show. A show with an entry can't be deleted, so that its id stays the same.
+ */
+@Entity(
+    tableName = "history",
+    primaryKeys = ["showId", "guid"],
+    foreignKeys = [ForeignKey(Show::class, ["id"], ["showId"])],
+    indices = [Index("lastPlayedAt")],
+)
+data class History(
+    val showId: Long,
+    val guid: String,
+    val title: String,
+    val publishedAt: Long,
+    val durationMs: Long?,
+    val positionMs: Long,
+    val played: Boolean,
+    val lastPlayedAt: Long?,
+    val playedAt: Long?,
+)
+
+/** What [Episode] reads. */
+private const val EPISODES_HEARD =
+    "SELECT e.id, e.showId, e.guid, e.title, e.notes, e.summary, e.audioUrl, e.publishedAt, IFNULL(h.durationMs, e.durationMs) AS durationMs, " +
+        "IFNULL(h.positionMs, 0) AS positionMs, IFNULL(h.played, 0) AS played, h.lastPlayedAt, h.playedAt, e.imageUrl, e.inInbox " +
+        "FROM episodes e LEFT JOIN history h ON h.showId = e.showId AND h.guid = e.guid"
+
+/** A stored episode with what you did with it. */
+@DatabaseView(EPISODES_HEARD, viewName = "episodes_heard")
+data class Episode(
+    val id: Long = 0,
     val showId: Long,
     val guid: String,
     val title: String,
@@ -65,10 +117,12 @@ data class Episode(
     /** Its own cover, if it has one. */
     val imageUrl: String? = null,
     /** Whether Home lists it for as long as it isn't played. Clearing the inbox or queueing the episode turns this off. */
-    @ColumnInfo(defaultValue = "1") val inInbox: Boolean = true,
+    val inInbox: Boolean = true,
 ) {
     /** Whether it has notes that aren't stored. */
     val lacksNotes get() = notes.isEmpty() && summary.isNotEmpty()
+
+    fun stored() = StoredEpisode(id, showId, guid, title, notes, summary, audioUrl, publishedAt, durationMs, imageUrl, inInbox)
 }
 
 /** How many episodes a show brings to the inbox when you subscribe. */
@@ -79,6 +133,30 @@ const val SUMMARY_LENGTH = 300
 
 /** How a feed calls a stored episode. */
 data class StoredGuid(val id: Long, val guid: String)
+
+/** What tells an episode apart when its feed gives it another guid. */
+data class Known(val guid: String, val title: String, val publishedAt: Long)
+
+/** An episode you heard of a show that you don't subscribe to. */
+data class HeardElsewhere(val showId: Long, val guid: String, val title: String)
+
+/** History goes back a week, or this many episodes if that is more. */
+const val LEAST_HISTORY = 10
+
+/** Also decides how long an episode that you heard stays stored, so that History can open and play it. */
+const val HISTORY_MS = 7 * 24 * 3_600_000L
+
+/**
+ * The episodes that stay whether or not their feed lists them, and whether or not you subscribe: those that are queued,
+ * downloaded, on Home or in History, and the one in the player. History doesn't count what is above it on the same page.
+ */
+private const val KEPT =
+    "id IN (SELECT episodeId FROM queue) OR id IN (SELECT episodeId FROM downloads) " +
+        "OR id IN (SELECT e.id FROM episodes_heard e JOIN shows s ON s.id = e.showId WHERE e.inInbox AND NOT e.played AND s.subscribed) " +
+        "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt > :now - $HISTORY_MS) " +
+        "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt IS NOT NULL AND id NOT IN (SELECT episodeId FROM queue) " +
+        "ORDER BY lastPlayedAt DESC, id LIMIT $LEAST_HISTORY + 1) " +
+        "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt IS NOT NULL AND NOT played ORDER BY lastPlayedAt DESC LIMIT 1)"
 
 /** When a show's latest unplayed episode came out. */
 data class LatestUnplayed(val showId: Long, val publishedAt: Long)
@@ -99,7 +177,7 @@ data class EpisodeWithShow(
 /** An episode's place in the queue. The lowest position plays first. */
 @Entity(
     tableName = "queue",
-    foreignKeys = [ForeignKey(Episode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
+    foreignKeys = [ForeignKey(StoredEpisode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
 )
 data class Queued(@PrimaryKey val episodeId: Long, val position: Long)
 
@@ -107,7 +185,7 @@ enum class DownloadState { WAITING, DONE, FAILED, NO_SPACE }
 
 @Entity(
     tableName = "downloads",
-    foreignKeys = [ForeignKey(Episode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
+    foreignKeys = [ForeignKey(StoredEpisode::class, ["id"], ["episodeId"], onDelete = ForeignKey.CASCADE)],
 )
 data class Download(
     @PrimaryKey val episodeId: Long,
@@ -153,7 +231,7 @@ interface PodcastDao {
     /** Everything a show has published, newest first. Leaves the full notes out, because lists don't show them. */
     @Query(
         "SELECT id, showId, guid, title, '' AS notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, " +
-            "lastPlayedAt, playedAt, imageUrl, inInbox FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id",
+            "lastPlayedAt, playedAt, imageUrl, inInbox FROM episodes_heard WHERE showId = :showId ORDER BY publishedAt DESC, id",
     )
     fun catalogue(showId: Long): Flow<List<Episode>>
 
@@ -185,33 +263,41 @@ interface PodcastDao {
         startInbox(showId)
     }
 
-    /** Forgets shows you only looked at. Any you listened to, marked, queued or downloaded from stay. */
+    @Query("DELETE FROM episodes WHERE showId IN (SELECT id FROM shows WHERE NOT subscribed) AND NOT ($KEPT)")
+    suspend fun forgetUnfollowedEpisodes(now: Long)
+
     @Query(
-        "DELETE FROM shows WHERE NOT subscribed AND NOT EXISTS " +
-            "(SELECT 1 FROM episodes e WHERE e.showId = shows.id AND (e.lastPlayedAt IS NOT NULL OR e.played " +
-            "OR e.id IN (SELECT episodeId FROM queue) OR e.id IN (SELECT episodeId FROM downloads)))",
+        "DELETE FROM shows WHERE NOT subscribed AND NOT EXISTS (SELECT 1 FROM episodes e WHERE e.showId = shows.id) " +
+            "AND NOT EXISTS (SELECT 1 FROM history h WHERE h.showId = shows.id)",
     )
-    suspend fun forgetPreviews()
+    suspend fun forgetUnfollowedShows()
+
+    /** Forgets the episodes of shows you don't subscribe to, except what you still need, and the shows that leaves with nothing. */
+    @Transaction
+    suspend fun forgetUnfollowed(now: Long = System.currentTimeMillis()) {
+        forgetUnfollowedEpisodes(now)
+        forgetUnfollowedShows()
+    }
 
     /** What Home lists: the unplayed episodes of your shows that you haven't cleared, newest first. */
     @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE e.inInbox AND NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200",
     )
     fun inbox(): Flow<List<EpisodeWithShow>>
 
     /** The unplayed episodes of your shows, in the inbox or not, newest first. */
     @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200",
     )
     suspend fun unplayed(): List<EpisodeWithShow>
 
-    @Query("SELECT showId, MAX(publishedAt) AS publishedAt FROM episodes WHERE NOT played GROUP BY showId")
+    @Query("SELECT showId, MAX(publishedAt) AS publishedAt FROM episodes_heard WHERE NOT played GROUP BY showId")
     fun latestUnplayed(): Flow<List<LatestUnplayed>>
 
     /** Everything in the inbox, also what is too far down for [inbox]. */
-    @Query("SELECT e.id FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.inInbox AND NOT e.played AND s.subscribed")
+    @Query("SELECT e.id FROM episodes_heard e JOIN shows s ON s.id = e.showId WHERE e.inInbox AND NOT e.played AND s.subscribed")
     suspend fun inboxIds(): List<Long>
 
     @Query("UPDATE episodes SET inInbox = :inInbox WHERE id IN (:ids)")
@@ -229,12 +315,12 @@ interface PodcastDao {
     @Query(
         "SELECT e.id, e.showId, e.guid, e.title, '' AS notes, e.summary, e.audioUrl, e.publishedAt, e.durationMs, e.positionMs, e.played, " +
             "e.lastPlayedAt, e.playedAt, e.imageUrl, e.inInbox, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl " +
-            "FROM episodes e JOIN shows s ON s.id = e.showId WHERE e.played OR e.positionMs > 0",
+            "FROM episodes_heard e JOIN shows s ON s.id = e.showId WHERE e.played OR e.positionMs > 0",
     )
     fun heard(): Flow<List<EpisodeWithShow>>
 
     @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE e.id = :id",
     )
     fun episode(id: Long): Flow<EpisodeWithShow?>
@@ -245,30 +331,58 @@ interface PodcastDao {
 
     /** What the mini player offers to resume after the app restarts. */
     @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE e.lastPlayedAt IS NOT NULL AND NOT e.played ORDER BY e.lastPlayedAt DESC LIMIT 1",
     )
     fun lastPlayed(): Flow<EpisodeWithShow?>
 
     /** What you listened to after [since], the latest first. */
     @Query(
-        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes e JOIN shows s ON s.id = e.showId " +
+        "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE e.lastPlayedAt > :since ORDER BY e.lastPlayedAt DESC, e.id LIMIT 500",
     )
     fun history(since: Long): Flow<List<EpisodeWithShow>>
 
-    @Query("SELECT * FROM episodes WHERE showId = :showId")
+    @Query("SELECT * FROM episodes_heard WHERE showId = :showId")
     suspend fun episodesOf(showId: Long): List<Episode>
 
-    @Query("UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, played = 0, playedAt = NULL WHERE id = :id")
-    suspend fun saveProgress(id: Long, positionMs: Long, now: Long)
+    /** Gives an episode an entry in the history, unless it has one. */
+    @Query(
+        "INSERT OR IGNORE INTO history (showId, guid, title, publishedAt, durationMs, positionMs, played) " +
+            "SELECT showId, guid, title, publishedAt, durationMs, 0, 0 FROM episodes WHERE id = :id",
+    )
+    suspend fun enterInHistory(id: Long)
+
+    @Query("UPDATE history SET positionMs = :positionMs, lastPlayedAt = :now, played = 0, playedAt = NULL WHERE $ENTRY")
+    suspend fun updateProgress(id: Long, positionMs: Long, now: Long)
+
+    @Transaction
+    suspend fun saveProgress(id: Long, positionMs: Long, now: Long) {
+        enterInHistory(id)
+        updateProgress(id, positionMs, now)
+    }
+
+    @Query("UPDATE episodes SET durationMs = :durationMs WHERE id = :id")
+    suspend fun updateDuration(id: Long, durationMs: Long)
+
+    @Query("UPDATE history SET durationMs = :durationMs WHERE $ENTRY")
+    suspend fun updateHeardDuration(id: Long, durationMs: Long)
 
     /** The player knows the real length, which feeds often get wrong or leave out. */
-    @Query("UPDATE episodes SET durationMs = :durationMs WHERE id = :id")
-    suspend fun saveDuration(id: Long, durationMs: Long)
+    @Transaction
+    suspend fun saveDuration(id: Long, durationMs: Long) {
+        updateDuration(id, durationMs)
+        updateHeardDuration(id, durationMs)
+    }
 
-    @Query("UPDATE episodes SET played = 1, positionMs = 0, lastPlayedAt = :now, playedAt = :now WHERE id = :id")
-    suspend fun markFinished(id: Long, now: Long)
+    @Query("UPDATE history SET played = 1, positionMs = 0, lastPlayedAt = :now, playedAt = :now WHERE $ENTRY")
+    suspend fun updateFinished(id: Long, now: Long)
+
+    @Transaction
+    suspend fun markFinished(id: Long, now: Long) {
+        enterInHistory(id)
+        updateFinished(id, now)
+    }
 
     @Transaction
     suspend fun finishEpisode(id: Long, now: Long) {
@@ -276,24 +390,37 @@ interface PodcastDao {
         removeFromQueue(listOf(id))
     }
 
-    @Query("SELECT id, positionMs, played, playedAt FROM episodes WHERE id = :id")
+    @Query("SELECT id, positionMs, played, playedAt FROM episodes_heard WHERE id = :id")
     suspend fun playedState(id: Long): PlayedState?
 
-    @Query("SELECT id, positionMs, played, playedAt FROM episodes WHERE showId = :showId AND NOT played")
+    @Query("SELECT id, positionMs, played, playedAt FROM episodes_heard WHERE showId = :showId AND NOT played")
     suspend fun unplayedOf(showId: Long): List<PlayedState>
 
-    @Query("UPDATE episodes SET positionMs = :positionMs, played = :played, playedAt = :playedAt WHERE id = :id")
+    @Query("UPDATE history SET positionMs = :positionMs, played = :played, playedAt = :playedAt WHERE $ENTRY")
     suspend fun setPlayedState(id: Long, positionMs: Long, played: Boolean, playedAt: Long?)
 
     /** Leaves [Episode.lastPlayedAt] alone, because marking an episode isn't listening to it. */
     @Transaction
-    suspend fun setPlayedStates(states: List<PlayedState>) =
-        states.forEach { setPlayedState(it.id, it.positionMs, it.played, it.playedAt) }
+    suspend fun setPlayedStates(states: List<PlayedState>) {
+        for (state in states) {
+            enterInHistory(state.id)
+            setPlayedState(state.id, state.positionMs, state.played, state.playedAt)
+        }
+        dropEmptyHistory()
+    }
+
+    /** Drops entries that say nothing, which is what is left of an episode that you only marked as played, and then unmarked. */
+    @Query("DELETE FROM history WHERE NOT played AND positionMs = 0 AND lastPlayedAt IS NULL")
+    suspend fun dropEmptyHistory()
+
+    /** All of it, also of episodes that are no longer stored. */
+    @Query("SELECT * FROM history ORDER BY showId, guid")
+    suspend fun allHistory(): List<History>
 
     /** What plays next, in order. */
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM queue q " +
-            "JOIN episodes e ON e.id = q.episodeId JOIN shows s ON s.id = e.showId ORDER BY q.position, e.id",
+            "JOIN episodes_heard e ON e.id = q.episodeId JOIN shows s ON s.id = e.showId ORDER BY q.position, e.id",
     )
     fun queue(): Flow<List<EpisodeWithShow>>
 
@@ -344,7 +471,7 @@ interface PodcastDao {
             "d.episodeId AS download_episodeId, d.state AS download_state, d.wifiOnly AS download_wifiOnly, " +
             "d.addedAt AS download_addedAt, d.finishedAt AS download_finishedAt, d.failures AS download_failures, " +
             "d.trimmedMs AS download_trimmedMs " +
-            "FROM downloads d JOIN episodes e ON e.id = d.episodeId JOIN shows s ON s.id = e.showId " +
+            "FROM downloads d JOIN episodes_heard e ON e.id = d.episodeId JOIN shows s ON s.id = e.showId " +
             "ORDER BY d.addedAt DESC, e.publishedAt DESC, e.id",
     )
     fun downloads(): Flow<List<DownloadRow>>
@@ -400,7 +527,9 @@ interface PodcastDao {
     )
     suspend fun updateShow(id: Long, title: String, author: String, description: String, imageUrl: String?): Int
 
-    @Insert suspend fun insertEpisodes(episodes: List<Episode>): List<Long>
+    @Insert suspend fun insertStored(episodes: List<StoredEpisode>): List<Long>
+
+    suspend fun insertEpisodes(episodes: List<Episode>): List<Long> = insertStored(episodes.map { it.stored() })
 
     @Query(
         "UPDATE episodes SET title = :title, summary = :summary, audioUrl = :audioUrl, " +
@@ -410,13 +539,16 @@ interface PodcastDao {
         id: Long, title: String, summary: String, audioUrl: String, publishedAt: Long, imageUrl: String?,
     )
 
+    @Query("UPDATE history SET title = :title, publishedAt = :publishedAt WHERE showId = :showId AND guid = :guid")
+    suspend fun correctHistory(showId: Long, guid: String, title: String, publishedAt: Long)
+
     @Query("UPDATE episodes SET notes = :notes WHERE id = :id")
     suspend fun setNotes(id: Long, notes: String)
 
     /** A show's episodes that are downloaded or that Home lists, as [inbox] does. */
     @Query(
         "SELECT id FROM episodes WHERE showId = :showId AND (id IN (SELECT episodeId FROM downloads) OR id IN (" +
-            "SELECT e.id FROM episodes e JOIN shows s ON s.id = e.showId " +
+            "SELECT e.id FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
             "WHERE e.inInbox AND NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200))",
     )
     suspend fun atHand(showId: Long): List<Long>
@@ -443,6 +575,7 @@ interface PodcastDao {
             val changed = old.title != new.title || old.summary != new.summary ||
                 old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt || old.imageUrl != new.imageUrl
             if (changed) updateFromFeed(old.id, new.title, new.summary, new.audioUrl, new.publishedAt, new.imageUrl)
+            if (old.title != new.title || old.publishedAt != new.publishedAt) correctHistory(showId, new.guid, new.title, new.publishedAt)
         }
         storeNotes(showId, incoming, known.values, added.zip(ids) { episode, id -> episode.guid to id }.toMap())
         return added.zip(ids).filter { (episode, _) -> episode.publishedAt > latest }
@@ -463,25 +596,68 @@ interface PodcastDao {
     @Query("SELECT id, guid FROM episodes WHERE showId = :showId")
     suspend fun guidsOf(showId: Long): List<StoredGuid>
 
-    /** Leaves those that are queued or downloaded, and the one in the player. */
-    @Query(
-        "DELETE FROM episodes WHERE id IN (:ids) AND id NOT IN (SELECT episodeId FROM queue) " +
-            "AND id NOT IN (SELECT episodeId FROM downloads) AND id NOT IN " +
-            "(SELECT id FROM episodes WHERE lastPlayedAt IS NOT NULL AND NOT played ORDER BY lastPlayedAt DESC LIMIT 1)",
-    )
-    suspend fun forgetUnlessKept(ids: List<Long>)
+    @Query("DELETE FROM episodes WHERE id IN (:ids) AND NOT ($KEPT)")
+    suspend fun forgetUnlessKept(ids: List<Long>, now: Long)
 
     /** Forgets the episodes that a show's feed no longer lists. A feed that lists nothing at all is more likely broken. */
-    private suspend fun forgetDropped(showId: Long, feed: List<Episode>) {
+    private suspend fun forgetDropped(showId: Long, feed: List<Episode>, now: Long) {
         if (feed.isEmpty()) return
         val listed = feed.mapTo(mutableSetOf()) { it.guid }
-        guidsOf(showId).filter { it.guid !in listed }.map { it.id }.chunked(900).forEach { forgetUnlessKept(it) }
+        guidsOf(showId).filter { it.guid !in listed }.map { it.id }.chunked(900).forEach { forgetUnlessKept(it, now) }
+    }
+
+    @Query("SELECT guid, title, publishedAt FROM episodes WHERE showId = :showId UNION SELECT guid, title, publishedAt FROM history WHERE showId = :showId")
+    suspend fun knownOf(showId: Long): List<Known>
+
+    @Query("UPDATE episodes SET guid = :new WHERE showId = :showId AND guid = :old")
+    suspend fun renameEpisode(showId: Long, old: String, new: String)
+
+    @Query("UPDATE history SET guid = :new WHERE showId = :showId AND guid = :old")
+    suspend fun renameHistory(showId: Long, old: String, new: String)
+
+    /**
+     * Some feeds give an episode another guid. One with the title and date of an episode that is gone is taken to be that
+     * one, so that it keeps its history, and its place in the queue and the downloads.
+     */
+    private suspend fun followRenamed(showId: Long, feed: List<Episode>) {
+        val known = knownOf(showId)
+        val guids = known.mapTo(mutableSetOf()) { it.guid }
+        val fresh = feed.filter { it.guid !in guids && it.publishedAt > 0 }.groupBy { it.title to it.publishedAt }
+        if (known.isEmpty() || fresh.isEmpty()) return
+        val listed = feed.mapTo(mutableSetOf()) { it.guid }
+        val gone = known.filter { it.guid !in listed }.groupBy { it.title to it.publishedAt }
+        for ((what, new) in fresh) {
+            val old = gone[what]?.mapTo(mutableSetOf()) { it.guid }?.singleOrNull() ?: continue
+            val guid = new.singleOrNull()?.guid ?: continue
+            renameEpisode(showId, old, guid)
+            renameHistory(showId, old, guid)
+        }
+    }
+
+    @Query(
+        "SELECT h.showId, h.guid, h.title FROM history h JOIN shows s ON s.id = h.showId " +
+            "WHERE NOT s.subscribed AND s.title = :showTitle COLLATE NOCASE",
+    )
+    suspend fun heardUnfollowed(showTitle: String): List<HeardElsewhere>
+
+    @Query("UPDATE shows SET feedUrl = :feedUrl WHERE id = :id")
+    suspend fun moveShow(id: Long, feedUrl: String)
+
+    /**
+     * Finds a show you no longer subscribe to whose feed has moved to this one, and notes the new address. It has the same
+     * name, and this feed lists an episode that you heard there.
+     */
+    private suspend fun followMoved(show: Show, feed: List<Episode>): Show? {
+        val titles = feed.associate { it.guid to it.title }
+        val old = heardUnfollowed(show.title).firstOrNull { titles[it.guid] == it.title } ?: return null
+        moveShow(old.showId, show.feedUrl)
+        return showByFeedKey(feedKey(show.feedUrl))
     }
 
     /** Adds a show, or updates the one that already has this feed. Never unsubscribes. */
     @Transaction
     suspend fun addShow(show: Show, episodes: List<Episode>): StoredShow {
-        val known = showByFeedKey(feedKey(show.feedUrl))
+        val known = showByFeedKey(feedKey(show.feedUrl)) ?: followMoved(show, episodes)
         if (known == null) {
             val id = insertShow(show)
             return StoredShow(id, mergeEpisodes(id, episodes))
@@ -502,14 +678,18 @@ interface PodcastDao {
         }
     }
 
-    /** [starting] if you have only just subscribed. What came out before that doesn't all belong in the inbox. */
+    /**
+     * [starting] if you have only just subscribed. What came out before that doesn't all belong in the inbox, and none of
+     * it counts as new.
+     */
     @Transaction
-    suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false): List<Long> {
+    suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false, now: Long = System.currentTimeMillis()): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
-        return mergeEpisodes(show.id, episodes).also {
-            forgetDropped(show.id, episodes)
-            if (starting) trimInbox(show.id)
-        }
+        followRenamed(show.id, episodes)
+        val new = mergeEpisodes(show.id, episodes)
+        if (starting) trimInbox(show.id)
+        forgetDropped(show.id, episodes, now)
+        return if (starting) emptyList() else new
     }
 }
 
@@ -517,8 +697,9 @@ interface PodcastDao {
 data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
 @Database(
-    entities = [Show::class, Episode::class, Queued::class, Download::class],
-    version = 10,
+    entities = [Show::class, StoredEpisode::class, History::class, Queued::class, Download::class],
+    views = [Episode::class],
+    version = 11,
     autoMigrations = [
         AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
         AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class), AutoMigration(8, 9), AutoMigration(9, 10),
@@ -540,3 +721,45 @@ abstract class PodcastDatabase : RoomDatabase() {
 @DeleteColumn(tableName = "episodes", columnName = "feedBytes")
 @DeleteColumn(tableName = "downloads", columnName = "ads")
 class DropAds : AutoMigrationSpec
+
+/**
+ * Moves what you played out of the episodes into a table of its own. It all happens in one transaction, so if anything
+ * goes wrong the database stays as it was.
+ */
+val MoveHistory = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE `history` (`showId` INTEGER NOT NULL, `guid` TEXT NOT NULL, `title` TEXT NOT NULL, `publishedAt` INTEGER NOT NULL, " +
+                "`durationMs` INTEGER, `positionMs` INTEGER NOT NULL, `played` INTEGER NOT NULL, `lastPlayedAt` INTEGER, `playedAt` INTEGER, " +
+                "PRIMARY KEY(`showId`, `guid`), FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX `index_history_lastPlayedAt` ON `history` (`lastPlayedAt`)")
+        val heard = "FROM episodes WHERE played OR positionMs > 0 OR lastPlayedAt IS NOT NULL"
+        db.execSQL("INSERT INTO history SELECT showId, guid, title, publishedAt, durationMs, positionMs, played, lastPlayedAt, playedAt $heard")
+        val (before, after) = listOf("SELECT COUNT(*) $heard", "SELECT COUNT(*) FROM history").map { count ->
+            db.query(count).use { it.moveToFirst(); it.getLong(0) }
+        }
+        check(before == after) { "$after of $before entries of the history were moved" }
+
+        // Older phones can't drop columns, so the rest moves to a new table. Nothing refers to the old one while this runs,
+        // because Room turns foreign keys on only afterwards.
+        db.execSQL(
+            "CREATE TABLE `new_episodes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `showId` INTEGER NOT NULL, `guid` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `notes` TEXT NOT NULL, `summary` TEXT NOT NULL, `audioUrl` TEXT NOT NULL, `publishedAt` INTEGER NOT NULL, " +
+                "`durationMs` INTEGER, `imageUrl` TEXT, `inInbox` INTEGER NOT NULL DEFAULT 1, " +
+                "FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "INSERT INTO new_episodes SELECT id, showId, guid, title, notes, summary, audioUrl, publishedAt, durationMs, imageUrl, inInbox FROM episodes",
+        )
+        // Downloads and the watch know an episode by its id, so the id of a deleted one is never used again.
+        db.execSQL(
+            "UPDATE sqlite_sequence SET seq = (SELECT seq FROM sqlite_sequence WHERE name = 'episodes') WHERE name = 'new_episodes'",
+        )
+        db.execSQL("DROP TABLE episodes")
+        db.execSQL("ALTER TABLE new_episodes RENAME TO episodes")
+        db.execSQL("CREATE UNIQUE INDEX `index_episodes_showId_guid` ON `episodes` (`showId`, `guid`)")
+        db.execSQL("CREATE INDEX `index_episodes_publishedAt` ON `episodes` (`publishedAt`)")
+        db.execSQL("CREATE VIEW `episodes_heard` AS " + EPISODES_HEARD)
+    }
+}

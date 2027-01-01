@@ -943,7 +943,18 @@ class ScreenshotTest {
         )
         covers.keys.filter { only.isEmpty() || it in only }.forEach { name ->
             val title = titles.getValue(name)
-            app.dao.addShow(Show(feedUrl = if (name in reachable) server.url("/feed/$name").toString() else "http://localhost:1/$name", title = title, author = authors.getValue(name), description = "Life along the coast, from harbour pilots to seaweed farmers.", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
+            val stored = app.dao.addShow(Show(feedUrl = if (name in reachable) server.url("/feed/$name").toString() else "http://localhost:1/$name", title = title, author = authors.getValue(name), description = "Life along the coast, from harbour pilots to seaweed farmers.", imageUrl = "https://example.com/$name.png"), episodes[name].orEmpty())
+            // Storing an episode leaves out what you did with it, which comes after.
+            val ids = app.dao.episodesOf(stored.id).associate { it.guid to it.id }
+            for (episode in episodes[name].orEmpty()) {
+                val id = ids.getValue(episode.guid)
+                episode.lastPlayedAt?.let { app.dao.saveProgress(id, episode.positionMs, it) }
+                if (episode.played) {
+                    app.dao.setPlayedStates(listOf(PlayedState(id, 0, played = true, playedAt = 1)))
+                    // As the next refresh would, because Home doesn't list it.
+                    app.dao.setNotes(id, "")
+                }
+            }
         }
     }
 

@@ -27,9 +27,9 @@ class MigrationTest {
                     "VALUES (9, 5, 'g', 'Keeper', '', '', '', 1, 42000, 0, 7)",
             )
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val dao = database.podcasts()
-        dao.forgetPreviews()
+        dao.forgetUnfollowed()
         assertEquals(listOf(Show(5, "https://a.com/f", "Tides", "", "", null, subscribed = true)), dao.allShows())
         assertEquals(42_000L, dao.inbox().first().single().episode.positionMs)
         database.close()
@@ -43,7 +43,7 @@ class MigrationTest {
                     "VALUES (9, 5, 'g', 'Keeper', '', '', '', 1, 42000, 0, 7)",
             )
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val dao = database.podcasts()
         assertEquals(listOf(false), dao.allShows().map { it.autoDownload })
         dao.addToQueue(9)
@@ -65,7 +65,7 @@ class MigrationTest {
             execSQL("INSERT INTO queue VALUES (8, 1)")
             execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, failures) VALUES (8, 'DONE', 0, 1, 0)")
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val dao = database.podcasts()
         assertEquals(listOf(true), dao.allShows().map { it.autoDownload })
         assertEquals(listOf("Keeper 8"), dao.queue().first().map { it.episode.title })
@@ -81,7 +81,7 @@ class MigrationTest {
                 execSQL("INSERT INTO shows (id, feedUrl, title, author, description, subscribed, autoDownload) VALUES ($id, 'https://a.com/$id', 'Tides', '', '', 1, ${id - 5})")
             }
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val shows = database.podcasts().allShows().sortedBy { it.id }
         assertEquals(listOf(false, true), shows.map { it.autoDownload })
         assertEquals(listOf(false, false), shows.map { it.autoQueue })
@@ -97,7 +97,7 @@ class MigrationTest {
             )
             execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, finishedAt, failures) VALUES (9, 'DONE', 0, 1, 2, 0)")
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val kept = database.podcasts().downloads().first().single().download
         assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = null), kept)
         database.close()
@@ -112,7 +112,7 @@ class MigrationTest {
             )
             execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, finishedAt, failures, trimmedMs) VALUES (9, 'DONE', 0, 1, 2, 0, 3)")
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val kept = database.podcasts().downloads().first().single()
         assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3), kept.download)
         assertEquals(42_000L, kept.row.episode.positionMs)
@@ -132,7 +132,7 @@ class MigrationTest {
                     "VALUES (9, 'DONE', 0, 1, 2, 0, 3, '0-60000')",
             )
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val dao = database.podcasts()
         val kept = dao.downloads().first().single()
         assertEquals(Download(9, DownloadState.DONE, addedAt = 1, finishedAt = 2, trimmedMs = 3), kept.download)
@@ -150,7 +150,7 @@ class MigrationTest {
                     "VALUES (9, 5, 'g', 'Keeper', 'n', 's', 'a', 1, 42000, 0)",
             )
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         val dao = database.podcasts()
         val old = dao.inbox().first().single()
         assertEquals(Episode(9, 5, "g", "Keeper", "n", "s", "a", 1, null, 42_000), old.episode)
@@ -174,8 +174,40 @@ class MigrationTest {
                 )
             }
         }
-        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").build()
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
         assertEquals(listOf(4L, 3L, 2L, 1L), database.podcasts().inbox().first().map { it.episode.id })
+        database.close()
+    }
+
+    @Test fun `version 10 moves its history to a table of its own`() = runTest {
+        createVersion(10) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description) VALUES (5, 'https://a.com/f', 'Tides', '', '')")
+            fun episode(id: Int, state: String) = execSQL(
+                "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, durationMs, positionMs, played, lastPlayedAt, playedAt, " +
+                    "imageUrl, inInbox) VALUES ($id, 5, 'g$id', 'Keeper $id', 'n', 's', 'a', $id, 90000, $state, 'i', 0)",
+            )
+            episode(1, "0, 0, NULL, NULL")
+            episode(2, "42000, 0, 7, NULL")
+            episode(3, "0, 1, 8, 8")
+            episode(4, "0, 1, NULL, 9")
+            episode(5, "0, 0, 6, NULL")
+            episode(6, "0, 0, NULL, NULL")
+            execSQL("DELETE FROM episodes WHERE id = 6")
+            execSQL("INSERT INTO queue VALUES (1, 1)")
+            execSQL("INSERT INTO downloads (episodeId, state, wifiOnly, addedAt, failures) VALUES (2, 'DONE', 0, 1, 0)")
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
+        val dao = database.podcasts()
+        fun old(id: Long, positionMs: Long = 0, played: Boolean = false, lastPlayedAt: Long? = null, playedAt: Long? = null) =
+            Episode(id, 5, "g$id", "Keeper $id", "n", "s", "a", id, 90_000, positionMs, played, lastPlayedAt, playedAt, "i", inInbox = false)
+        assertEquals(
+            listOf(old(1), old(2, 42_000, lastPlayedAt = 7), old(3, 0, true, 8, 8), old(4, 0, true, playedAt = 9), old(5, lastPlayedAt = 6)),
+            dao.episodesOf(5).sortedBy { it.id },
+        )
+        assertEquals(listOf("g2", "g3", "g4", "g5"), dao.allHistory().map { it.guid })
+        assertEquals(listOf(1L), dao.queue().first().map { it.episode.id })
+        assertEquals(listOf(2L), dao.downloads().first().map { it.download.episodeId })
+        assertEquals("The id of a deleted episode isn't used again", listOf(7L), dao.insertEpisodes(listOf(old(0).copy(guid = "new"))))
         database.close()
     }
 

@@ -9,6 +9,7 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import io.github.pahwaranger.podcasts.data.MoveHistory
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.directory.BackupCovers
@@ -62,7 +63,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     open val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     protected open val database by lazy {
-        Room.databaseBuilder(this, PodcastDatabase::class.java, DATABASE).build()
+        Room.databaseBuilder(this, PodcastDatabase::class.java, DATABASE).addMigrations(MoveHistory).build()
     }
 
     /** The bytes that everything in the database takes up. SQLite keeps its latest changes in files next to the main one. */
@@ -151,7 +152,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
         tidying = scope.launch {
             if (settings.takeOldDownloadsOff()) dao.stopAutoDownloads()
             downloads.resume()
-            dao.forgetPreviews()
+            dao.forgetUnfollowed()
         }
         scope.launch { dropOldNotes() }
         scope.launch {

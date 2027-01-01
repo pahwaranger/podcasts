@@ -56,11 +56,30 @@ class PlayedTest {
         assertEquals(PlayedState(a, 42_000, played = false, playedAt = null), dao.playedState(a))
     }
 
-    @Test fun `a show you marked episodes of is remembered`() = runTest {
+    @Test fun `a show you marked episodes of is remembered, and what you marked`() = runTest {
         val (kept) = store("Kept", subscribed = false)
-        val (gone) = store("Gone", subscribed = false)
+        store("Gone", subscribed = false)
         dao.setPlayedStates(listOf(PlayedState(kept, 0, played = true, playedAt = 5)))
-        dao.forgetPreviews()
-        assertEquals(listOf(true, false), listOf(kept, gone).map { dao.playedState(it) != null })
+        dao.forgetUnfollowed()
+        assertEquals(listOf("https://a.com/Kept"), dao.storedShows().map { it.feedUrl })
+        assertEquals(listOf("Kept"), dao.allHistory().map { it.title })
+    }
+
+    @Test fun `unmarking an episode you never listened to leaves no trace, and marking keeps when you last listened`() = runTest {
+        val (a, b) = store("A", "B")
+        dao.saveProgress(a, 1_000, now = 10)
+        val before = listOf(a, b).map { dao.playedState(it)!! }
+        dao.setPlayedStates(listOf(a, b).map { PlayedState(it, 0, played = true, playedAt = 20) })
+        assertEquals(listOf(10L, null), dao.allHistory().map { it.lastPlayedAt })
+        dao.setPlayedStates(before)
+        assertEquals(listOf(History(1, "A", "A", 1, null, 1_000, played = false, lastPlayedAt = 10, playedAt = null)), dao.allHistory().map { it.copy(showId = 1) })
+    }
+
+    @Test fun `the length the player found stays with the history`() = runTest {
+        val (a) = store("A")
+        app.progress.record(a, 42_000, 600_000)
+        assertEquals(600_000L, dao.allHistory().single().durationMs)
+        app.progress.record(a, 43_000, 610_000)
+        assertEquals(listOf(610_000L, 610_000L), listOf(dao.allHistory().single().durationMs, dao.episode(a).first()?.episode?.durationMs))
     }
 }
