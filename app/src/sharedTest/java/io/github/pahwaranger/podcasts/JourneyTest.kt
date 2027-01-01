@@ -323,15 +323,18 @@ class JourneyTest {
             updater.state.value.available == "99.0"
         }
         tap(hasText("Settings"))
+        compose.onNode(hasText("Podcasts 99.0 is available")).performScrollTo()
         see("Podcasts 99.0 is available")
         see(hasText("Update") and hasClickAction())
 
-        // Tapping the notification leads to the update from anywhere.
+        // Tapping the notification leads to the update from anywhere, though it is at the end of Settings.
+        compose.onNode(hasText("Downloaded episodes")).performScrollTo()
         tap(hasText("Home"))
         app.onActivity {
             InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(MainActivity.SHOW_UPDATE))
         }
-        waitFor("Settings to open") { compose.onAllNodesWithText("Podcasts 99.0 is available").fetchSemanticsNodes().isNotEmpty() }
+        see("Podcasts 99.0 is available")
+        see(hasText("Update") and hasClickAction())
     }
 
     @Test fun journey9_aPaidShowWithAPassword() {
