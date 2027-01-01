@@ -21,6 +21,8 @@
     <string name="search_failed">Couldn’t search</string>
     <string name="show_failed">Couldn’t load this show</string>
     <string name="check_connection">Check your connection, then try again.</string>
+    <string name="notes_failed">Couldn’t load the full description. Check your connection, then try again.</string>
+    <string name="notes_gone">The podcast no longer offers the full description.</string>
     <string name="try_again">Try again</string>
     <string name="show_results">Show results</string>
     <string name="nothing_found">No shows found</string>

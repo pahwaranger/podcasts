@@ -16,7 +16,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.AutoMigrationSpec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 @Entity(tableName = "shows", indices = [Index("feedUrl", unique = true)])
 data class Show(
@@ -44,7 +46,10 @@ data class Episode(
     val showId: Long,
     val guid: String,
     val title: String,
-    /** Show notes as the feed wrote them, usually HTML. */
+    /**
+     * Show notes as the feed wrote them, usually HTML. They are most of the database, so only some episodes have them
+     * here (see [PodcastDao.mergeEpisodes]). When this is empty and the [summary] isn't, the feed has the rest.
+     */
     val notes: String,
     /** The notes as plain text, for lists. */
     val summary: String,
@@ -61,10 +66,19 @@ data class Episode(
     val imageUrl: String? = null,
     /** Whether Home lists it for as long as it isn't played. Clearing the inbox or queueing the episode turns this off. */
     @ColumnInfo(defaultValue = "1") val inInbox: Boolean = true,
-)
+) {
+    /** Whether it has notes that aren't stored. */
+    val lacksNotes get() = notes.isEmpty() && summary.isNotEmpty()
+}
 
 /** How many episodes a show brings to the inbox when you subscribe. */
 const val FIRST_IN_INBOX = 3
+
+/** How long a summary can be. A longer one is cut off there. */
+const val SUMMARY_LENGTH = 300
+
+/** Episodes that came out this soon after the last one to leave their feed may be the next to leave. */
+private const val LEAVING_SOON_MS = 30 * 24 * 3_600_000L
 
 /** When a show's latest unplayed episode came out. */
 data class LatestUnplayed(val showId: Long, val publishedAt: Long)
@@ -124,6 +138,10 @@ interface PodcastDao {
 
     @Query("SELECT * FROM shows WHERE subscribed")
     suspend fun allShows(): List<Show>
+
+    /** Also those you don't subscribe to. */
+    @Query("SELECT * FROM shows")
+    suspend fun storedShows(): List<Show>
 
     @Query("SELECT * FROM shows WHERE id = :id")
     fun show(id: Long): Flow<Show?>
@@ -372,12 +390,23 @@ interface PodcastDao {
     @Insert suspend fun insertEpisodes(episodes: List<Episode>): List<Long>
 
     @Query(
-        "UPDATE episodes SET title = :title, notes = :notes, summary = :summary, audioUrl = :audioUrl, " +
+        "UPDATE episodes SET title = :title, summary = :summary, audioUrl = :audioUrl, " +
             "publishedAt = :publishedAt, imageUrl = :imageUrl WHERE id = :id",
     )
     suspend fun updateFromFeed(
-        id: Long, title: String, notes: String, summary: String, audioUrl: String, publishedAt: Long, imageUrl: String?,
+        id: Long, title: String, summary: String, audioUrl: String, publishedAt: Long, imageUrl: String?,
     )
+
+    @Query("UPDATE episodes SET notes = :notes WHERE id = :id")
+    suspend fun setNotes(id: Long, notes: String)
+
+    /** A show's episodes that are downloaded or that Home lists, as [inbox] does. */
+    @Query(
+        "SELECT id FROM episodes WHERE showId = :showId AND (id IN (SELECT episodeId FROM downloads) OR id IN (" +
+            "SELECT e.id FROM episodes e JOIN shows s ON s.id = e.showId " +
+            "WHERE e.inInbox AND NOT e.played AND s.subscribed ORDER BY e.publishedAt DESC, e.id LIMIT 200))",
+    )
+    suspend fun atHand(showId: Long): List<Long>
 
     /**
      * Adds what is new and corrects what changed, without touching where you are in an episode.
@@ -385,6 +414,10 @@ interface PodcastDao {
      * Returns the ids of episodes that came out since the last time, newest first. That leaves out a show's first
      * episodes, and old ones that a feed lists again under another name. Those stay out of the inbox too, except for
      * the show's latest few.
+     *
+     * Stores the full notes only of episodes that are [atHand], and removes the others', which the feed still has. Notes
+     * of episodes that have left the feed stay, because they can't be loaded again. So do those of the ones that may leave
+     * next. Feeds differ in which episodes they drop, so that goes by what this one has dropped before.
      */
     @Transaction
     suspend fun mergeEpisodes(showId: Long, incoming: List<Episode>): List<Long> {
@@ -393,15 +426,30 @@ interface PodcastDao {
         val unknown = incoming.filter { it.guid !in known }
         val first = (unknown + known.values).sortedByDescending { it.publishedAt }.take(FIRST_IN_INBOX).mapTo(mutableSetOf()) { it.guid }
         val added = unknown.map { it.copy(showId = showId, inInbox = it.publishedAt > latest || it.guid in first) }
-        val ids = insertEpisodes(added)
+        val ids = insertEpisodes(added.map { it.copy(notes = "") })
         for (new in incoming) {
             val old = known[new.guid] ?: continue
-            val changed = old.title != new.title || old.notes != new.notes ||
+            val changed = old.title != new.title || old.summary != new.summary ||
                 old.audioUrl != new.audioUrl || old.publishedAt != new.publishedAt || old.imageUrl != new.imageUrl
-            if (changed) updateFromFeed(old.id, new.title, new.notes, new.summary, new.audioUrl, new.publishedAt, new.imageUrl)
+            if (changed) updateFromFeed(old.id, new.title, new.summary, new.audioUrl, new.publishedAt, new.imageUrl)
         }
+        storeNotes(showId, incoming, known.values, added.zip(ids) { episode, id -> episode.guid to id }.toMap())
         return added.zip(ids).filter { (episode, _) -> episode.publishedAt > latest }
             .sortedByDescending { (episode, _) -> episode.publishedAt }.map { (_, id) -> id }
+    }
+
+    private suspend fun storeNotes(showId: Long, incoming: List<Episode>, known: Collection<Episode>, added: Map<String, Long>) {
+        val listed = incoming.mapTo(mutableSetOf()) { it.guid }
+        val lastToLeave = known.filter { it.guid !in listed }.maxOfOrNull { it.publishedAt }
+        val atHand = atHand(showId).toSet()
+        val stored = known.associateBy { it.guid }
+        for (new in incoming) {
+            val old = stored[new.guid]
+            val id = old?.id ?: added.getValue(new.guid)
+            val leavingSoon = lastToLeave != null && new.publishedAt < lastToLeave + LEAVING_SOON_MS
+            val notes = if (id in atHand || leavingSoon) new.notes else ""
+            if (notes != old?.notes.orEmpty()) setNotes(id, notes)
+        }
     }
 
     /** Adds a show, or updates the one that already has this feed. Never unsubscribes. */
@@ -449,6 +497,14 @@ data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
+
+    /** Gives the space of what was removed back to the phone. SQLite would keep much of it for later. */
+    suspend fun shrink() = withContext(Dispatchers.IO) {
+        val database = openHelper.writableDatabase
+        database.execSQL("VACUUM")
+        // The result is in the log file, which counts towards the backup too, until this.
+        database.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+    }
 }
 
 /** The app no longer looks for ads, so what it noted about them goes. */

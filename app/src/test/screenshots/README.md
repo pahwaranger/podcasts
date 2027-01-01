@@ -137,3 +137,7 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | Description with headings and lists | Same, large text, scrolled | Description with timestamps |
 | --- | --- | --- |
 | ![Description with headings and lists](episode-formatting.png) | ![Same, large text, scrolled](episode-formatting-large-text.png) | ![Description with timestamps](episode-timestamps.png) |
+
+| Description that can't be loaded |
+| --- |
+| ![Description that can't be loaded](episode-offline.png) |
