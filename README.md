@@ -59,7 +59,7 @@ the right signing key.
 ## Updates
 
 Both apps look for new versions in these releases twice a day and whenever you open them, and the phone app also in Settings.
-A new one puts a dot on the Settings tab and is at the top of Settings and in a notification, or on the watch's home screen.
+A new one puts a dot on the Settings tab and is at the bottom of Settings and in a notification, or on the watch's home screen.
 A tap downloads and installs it. Nothing installs by itself. `Updater` in `shared` does the work.
 
 - The apps need to be allowed to install apps once. The phone asks at the first update. A watch can't ask, so its app opens the

@@ -138,6 +138,7 @@ fun PodcastsRoot(
     var episodeMenu by rememberSaveable { mutableStateOf<Long?>(null) }
     var showMenu by rememberSaveable { mutableStateOf<Long?>(null) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var showUpdate by rememberSaveable { mutableStateOf(false) }
     val navigation = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -248,6 +249,7 @@ fun PodcastsRoot(
         app.showUpdate.collect {
             if (!it) return@collect
             app.showUpdate.value = false
+            showUpdate = true
             playerOpen = false
             if (tab != SETTINGS) open(SETTINGS)
             // The tab comes back with whatever page was open in it.
@@ -389,6 +391,8 @@ fun PodcastsRoot(
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,
                         onExport = { saver.launch("podcasts.opml") },
+                        showUpdate = showUpdate,
+                        onUpdateShown = { showUpdate = false },
                     )
                 }
                 page(AUTO_DOWNLOADING) {
