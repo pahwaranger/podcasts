@@ -477,28 +477,29 @@ class JourneyTest {
         tap(hasText("Queue"))
         see(hasContentDescription("Now playing"))
         waitFor("both, the last one first") {
-            val rows = compose.onAllNodes(hasContentDescription("Options for", substring = true)).fetchSemanticsNodes()
-            rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first() } ==
-                listOf("Options for Lisbon", "Options for Vienna")
+            val rows = compose.onAllNodes(inQueue("Play ")).fetchSemanticsNodes()
+            rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first().substringBefore(",") } ==
+                listOf("Play Lisbon", "Play Vienna")
         }
-        see("Today")
+        see("Today", substring = true)
 
         // The choice to hide it outlives the app.
         tap(hasText("History"))
-        waitFor("history to go") { compose.onAllNodes(hasContentDescription("Options for Vienna")).fetchSemanticsNodes().isEmpty() }
+        waitFor("history to go") { compose.onAllNodes(inQueue("Play Vienna")).fetchSemanticsNodes().isEmpty() }
         app.close()
         launch()
         tap(hasText("Queue"))
-        see(hasContentDescription("Options for Lisbon"))
-        compose.onAllNodes(hasContentDescription("Options for Vienna")).assertCountEquals(0)
+        see(inQueue("Play Lisbon"))
+        compose.onAllNodes(inQueue("Play Vienna")).assertCountEquals(0)
         tap(hasText("History"))
-        see(hasContentDescription("Options for Vienna"))
+        see(inQueue("Play Vienna"))
 
         // Queueing something again moves it up, and taking it out puts it back.
         tap(hasContentDescription("Add Vienna to queue"))
         waitForOrder("Vienna")
-        compose.onAllNodes(hasContentDescription("Options for Vienna")).assertCountEquals(1)
-        tap(hasContentDescription("Remove Vienna from queue"))
+        compose.onAllNodes(inQueue("Play Vienna")).assertCountEquals(1)
+        hold("Vienna")
+        tap(hasText("Remove from queue"))
         see(hasContentDescription("Add Vienna to queue"))
 
         tap(hasContentDescription("More options"))
@@ -507,7 +508,7 @@ class JourneyTest {
         // Your place survives.
         see(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         tap(hasText("Undo"))
-        see(hasContentDescription("Options for Vienna"))
+        see(inQueue("Play Vienna"))
     }
 
     @Test fun journey10_openHistoryBelowALongQueue() {
@@ -630,7 +631,8 @@ class JourneyTest {
         waitForOrder("Lisbon")
 
         // Taking it out of the queue doesn't bring it back.
-        tap(hasContentDescription("Remove Lisbon from queue"))
+        hold("Lisbon")
+        tap(hasText("Remove from queue"))
         see("Removed from queue")
         tap(hasText("Home"))
         see("Notes for Vienna")
@@ -859,7 +861,8 @@ class JourneyTest {
             up()
         }
         waitForOrder("Beans", "Vienna", "Oslo")
-        tap(hasContentDescription("Remove Vienna from queue"))
+        hold("Vienna")
+        tap(hasText("Remove from queue"))
         see("Removed from queue")
         waitForOrder("Beans", "Oslo")
         tap(hasText("Undo"))
@@ -877,10 +880,10 @@ class JourneyTest {
         tap(inPlayer("Queue"))
         // What is playing comes first, and not again among what is next.
         see(hasContentDescription("Now playing"))
-        see(hasContentDescription("Options for Vienna"))
+        see(inQueue("Play Vienna"))
         waitForOrder("Oslo")
         // What you finished is further down.
-        compose.onNode(hasTestTag("queue")).performScrollToNode(hasContentDescription("Options for Lisbon"))
+        compose.onNode(hasTestTag("queue")).performScrollToNode(hasContentDescription("Play Lisbon, Played"))
         see(hasContentDescription("Play Lisbon, Played"))
         compose.onNode(hasTestTag("queue")).performScrollToIndex(0)
 
@@ -1111,6 +1114,9 @@ class JourneyTest {
     }
 
     private fun inPlayer(label: String) = hasContentDescription(label) and hasAnyAncestor(hasTestTag("player"))
+
+    /** A button of a row on the Queue tab, by how its label starts. The mini player has some of the same. */
+    private fun inQueue(label: String) = hasContentDescription(label, substring = true) and hasAnyAncestor(hasTestTag("queue"))
 
     /** What the player's clock says, in seconds. */
     private fun elapsed(): Int {

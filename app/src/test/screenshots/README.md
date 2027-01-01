@@ -22,9 +22,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Playback speed](speed.png) | ![Sleep timer](sleep-timer.png) | ![Player, choices made](player-in-use.png) | ![Episode menu](episode-menu.png) |
 
-| History, in the queue | History hidden | History, compact | Show menu |
-| --- | --- | --- | --- |
-| ![History, in the queue](history.png) | ![History hidden](history-hidden.png) | ![History, compact](history-compact.png) | ![Show menu](show-menu.png) |
+| History, in the queue | History hidden | Show menu |
+| --- | --- | --- |
+| ![History, in the queue](history.png) | ![History hidden](history-hidden.png) | ![Show menu](show-menu.png) |
 
 | Show page, automatic | Show page, played episodes | Auto Downloading, all podcasts |
 | --- | --- | --- |
@@ -46,9 +46,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Settings, new version](settings-update-hint.png) | ![Settings, new version, at the end](settings-update.png) | ![About](about.png) |
 
-| Home, compact | Show page, compact | Queue, compact |
-| --- | --- | --- |
-| ![Home, compact](home-compact.png) | ![Show page, compact](show-compact.png) | ![Queue, compact](queue-compact.png) |
+| Home, compact | Show page, compact |
+| --- | --- |
+| ![Home, compact](home-compact.png) | ![Show page, compact](show-compact.png) |
 
 | Explore, compact | Episode menu, compact | Layout |
 | --- | --- | --- |
@@ -106,9 +106,9 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Home, large text](home-large-text.png) | ![Show page, large text](show-large-text.png) |
 
-| Downloads | Downloads, dark | Queue, large text | Queue, playing, compact |
-| --- | --- | --- | --- |
-| ![Downloads](downloads.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) | ![Queue, playing, compact](queue-playing-compact.png) |
+| Downloads | Downloads, dark | Queue, large text |
+| --- | --- | --- |
+| ![Downloads](downloads.png) | ![Downloads, dark](downloads-dark.png) | ![Queue, large text](queue-large-text.png) |
 
 | Downloads, episode menu | Downloads, large text |
 | --- | --- |

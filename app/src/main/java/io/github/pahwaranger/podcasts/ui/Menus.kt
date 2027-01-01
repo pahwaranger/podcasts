@@ -36,7 +36,7 @@ import io.github.pahwaranger.podcasts.data.Show
 
 /**
  * The menu of one episode. [onNotes] or [onShow] is null on the page that it would open.
- * With [allButtons] it also has those that the compact layout and the Downloads page have no room for.
+ * With [allButtons] it also has those that the compact layout, the Queue tab and the Downloads page have no room for.
  */
 @Composable
 fun EpisodeMenu(

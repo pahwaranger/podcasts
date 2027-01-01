@@ -373,7 +373,6 @@ fun PodcastsRoot(
                         onReorder = model::reorderQueue,
                         onClearQueue = model::clearQueue,
                         onClearHistory = model::clearHistory,
-                        onShow = openShow,
                         onEpisode = openEpisode,
                     )
                 }
@@ -519,7 +518,7 @@ fun PodcastsRoot(
             EpisodeMenu(
                 it,
                 episodes.status(id),
-                allButtons = layout == Layout.COMPACT || route == DOWNLOADS && !playerOpen,
+                allButtons = layout == Layout.COMPACT || (route == QUEUE || route == DOWNLOADS) && !playerOpen,
                 onDismiss = { episodeMenu = null },
                 onPlayed = { played ->
                     episodeMenu = null

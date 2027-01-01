@@ -228,8 +228,6 @@ class ScreenshotTest {
 
     @Test fun queuePlaying() { subscribe(); shoot("queue-playing", waitFor = "Subscriptions") { openQueue(); play() } }
 
-    @Test fun queuePlayingCompact() { compact(); shoot("queue-playing-compact", waitFor = "Subscriptions") { openQueue(); play() } }
-
     @Test fun queueMidDrag() {
         subscribe()
         shoot("queue-dragging", waitFor = "Subscriptions") {
@@ -347,8 +345,6 @@ class ScreenshotTest {
 
     @Test fun historyDark() { subscribe(); shoot("history-dark", dark = true, waitFor = "Subscriptions") { openHistory() } }
 
-    @Test fun historyCompact() { compact(); shoot("history-compact", waitFor = "Subscriptions") { openHistory() } }
-
     @Test fun historyHidden() { subscribe(); shoot("history-hidden", waitFor = "Subscriptions") { openHistory(); click("History") } }
 
     @Test fun episodeMenu() { subscribe(); shoot("episode-menu", waitFor = "Subscriptions") { openEpisodeMenu() } }
@@ -449,8 +445,6 @@ class ScreenshotTest {
         app.settings.autoDownloadAll.set(true)
         shoot("show-compact-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openShow() }
     }
-
-    @Test fun queueCompact() { compact(); shoot("queue-compact", waitFor = "Subscriptions") { openQueue() } }
 
 
     @Test fun episodeMenuCompact() {

@@ -37,7 +37,7 @@ class EpisodeActions(
     val onQueue: (Long) -> Unit,
     val onDownload: (Long) -> Unit,
     val onMenu: (Long) -> Unit,
-    /** Lists show one short row for each episode. */
+    /** Lists show one short row for each episode. The Queue tab always does. */
     val compact: Boolean = false,
     /** Lists show the episode's own cover instead of the show's. */
     val episodeCovers: Boolean = false,
@@ -77,15 +77,13 @@ private val CLOSE = 39.dp
 
 /** Play, queue and download, or only [unplay] if that is given, then a menu at the far end. */
 @Composable
-fun EpisodeButtons(
-    episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null, canQueue: Boolean = true,
-) {
+fun EpisodeButtons(episode: Episode, status: EpisodeStatus, modifier: Modifier = Modifier, unplay: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (unplay != null) {
             DonePill(episode, unplay)
         } else {
             PlayPill(episode, status.playing, Modifier.padding(end = 8.5.dp), status.onToggle)
-            if (canQueue) QueueButton(episode, status, Modifier.width(CLOSE))
+            QueueButton(episode, status, Modifier.width(CLOSE))
             DownloadButton(episode, status, Modifier.width(CLOSE))
         }
         Spacer(Modifier.weight(1f))
