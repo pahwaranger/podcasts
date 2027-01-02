@@ -161,7 +161,9 @@ private const val KEPT =
         "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt IS NOT NULL AND NOT played ORDER BY lastPlayedAt DESC LIMIT 1)"
 
 /** How many of a show's episodes are [stored] and [leftOut], and how many [bytes] the text of a stored one takes up on average. */
-data class Stock(val showId: Long, val title: String, val imageUrl: String?, val subscribed: Boolean, val stored: Int, val leftOut: Int, val bytes: Double)
+data class Stock(val showId: Long, val title: String, val imageUrl: String?, val subscribed: Boolean, val stored: Int, val leftOut: Int, val bytes: Double) {
+    val all: Int get() = stored + leftOut
+}
 
 /** An episode's place in its show, and whether it [canGo] if there are enough newer ones. */
 data class Place(val showId: Long, val canGo: Boolean)

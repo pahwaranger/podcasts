@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -328,13 +329,13 @@ fun AutoDownloadingScreen(
 @Composable
 fun SettingRow(
     title: String, detail: String, modifier: Modifier = Modifier, margin: Dp = 24.dp,
-    before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
-) = SettingRow(title, AnnotatedString(detail), modifier, margin, before, after)
+    before: @Composable () -> Unit = {}, weight: FontWeight? = null, below: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
+) = SettingRow(title, AnnotatedString(detail), modifier, margin, before, weight, below, after)
 
 @Composable
 private fun SettingRow(
     title: String, detail: AnnotatedString, modifier: Modifier = Modifier, margin: Dp = 24.dp,
-    before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
+    before: @Composable () -> Unit = {}, weight: FontWeight? = null, below: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 57.dp).padding(horizontal = margin, vertical = 8.dp),
@@ -343,10 +344,11 @@ private fun SettingRow(
     ) {
         before()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            below()
         }
         after()
     }

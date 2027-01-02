@@ -313,12 +313,24 @@
     <string name="all">All</string>
     <string name="number">%1$,d</string>
     <plurals name="over_limit">
-        <item quantity="one">%1$d podcast over the limit</item>
-        <item quantity="other">%1$d podcasts over the limit</item>
+        <item quantity="one">%1$d of %2$d podcast over the limit</item>
+        <item quantity="other">%1$d of %2$d podcasts over the limit</item>
     </plurals>
+    <string name="none_over_limit">No podcasts over the limit</string>
     <string name="over_limit_body">Older episodes still load from the podcast’s page. Queued, downloaded, inbox and recent History episodes always stay.</string>
     <string name="kept_of">%1$,d of %2$,d episodes kept</string>
     <string name="keep_of">Keep %1$,d of %2$,d episodes</string>
+    <plurals name="kept_all">
+        <item quantity="one">%1$,d episode kept</item>
+        <item quantity="other">All %1$,d episodes kept</item>
+    </plurals>
+    <plurals name="keep_all">
+        <item quantity="one">%1$,d episode</item>
+        <item quantity="other">All %1$,d episodes</item>
+    </plurals>
+    <string name="minus">−%1$,d</string>
+    <string name="count_going">%1$,d to delete</string>
+    <string name="count_left_out">%1$,d not stored</string>
     <plurals name="delete_older">
         <item quantity="one">Delete %1$,d older episode?</item>
         <item quantity="other">Delete %1$,d older episodes?</item>
