@@ -26,6 +26,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -33,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -51,7 +54,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -66,6 +73,7 @@ import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.Storage
 import io.github.pahwaranger.podcasts.Theme
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.update.UpdateState
@@ -76,12 +84,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
     val queue by settings.autoDownloadQueue.flow.collectAsStateWithLifecycle()
     val playNext by settings.playNext.flow.collectAsStateWithLifecycle()
+    val trimSilence by settings.trimSilence.flow.collectAsStateWithLifecycle()
     val update by updater.state.collectAsStateWithLifecycle()
     LaunchedEffect(updater) { updater.check() }
     if (update.updating) KeepScreenOn()
@@ -102,7 +111,7 @@ fun SettingsScreen(
             }
             Section(R.string.downloads)
             SettingRow(
-                stringResource(R.string.downloaded_episodes), pluralStringResource(R.plurals.episodes, downloaded, downloaded),
+                stringResource(R.string.downloaded_episodes), downloadedLabel(downloaded, downloadedBytes, storage),
                 Modifier.clickable(onClick = onDownloads),
             )
             val on = shows.count { it.autoDownload }
@@ -126,6 +135,8 @@ fun SettingsScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             Section(R.string.playback)
+            SpeedRow(settings.speed)
+            SwitchRow(stringResource(R.string.trim_silence), trimSilence, settings.trimSilence::set, stringResource(R.string.trim_silence_body))
             ChoiceRow(R.string.skip_back, settings.skipBackSeconds, listOf(5, 10, 30)) { secondsLabel(it) }
             ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }
             SwitchRow(stringResource(R.string.play_next), playNext, settings.playNext::set, stringResource(R.string.play_next_body))
@@ -144,6 +155,22 @@ fun SettingsScreen(
             )
             Subscriptions(onImport, onExport, canExport = shows.isNotEmpty())
             DatabaseSize(databaseSize)
+        }
+    }
+}
+
+/** How many downloads there are, the space they take up and what is left, which is red when there is little. */
+@Composable
+private fun downloadedLabel(count: Int, bytes: Long, storage: Storage?): AnnotatedString {
+    val context = LocalContext.current
+    return buildAnnotatedString {
+        append(pluralStringResource(R.plurals.episodes, count, count))
+        if (bytes > 0) append(DOT + Formatter.formatShortFileSize(context, bytes))
+        if (storage != null) {
+            append(DOT)
+            withStyle(SpanStyle(color = if (storage.nearlyFull) MaterialTheme.colorScheme.error else Color.Unspecified)) {
+                append(stringResource(R.string.free_on_phone, Formatter.formatShortFileSize(context, storage.free)))
+            }
         }
     }
 }
@@ -294,6 +321,12 @@ fun AutoDownloadingScreen(
 private fun SettingRow(
     title: String, detail: String, modifier: Modifier = Modifier, margin: Dp = 24.dp,
     before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
+) = SettingRow(title, AnnotatedString(detail), modifier, margin, before, after)
+
+@Composable
+private fun SettingRow(
+    title: String, detail: AnnotatedString, modifier: Modifier = Modifier, margin: Dp = 24.dp,
+    before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 57.dp).padding(horizontal = margin, vertical = 8.dp),
@@ -355,6 +388,27 @@ private fun <T> ChoiceRow(
             }
         },
         confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Opens the player's dial. Every turn of it counts at once, so there is nothing to confirm. */
+@Composable
+private fun SpeedRow(setting: Setting<Float>) {
+    val title = stringResource(R.string.playback_speed)
+    val speed by setting.flow.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf(false) }
+    SettingRow(title, stringResource(R.string.speed, speed), Modifier.clickable { choosing = true })
+    if (!choosing) return
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            // The dialog's own color is for reading, and the dial stands out as in the player.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                SpeedPicker(speed, setting::set, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+            }
+        },
+        confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.close)) } },
     )
 }
 

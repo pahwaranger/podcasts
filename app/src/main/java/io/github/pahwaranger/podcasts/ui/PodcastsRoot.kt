@@ -378,8 +378,9 @@ fun PodcastsRoot(
                     )
                 }
                 page(DOWNLOADS) {
+                    val storage by app.storage.collectAsStateWithLifecycle()
                     DownloadsScreen(
-                        downloaded, downloadSizes, episodes,
+                        downloaded, downloadSizes, storage, episodes,
                         onBack = { navigation.popBackStack() },
                         onRemove = model::removeDownloads,
                         onRemoveOne = model::removeDownload,
@@ -388,9 +389,12 @@ fun PodcastsRoot(
                 }
                 page(SETTINGS) {
                     val hasWatch by model.hasWatch.collectAsStateWithLifecycle()
+                    val storage by app.storage.collectAsStateWithLifecycle()
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
                         downloaded = downloaded.orEmpty().count { it.download.state == DownloadState.DONE },
+                        downloadedBytes = downloadSizes.values.sum(),
+                        storage = storage,
                         hasWatch = hasWatch,
                         updater = app.updater,
                         version = version,

@@ -256,6 +256,8 @@ class ScreenshotTest {
 
     @Test fun downloadsLargeText() { subscribe(); shoot("downloads-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openDownloads() } }
 
+    @Test fun downloadsNearlyFull() { nearlyFull(); subscribe(); shoot("downloads-nearly-full", waitFor = "Subscriptions") { openDownloads() } }
+
     @Test fun downloadsEpisodeMenu() {
         subscribe()
         shoot("downloads-episode-menu", waitFor = "Subscriptions") {
@@ -267,19 +269,38 @@ class ScreenshotTest {
 
     @Test fun downloadsMenu() { subscribe(); shoot("downloads-menu", waitFor = "Subscriptions") { openDownloads(); press("More options") } }
 
-    @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings") } }
+    @Test fun settings() { subscribe(); shoot("settings", waitFor = "Subscriptions") { autoDownload("tides", "orbit"); click("Settings"); await("0 episodes · 41 GB free on this phone") } }
+
+    @Test fun settingsNearlyFull() {
+        nearlyFull()
+        subscribe()
+        shoot("settings-nearly-full", waitFor = "Subscriptions") {
+            openDownloads()
+            press("Back")
+            await("2 episodes · 64 MB · 1.8 GB free on this phone")
+        }
+    }
+
+    @Test fun settingsSpeed() { subscribe(); shoot("settings-speed", waitFor = "Subscriptions") { openSpeedSetting() } }
+
+    @Test fun settingsSpeedDark() { subscribe(); shoot("settings-speed-dark", dark = true, waitFor = "Subscriptions") { openSpeedSetting() } }
+
+    @Test fun settingsSpeedLargeText() {
+        subscribe()
+        shoot("settings-speed-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openSpeedSetting() }
+    }
 
     @Test fun settingsWatch() {
         paintArtwork(size = 400)
         subscribe()
         app.wire.peer.value = Peer.NEAR
-        shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); compose.onNode(hasText("Next 5")).performScrollTo() }
+        shoot("settings-watch", waitFor = "Subscriptions") { click("Settings"); await("0 episodes · 41 GB free on this phone"); compose.onNode(hasText("Next 5")).performScrollTo() }
     }
 
     @Test fun settingsUpdateHint() {
         subscribe()
         newest = "1.1"
-        shoot("settings-update-hint", waitFor = "Subscriptions") { click("Settings"); await("Update available") }
+        shoot("settings-update-hint", waitFor = "Subscriptions") { click("Settings"); await("Update available"); await("0 episodes · 41 GB free on this phone") }
     }
 
     /** Gets there by tapping the hint at the top. */
@@ -324,7 +345,7 @@ class ScreenshotTest {
     @Test fun backSwipe() {
         subscribe()
         shoot("back-swipe", waitFor = "Subscriptions") {
-            autoDownload("tides", "orbit"); click("Settings"); click("Auto Downloading"); swipeBack()
+            autoDownload("tides", "orbit"); click("Settings"); await("0 episodes · 41 GB free on this phone"); click("Auto Downloading"); swipeBack()
         }
     }
 
@@ -702,6 +723,15 @@ class ScreenshotTest {
         await("Trim silence")
     }
 
+    private fun openSpeedSetting() {
+        app.settings.speed.set(1.5f)
+        app.settings.trimSilence.set(true)
+        click("Settings")
+        await("0 episodes · 41 GB free on this phone")
+        click("Playback speed")
+        await("Close")
+    }
+
     private fun openEpisodeMenu() {
         press("Options for The lighthouse keeper’s last winter")
         await("Mark as played")
@@ -759,8 +789,10 @@ class ScreenshotTest {
         click("Settings")
         click("Downloaded episodes")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Couldn’t download", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText(" MB", substring = true)).fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("64 MB")).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun nearlyFull() { app.phoneStorage = app.phoneStorage.copy(free = 1_800_000_000) }
 
     /** An empty file of that size where the app keeps an episode's audio. */
     private fun audio(id: Long, megabytes: Long) {
