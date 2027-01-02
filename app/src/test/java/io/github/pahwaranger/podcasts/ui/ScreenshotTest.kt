@@ -648,10 +648,11 @@ class ScreenshotTest {
     /** Of the episodes that the directory finds, one is played and one is started. */
     private fun hear() {
         // It forgets shows without anything you have heard, which these are for a moment.
+        // Then it drops old notes, which refreshes the shows and loses episodes that their feeds don't list, as these don't.
         compose.waitUntil(10_000) {
             // It runs on the main thread, which only gets on with things here when it is told to.
             shadowOf(Looper.getMainLooper()).idle()
-            app.tidying.isCompleted
+            app.tidying.isCompleted && app.droppingOldNotes.isCompleted
         }
         runBlocking { storeHeard() }
     }
