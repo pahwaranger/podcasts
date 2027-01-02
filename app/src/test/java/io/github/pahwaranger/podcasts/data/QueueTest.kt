@@ -3,7 +3,6 @@ package io.github.pahwaranger.podcasts.data
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pahwaranger.podcasts.TestApp
-import io.github.pahwaranger.podcasts.ui.queueCount
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -72,18 +71,18 @@ class QueueTest {
         assertEquals(listOf("B"), queue())
     }
 
-    @Test fun `what is in the player counts once, until it has finished`() = runTest {
+    @Test fun `what you last played is there to resume, and then the top of the queue`() = runTest {
         val (a, b, c) = store("A", "B", "C")
-        suspend fun count(playing: Long?) = queueCount(playing?.let { dao.episode(it).first() }, dao.queue().first())
-        assertEquals(0, count(null))
-        assertEquals(1, count(a))
-        listOf(b, c).forEach { dao.addToQueue(it) }
-        assertEquals(2, count(null))
-        assertEquals(3, count(a))
-        assertEquals(2, count(b))
-        // The last one stays in the player when nothing comes after it.
-        listOf(a, b, c).forEach { app.progress.finish(it) }
-        assertEquals(0, count(c))
+        suspend fun toResume() = dao.toResume().first()?.episode?.title
+        listOf(a, b).forEach { dao.addToQueue(it) }
+        assertEquals("Nothing was played yet", null, toResume())
+        dao.saveProgress(a, 1_000, now = 1)
+        dao.saveProgress(c, 1_000, now = 2)
+        assertEquals("C", toResume())
+        dao.finishEpisode(c, now = 3)
+        assertEquals("A", toResume())
+        dao.removeFromQueue(listOf(a, b))
+        assertEquals("Not A, which was never the last", null, toResume())
     }
 
     @Test fun `shows you only looked at are kept while an episode is queued or downloaded`() = runTest {

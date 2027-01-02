@@ -21,6 +21,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 @Entity(tableName = "shows", indices = [Index("feedUrl", unique = true)])
@@ -339,12 +341,16 @@ interface PodcastDao {
     @Query("UPDATE episodes SET imageUrl = :imageUrl WHERE id = :id AND imageUrl IS NULL")
     suspend fun addCover(id: Long, imageUrl: String)
 
-    /** What the mini player offers to resume after the app restarts. */
+    /** The last episode you played, finished or not. */
     @Query(
         "SELECT e.*, s.title AS showTitle, s.imageUrl AS showImageUrl, s.feedUrl AS showFeedUrl FROM episodes_heard e JOIN shows s ON s.id = e.showId " +
-            "WHERE e.lastPlayedAt IS NOT NULL AND NOT e.played ORDER BY e.lastPlayedAt DESC LIMIT 1",
+            "WHERE e.lastPlayedAt IS NOT NULL ORDER BY e.lastPlayedAt DESC LIMIT 1",
     )
     fun lastPlayed(): Flow<EpisodeWithShow?>
+
+    /** What the mini player offers while nothing is loaded: the last episode you played, or the top of the queue if you finished that one. */
+    fun toResume(): Flow<EpisodeWithShow?> =
+        combine(lastPlayed(), queue()) { last, queue -> if (last?.episode?.played == true) queue.firstOrNull() else last }.distinctUntilChanged()
 
     /** What you listened to after [since], the latest first. */
     @Query(

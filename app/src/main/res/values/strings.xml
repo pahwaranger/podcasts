@@ -137,8 +137,8 @@
     <string name="removed_from_queue">Removed from queue</string>
     <string name="clear_queue">Clear queue</string>
     <string name="queue_cleared">Queue cleared</string>
-    <string name="now_playing">Now playing</string>
-    <string name="up_next">Up next</string>
+    <string name="car_queue_empty_title">Nothing queued</string>
+    <string name="car_queue_empty_body">Add episodes to the queue on your phone</string>
     <string name="queue_empty">Nothing queued. Tap the queue button on any episode to line it up.</string>
     <string name="reorder">Reorder %1$s</string>
     <string name="move_up">Move up</string>

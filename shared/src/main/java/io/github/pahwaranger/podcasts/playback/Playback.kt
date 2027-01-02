@@ -26,6 +26,6 @@ interface Playback {
     /** Moves within an episode. If it isn't loaded, its saved place changes and nothing starts playing. */
     fun seekTo(episodeId: Long, positionMs: Long)
 
-    /** Takes the episode out of the player, if it is the one loaded. */
+    /** Takes the episode out of the player, if it is the one loaded. The queue goes on without it. */
     fun unload(episodeId: Long)
 }

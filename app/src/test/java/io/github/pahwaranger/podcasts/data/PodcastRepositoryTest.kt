@@ -265,7 +265,7 @@ class PodcastRepositoryTest {
         assertEquals(listOf("Gone", "Night Trains"), dao.shows().first().map { it.title })
     }
 
-    @Test fun `offers the most recent unfinished episode to resume`() = runTest {
+    @Test fun `knows the last episode you played`() = runTest {
         repository.subscribe(feeds.host("Night Trains", SampleEpisode("A", 9), SampleEpisode("B", 8)))
         assertNull(dao.lastPlayed().first())
         val (b, a) = home().map { it.episode.id }
@@ -273,7 +273,8 @@ class PodcastRepositoryTest {
         dao.saveProgress(b, 2_000, now = 2)
         assertEquals("B", dao.lastPlayed().first()?.episode?.title)
         dao.markFinished(b, now = 3)
-        assertEquals("A", dao.lastPlayed().first()?.episode?.title)
+        dao.saveProgress(a, 3_000, now = 2)
+        assertEquals("B", dao.lastPlayed().first()?.episode?.title)
     }
 
     @Test fun `a show you only look at stays out of your subscriptions`() = runTest {

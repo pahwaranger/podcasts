@@ -70,7 +70,8 @@ class WatchScreenshotTest {
             val picture = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(color.toInt()) }
             app.wire.picture(i + 1L, ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray())
         }
-        app.wire.tell(sampleLibrary)
+        // What plays is in the middle of the queue.
+        app.wire.tell(sampleLibrary.copy(queue = listOf(bread, keeper, moons)))
         app.wire.tell(sampleNow)
     }
 

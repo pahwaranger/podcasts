@@ -125,7 +125,7 @@ class WatchLink(
 
     private suspend fun sendNow() {
         val loaded = playback.state.map { it.episodeId }.distinctUntilChanged().flatMapLatest { id ->
-            if (id == null) dao.lastPlayed() else dao.episode(id)
+            if (id == null) dao.toResume() else dao.episode(id)
         }
         // Nothing tells an app that the volume changed, so it looks for as long as someone does.
         val volume: Flow<Int> = looks.flatMapLatest {
@@ -187,11 +187,9 @@ class WatchLink(
         val loaded = state.episodeId == place.id
         if (loaded && state.playing) return
         if (place.finished) {
-            if (loaded) {
-                progress.close(place.id)
-                playback.unload(place.id)
-            }
+            if (loaded) progress.close(place.id)
             dao.finishEpisode(place.id, place.at)
+            if (loaded) playback.unload(place.id)
         } else {
             place.durationMs?.let { dao.saveDuration(place.id, it) }
             dao.saveProgress(place.id, place.positionMs, place.at)

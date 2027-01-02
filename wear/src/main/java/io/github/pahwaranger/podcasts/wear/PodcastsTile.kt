@@ -51,7 +51,7 @@ fun shortCount(count: Int) = if (count > 99) "99+" else "$count"
 /** Times are cut to the minute, because that is all that shows. */
 fun tileOf(now: Now?, library: Library?, time: Long) = TileContent(
     now?.episode?.title, now?.playing == true, now?.durationMs,
-    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, queueCount(now, library),
+    now?.positionAt(time)?.let { it - it % 60_000 } ?: 0, queueCount(library),
 )
 
 /** One swipe from the watch face: go on with your podcast, or pick something from the queue. */

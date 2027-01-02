@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -140,7 +141,7 @@ class PodcastsViewModel(
     val nowPlaying: StateFlow<NowPlaying?> = combine(
         playback.state,
         playback.state.map { it.episodeId }.distinctUntilChanged().flatMapLatest { id ->
-            (if (id == null) dao.lastPlayed() else dao.episode(id)).flatMapLatest { row ->
+            (if (id == null) dao.toResume() else dao.episode(id)).flatMapLatest { row ->
                 if (row == null) flowOf(null to 0f) else downloadedPart(row.episode.id).map { row to it }
             }
         },
@@ -191,9 +192,14 @@ class PodcastsViewModel(
     /** What you have played or started. */
     val heard: StateFlow<List<EpisodeWithShow>> = dao.heard().state(emptyList())
 
+    /** What is in the player, and when you had last played it before that. */
+    private val loaded = MutableStateFlow<Loaded?>(null)
+
     /** What you listened to, the latest first. Null until the first read finishes. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val history: StateFlow<List<EpisodeWithShow>?> = settings.historyClearedAt.flow.flatMapLatest(dao::history).state(null)
+    val history: StateFlow<List<EpisodeWithShow>?> = settings.historyClearedAt.flow.flatMapLatest { since ->
+        combine(dao.history(since), loaded) { rows, loaded -> rows.holdingStill(loaded, since) }
+    }.state(null)
 
     /** How far along each download that is loading is, from 0 to 1. */
     val downloadProgress: StateFlow<Map<Long, Float>> = downloads.progress
@@ -207,6 +213,11 @@ class PodcastsViewModel(
     private var refreshedAt = 0L
 
     init {
+        viewModelScope.launch {
+            playback.state.map { it.episodeId }.distinctUntilChanged().collectLatest { id ->
+                loaded.value = id?.let { Loaded(it, dao.episode(it).first()?.episode?.lastPlayedAt) }
+            }
+        }
         viewModelScope.launch {
             casting.lost.collect { speaker ->
                 val place = playback.state.value.takeIf { it.episodeId != null }?.positionMs
@@ -367,23 +378,24 @@ class PodcastsViewModel(
         viewModelScope.launch { mark(dao.unplayedOf(showId), played = true, wholeShow = true) }
     }
 
-    /** Either way the episodes start from the beginning next time. A played one also leaves the queue and the player. */
+    /**
+     * Either way the episodes start from the beginning next time. A played one also leaves the queue, and the player, which goes
+     * on as if it had ended.
+     */
     private suspend fun mark(stored: List<PlayedState>, played: Boolean, wholeShow: Boolean) {
         val loaded = playback.state.value
         val before = stored.map { if (it.id == loaded.episodeId) it.copy(positionMs = loaded.positionMs) else it }
         val ids = before.mapTo(mutableSetOf()) { it.id }
         var queued = emptyList<Queued>()
         if (played) {
-            loaded.episodeId?.takeIf { it in ids }?.let {
-                progress.close(it)
-                playback.unload(it)
-            }
+            loaded.episodeId?.takeIf { it in ids }?.let(progress::close)
             queued = dao.queueNow().filter { it.episodeId in ids }
             dao.removeFromQueue(queued.map { it.episodeId })
         } else {
             ids.forEach(progress::open)
         }
         dao.setPlayedStates(before.map { PlayedState(it.id, 0, played, if (played) now() else null) })
+        if (played) loaded.episodeId?.takeIf { it in ids }?.let(playback::unload)
         _messages.send(Message.Marked(played, before, queued, wholeShow))
     }
 
@@ -575,6 +587,18 @@ class PodcastsViewModel(
             }
         }
     }
+}
+
+/** An episode in the player, and when you [last] played it before. Null if you never had. */
+data class Loaded(val id: Long, val last: Long?)
+
+/** Keeps the episode in the player where it was in the history, or out of it, until you leave it. Nothing moves when you press play. */
+fun List<EpisodeWithShow>.holdingStill(loaded: Loaded?, since: Long): List<EpisodeWithShow> {
+    if (loaded == null || none { it.episode.id == loaded.id }) return this
+    return mapNotNull { row ->
+        if (row.episode.id != loaded.id) row
+        else loaded.last?.takeIf { it > since }?.let { row.copy(episode = row.episode.copy(lastPlayedAt = it)) }
+    }.sortedByDescending { it.episode.lastPlayedAt }
 }
 
 /**

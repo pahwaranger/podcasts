@@ -88,7 +88,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The episode in the player. */
     private val current = MutableStateFlow<Long?>(null)
-    private val library by lazy { CarLibrary(this, app.dao, current) }
+    private val library by lazy { CarLibrary(this, app.dao) }
 
     override fun onCreate() {
         super.onCreate()
@@ -223,21 +223,33 @@ class PlaybackService : MediaLibraryService() {
     private fun markPlayed() {
         val id = current.value ?: return
         app.progress.close(id)
-        val next = nextAfter(id)
-        if (next != null) {
-            load(next)
-        } else {
-            player.stop()
-            player.clearMediaItems()
-        }
+        leave(id)
         app.scope.launch {
             app.dao.removeFromQueue(listOf(id))
             app.dao.setPlayedStates(listOf(PlayedState(id, 0, true, System.currentTimeMillis())))
         }
     }
 
-    /** What plays when an episode is over, or null to stop there. */
-    private fun nextAfter(id: Long) = if (app.settings.playNext.value) queue.firstOrNull { it.episode.id != id } else null
+    /** The queue goes on from its top, or the player closes. */
+    private fun leave(id: Long) {
+        if (moveOn(id, app.settings.playNext.value)) return
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    /**
+     * Puts the top of the queue in the player in place of [id], wherever that was in the queue. Unless it may [play], it waits
+     * there, paused. Returns false if there is nothing to go on with. A speaker can't hold an episode that waits.
+     */
+    private fun moveOn(id: Long, play: Boolean): Boolean {
+        val next = queue.firstOrNull { it.episode.id != id } ?: return false
+        if (!play) {
+            if (player.onSpeaker) return false
+            player.pause()
+        }
+        load(next)
+        return true
+    }
 
     /** Puts an episode in the player where you left it. If the player means to play, it carries straight on. */
     private fun load(row: EpisodeWithShow) {
@@ -294,14 +306,13 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    /** Notes that an episode is over, and plays the next. */
+    /** Notes that an episode is over, and goes on to the next. */
     private fun ended(id: Long) {
         finished = id
         saving?.cancel()
         app.scope.launch { app.progress.finish(id) }
-        val next = if (app.sleepTimer.stopsHere()) null else nextAfter(id)
-        // A speaker would keep the episode, as if it had been paused.
-        if (next != null) load(next) else if (player.onSpeaker) player.clearMediaItems()
+        val stops = app.sleepTimer.stopsHere()
+        if (!moveOn(id, app.settings.playNext.value && !stops)) player.clearMediaItems()
     }
 
     /** Saves on the app's own scope, so a save that has begun outlives this service. */
@@ -399,7 +410,7 @@ class PlaybackService : MediaLibraryService() {
                 val commands = ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                     // Without this, a car offers a search that finds nothing.
                     .remove(SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
-                    .add(CHANGE_SPEED).add(MARK_PLAYED).build()
+                    .add(CHANGE_SPEED).add(MARK_PLAYED).add(ServicePlayback.LEAVE).build()
                 result.setAvailableSessionCommands(commands).setAvailablePlayerCommands(ConnectionResult.DEFAULT_PLAYER_COMMANDS)
             } else {
                 result.setAvailableSessionCommands(ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
@@ -413,6 +424,12 @@ class PlaybackService : MediaLibraryService() {
             when (customCommand) {
                 CHANGE_SPEED -> changeSpeed()
                 MARK_PLAYED -> markPlayed()
+                ServicePlayback.LEAVE -> scope.launch {
+                    // Several episodes may have left it just now.
+                    queue = app.dao.queue().first()
+                    val id = args.getLong(ServicePlayback.EPISODE)
+                    if (current.value == id) leave(id)
+                }
                 else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -473,7 +490,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
         ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-            startAt(requireNotNull(app.dao.lastPlayed().first()) { "Nothing to resume" })
+            startAt(requireNotNull(app.dao.toResume().first()) { "Nothing to resume" })
         }
 
         /** Starts where you left off, unless a place was asked for. */

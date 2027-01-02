@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,7 +72,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.Storage
@@ -86,13 +85,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * How many episodes you have to listen to: what is in the player, unless it has finished, and what comes after it.
- * The watch counts the same way.
- */
-fun queueCount(playing: EpisodeWithShow?, queue: List<EpisodeWithShow>): Int =
-    queue.count { it.episode.id != playing?.episode?.id } + if (playing != null && !playing.episode.played) 1 else 0
-
 /** The number on the Queue tab. Its colour sets it apart from the red dot on Settings. */
 @Composable
 fun QueueBadge(count: Int) {
@@ -101,10 +93,13 @@ fun QueueBadge(count: Int) {
     }
 }
 
-/** What is playing, what comes after it, and what came before. Its rows are short in both layouts. */
+/**
+ * The queue, and what you played before. An episode keeps its place in both while it plays. The one that is [loaded] has a
+ * tint in the queue, also while it is paused. Its rows are short in both layouts.
+ */
 @Composable
 fun QueueScreen(
-    playing: EpisodeWithShow?,
+    loaded: Long?,
     queue: List<EpisodeWithShow>?,
     history: List<EpisodeWithShow>?,
     showHistory: Boolean,
@@ -116,43 +111,34 @@ fun QueueScreen(
     onClearHistory: () -> Unit,
     onEpisode: (Long) -> Unit,
 ) {
-    // Each episode has one place on the page, although what is playing can be in the queue and is always in the history.
-    val playingId = playing?.episode?.id
-    val next = remember(queue, playingId) { queue?.filter { it.episode.id != playingId } }
-    val past = remember(history, next, playingId, now) {
-        val above = next.orEmpty().mapTo(mutableSetOf(playingId)) { it.episode.id }
-        history?.filter { it.episode.id !in above }?.recent(now)
+    // Each episode has one place on the page.
+    val past = remember(history, queue, now) {
+        val queued = queue.orEmpty().mapTo(mutableSetOf()) { it.episode.id }
+        history?.filter { it.episode.id !in queued }?.recent(now)
     }
     Column(Modifier.fillMaxSize()) {
         MainBar(stringResource(R.string.queue)) {
-            if (!next.isNullOrEmpty() || !past.isNullOrEmpty()) MoreMenu { close ->
-                if (!next.isNullOrEmpty()) MenuItem(R.drawable.ic_playlist_remove, stringResource(R.string.clear_queue)) { close(); onClearQueue() }
+            if (!queue.isNullOrEmpty() || !past.isNullOrEmpty()) MoreMenu { close ->
+                if (!queue.isNullOrEmpty()) MenuItem(R.drawable.ic_playlist_remove, stringResource(R.string.clear_queue)) { close(); onClearQueue() }
                 if (!past.isNullOrEmpty()) MenuItem(R.drawable.ic_delete, stringResource(R.string.clear_history)) { close(); onClearHistory() }
             }
         }
-        if (next == null) return@Column
+        if (queue == null) return@Column
         val list = rememberLazyListState()
         val scope = rememberCoroutineScope()
-        val reorder by rememberUpdatedState { ids: List<Long> ->
-            // What is playing stays in front if it is queued.
-            onReorder(queue.orEmpty().map { it.episode.id }.filter { it == playingId } + ids)
-        }
+        val reorder by rememberUpdatedState(onReorder)
         val order = remember(list) { DragOrder(list, ABOVE_QUEUE) { reorder(it) } }
-        LaunchedEffect(next) { order.follow(next.map { it.episode.id }) }
+        LaunchedEffect(queue) { order.follow(queue.map { it.episode.id }) }
         LaunchedEffect(order) { snapshotFlow { list.layoutInfo to order.offset }.collect { order.swap() } }
         LaunchedEffect(order) {
             snapshotFlow { order.pastEdge() != 0f }.collectLatest { past ->
                 while (past && order.scrollAtEdge()) withFrameNanos { }
             }
         }
-        val rows = order.arrange(next) { it.episode.id }
+        val rows = order.arrange(queue) { it.episode.id }
         LazyColumn(Modifier.fillMaxSize().testTag("queue"), list) {
-            // Always there, even if empty. The list would otherwise keep its place, and leave what starts playing above the top.
-            item(key = "now-playing") {
-                if (playing != null) QueueCard(
-                    playing, actions, now, onEpisode, Modifier.background(MaterialTheme.colorScheme.secondaryContainer), line = false,
-                ) { Listening(actions.status(playing.episode.id).playing) }
-            }
+            // Always there. The list would otherwise keep its place, and leave an episode that comes back on top out of sight.
+            item(key = "top") { Spacer(Modifier.height(1.dp)) }
             items(rows, key = { it.episode.id }) { row ->
                 val id = row.episode.id
                 val held = order.dragged == id
@@ -161,7 +147,7 @@ fun QueueScreen(
                 } else {
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 }
-                QueueCard(row, actions, now, onEpisode, modifier.background(MaterialTheme.colorScheme.surface)) {
+                QueueCard(row, actions, now, onEpisode, modifier.background(MaterialTheme.colorScheme.run { if (id == loaded) secondaryContainer else surface })) {
                     Handle(row.episode.title, id, order, rows.map { it.episode.id }, reorder)
                 }
             }
@@ -191,20 +177,20 @@ fun QueueScreen(
 @Composable
 private fun QueueCard(
     row: EpisodeWithShow, actions: EpisodeActions, now: Long, onEpisode: (Long) -> Unit, modifier: Modifier,
-    label: String? = null, done: Boolean = false, line: Boolean = true, handle: (@Composable () -> Unit)? = null,
+    label: String? = null, done: Boolean = false, handle: (@Composable () -> Unit)? = null,
 ) {
     val episode = row.episode
     val status = actions.status(episode.id)
     Column(modifier.fillMaxWidth()) {
         EpisodeRow(
             episode, status, label ?: ageLabel(episode.publishedAt, now, short = true), { onEpisode(episode.id) },
-            row.cover(status.episodeCovers), row.showTitle, handle, done = done,
+            row.cover(status.episodeCovers), row.showTitle, handle, done = done, equalizer = true,
         )
-        if (line) EpisodeDivider(done)
+        EpisodeDivider(done)
     }
 }
 
-/** What is playing. */
+/** The item that keeps the list at its top. */
 private const val ABOVE_QUEUE = 1
 
 private const val HISTORY_HEADING = "history"
@@ -246,36 +232,29 @@ private fun Note(text: Int, top: Dp = 4.dp) = Text(
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** Bars that move with the sound, where the other rows have their handle: this one always comes first. They rest while paused. */
+/** Bars that move with the sound. Tapping them pauses it. */
 @Composable
-private fun Listening(playing: Boolean) {
-    val label = stringResource(R.string.now_playing)
+fun Equalizer() {
     val color = MaterialTheme.colorScheme.primary
-    val swing by animateFloatAsState(if (playing) 1f else 0f, tween(300), label = "swing")
-    // They keep moving until they have come to rest.
-    val bars = if (playing || swing > 0f) {
-        val sound = rememberInfiniteTransition(label = "listening")
-        BARS.map {
-            sound.animateFloat(it.from, it.to, infiniteRepeatable(tween(it.millis, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bar")
-        }
-    } else null
-    Box(Modifier.padding(start = 4.dp).size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(20.dp)) {
-            val width = 3.5.dp.toPx()
-            val gap = (size.width - width * BARS.size) / (BARS.size - 1)
-            BARS.forEachIndexed { i, bar ->
-                val height = size.height * lerp(bar.rest, bars?.get(i)?.value ?: bar.from, swing)
-                drawRoundRect(color, Offset(i * (width + gap), size.height - height), Size(width, height), CornerRadius(1.dp.toPx()))
-            }
+    val sound = rememberInfiniteTransition(label = "sound")
+    val bars = BARS.map {
+        sound.animateFloat(it.from, it.to, infiniteRepeatable(tween(it.millis, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bar")
+    }
+    Canvas(Modifier.size(22.dp, 20.dp)) {
+        val width = 3.5.dp.toPx()
+        val gap = (size.width - width * bars.size) / (bars.size - 1)
+        bars.forEachIndexed { i, bar ->
+            val height = size.height * bar.value
+            drawRoundRect(color, Offset(i * (width + gap), size.height - height), Size(width, height), CornerRadius(1.dp.toPx()))
         }
     }
 }
 
-/** How tall a bar is while paused, and between what heights it moves, in [millis]. */
-private class Bar(val rest: Float, val from: Float, val to: Float, val millis: Int)
+/** Between what heights a bar moves, in [millis]. */
+private class Bar(val from: Float, val to: Float, val millis: Int)
 
 /** No two keep time with each other. */
-private val BARS = listOf(Bar(0.3f, 0.45f, 1f, 430), Bar(0.55f, 0.95f, 0.3f, 520), Bar(0.4f, 0.6f, 0.2f, 370), Bar(0.25f, 0.8f, 0.35f, 610))
+private val BARS = listOf(Bar(0.45f, 1f, 430), Bar(0.95f, 0.3f, 520), Bar(0.6f, 0.2f, 370), Bar(0.8f, 0.35f, 610))
 
 /** Drags the row. Screen readers get "Move up" and "Move down" instead. */
 @Composable
