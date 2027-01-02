@@ -85,7 +85,7 @@ class FoundActions(
     val onSubscribe: (feedUrl: String) -> Unit,
     /** Stores the episode if need be, then does something with its id. */
     val withEpisode: (FoundEpisode, (Long) -> Unit) -> Unit,
-    val onOpen: (Long) -> Unit,
+    val onOpen: (FoundEpisode) -> Unit,
     val onUnplayed: (Long) -> Unit,
 )
 
@@ -189,7 +189,7 @@ fun SearchScreen(model: ExploreViewModel, actions: FoundActions, onBack: () -> U
         onShow = { model.keepSearch(); actions.onShow(it) },
         onSubscribe = { model.keepSearch(); actions.onSubscribe(it) },
         withEpisode = { found, action -> model.keepSearch(); actions.withEpisode(found, action) },
-        onOpen = actions.onOpen,
+        onOpen = { model.keepSearch(); actions.onOpen(it) },
         onUnplayed = actions.onUnplayed,
     )
     Column(Modifier.fillMaxSize()) {
@@ -361,7 +361,7 @@ private fun FoundCard(found: FoundEpisode, actions: FoundActions) {
         actions.episodes.status(stored?.id) { action -> actions.withEpisode(found, action) },
         actions.now,
         onShow = { actions.onShow(found.feedUrl) },
-        onOpen = { actions.withEpisode(found, actions.onOpen) },
+        onOpen = { actions.onOpen(found) },
         onUnplayed = stored?.let { { actions.onUnplayed(it.id) } },
     )
 }

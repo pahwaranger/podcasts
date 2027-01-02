@@ -31,8 +31,11 @@ import io.github.pahwaranger.podcasts.playback.SleepTimer
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -424,10 +427,27 @@ class PodcastsViewModel(
         if (!on) viewModelScope.launch { downloads.allowMobileData() }
     }
 
+    /** The episodes that were opened from the directory, by audio address, for as long as the app runs. */
+    private val opened = mutableMapOf<String, FoundEpisode>()
+    private val storing = mutableMapOf<String, Deferred<Long?>>()
+
+    /** Keeps what the directory says about an episode, so that its page can show it at once. Returns what to ask [found] for. */
+    fun open(found: FoundEpisode): String = found.audioUrl.also { opened[it] = found }
+
+    fun found(key: String): FoundEpisode? = opened[key]
+
+    /**
+     * Stores an episode from the directory, if it isn't yet, and returns its id, or null if its feed can't be read. That
+     * goes on if the page that asked is closed, and the page and its buttons can ask for the same one together.
+     */
+    suspend fun store(found: FoundEpisode): Long? = storing.getOrPut(found.audioUrl) {
+        viewModelScope.async(start = CoroutineStart.LAZY) { repository.open(found) }.also { it.invokeOnCompletion { storing.remove(found.audioUrl) } }
+    }.await()
+
     /** Stores an episode from the directory, if it isn't yet, and hands its id to [action]. */
     fun withEpisode(found: FoundEpisode, action: (Long) -> Unit) {
         viewModelScope.launch {
-            val id = repository.open(found)
+            val id = store(found)
             if (id == null) _messages.send(Message.EpisodeUnavailable) else action(id)
         }
     }

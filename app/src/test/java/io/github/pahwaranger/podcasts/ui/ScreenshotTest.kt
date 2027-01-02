@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
@@ -54,6 +55,8 @@ import java.io.RandomAccessFile
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
@@ -63,6 +66,7 @@ import mockwebserver3.RecordedRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +84,11 @@ class ScreenshotTest {
     private lateinit var model: PodcastsViewModel
     private lateinit var explore: ExploreViewModel
     private var longChart = false
+    /** Holds back the feed of The Patient Garden until the test lets go. */
+    private val gardenFeedGate = CountDownLatch(1)
+    private var gardenFeedWaits = false
+    @Volatile private var gardenFeedFails = false
+    @Volatile private var gardenFeedRequests = 0
     private var notes: String? = null
     private var newest = "1.0"
     /** Shows whose feeds can be read. They have no episodes. */
@@ -94,7 +103,10 @@ class ScreenshotTest {
         app.releasesUrl = server.url("/releases").toString()
     }
 
-    @After fun stopDirectory() = server.close()
+    @After fun stopDirectory() {
+        gardenFeedGate.countDown()
+        server.close()
+    }
 
     /** The sample shows hardly take up anything. */
     @Before fun startDatabaseSize() { app.databaseBytes = 6_200_000 }
@@ -199,6 +211,44 @@ class ScreenshotTest {
     }
 
     @Test fun episodeTimestamps() { notes = timestampNotes; subscribe(); shoot("episode-timestamps", waitFor = "Subscriptions") { openEpisode() } }
+
+    /** Its podcast isn't stored yet, and the feed is still on its way. */
+    private fun openFromExplore() { gardenFeedWaits = true; openExplore(); click("What the soil remembers"); awaitOnPage("Garden Press") }
+
+    private fun awaitOnPage(text: String) = compose.waitUntil(10_000) {
+        compose.onAllNodes(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("episode"))).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test fun episodeLoading() = shoot("episode-loading") { openFromExplore() }
+
+    @Test fun episodeLoadingDark() = shoot("episode-loading-dark", dark = true) { openFromExplore() }
+
+    @Test fun episodeLoadingLargeText() = shoot("episode-loading-large-text", fontScale = 1.5f) { openFromExplore() }
+
+    /** What you tap while the page loads happens once it has, and only then is the episode stored. */
+    @Test fun episodeLoads() {
+        show()
+        gardenNotes = "A gardener digs. &lt;p&gt;Read the whole story.&lt;/p&gt;"
+        openFromExplore()
+        compose.onNode(hasContentDescription("Add What the soil remembers to queue") and hasAnyAncestor(hasTestTag("episode"))).performClick()
+        assertEquals(emptyList<Any>(), runBlocking { app.dao.queue().first() })
+        gardenFeedGate.countDown()
+        awaitOnPage("Read the whole story.")
+        compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { app.dao.queue().first() }.any { it.episode.title == "What the soil remembers" } }
+        assertEquals("The page and the button share one request", 1, gardenFeedRequests)
+    }
+
+    @Test fun episodeFailsToLoad() {
+        show()
+        gardenFeedFails = true
+        openFromExplore()
+        gardenFeedGate.countDown()
+        awaitOnPage("Try again")
+        gardenFeedFails = false
+        gardenNotes = "A gardener digs. &lt;p&gt;Read the whole story.&lt;/p&gt;"
+        click("Try again")
+        awaitOnPage("Read the whole story.")
+    }
 
     /** It isn't on Home, so its notes aren't stored, and its feed can't be reached. */
     @Test fun episodeWithoutConnection() {
@@ -904,14 +954,18 @@ class ScreenshotTest {
         prepare: () -> Unit = {},
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch, app.casting)
-        explore = ExploreViewModel(app.directory, app.recentSearches)
-        compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
+        show(dark)
         await(waitFor)
         awaitDatabase()
         prepare()
         awaitDatabase()
         captureScreenRoboImage("src/test/screenshots/$name.png")
+    }
+
+    private fun show(dark: Boolean = false) {
+        model = PodcastsViewModel(app.dao, app.repository, app.playback, app.downloads, app.settings, app.progress, app.sleepTimer, app.watch.hasWatch, app.casting)
+        explore = ExploreViewModel(app.directory, app.recentSearches)
+        compose.setContent { PodcastsTheme(dark = dark, fromWallpaper = false) { PodcastsRoot(model, explore) } }
     }
 
     /** Leaves the finger on the screen, partway through going back. */
@@ -994,7 +1048,11 @@ class ScreenshotTest {
         fun results(items: List<JSONObject>) = MockResponse(body = json("results" to JSONArray(items)).toString())
         return when {
             path == "/releases" -> MockResponse(body = releases(newest))
-            path == "/garden.xml" -> MockResponse(body = gardenFeed)
+            path == "/garden.xml" -> {
+                gardenFeedRequests++
+                if (gardenFeedWaits) gardenFeedGate.await(20, TimeUnit.SECONDS)
+                if (gardenFeedFails) MockResponse(code = 503) else MockResponse(body = gardenFeed)
+            }
             path.startsWith("/feed/") -> path.removePrefix("/feed/").let { name ->
                 MockResponse(
                     body = """<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
@@ -1019,21 +1077,22 @@ class ScreenshotTest {
         }
     }
 
+    private var gardenNotes = "A gardener digs up three centuries of other people’s mistakes."
     private val gardenFeed
         get() = """<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
             <title>The Patient Garden</title><itunes:author>Garden Press</itunes:author>
             <itunes:image href="https://example.com/garden.png"/>
             <description>Growing things slowly, and fixing what went wrong. Each week a gardener walks us through one bed, one season and one stubborn problem, with advice for plots of any size and for people who have none at all.</description>
-            ${gardenEpisode("What the soil remembers", 9, 49, "A gardener digs up three centuries of other people’s mistakes.")}
+            ${gardenEpisode("What the soil remembers", 9, 49, gardenNotes, audio = "garden")}
             ${gardenEpisode("In praise of moss", 57, 33, "It needs no mowing, no feeding and no help from you.")}
             ${gardenEpisode("The hedge that ate the path", 122, 41, "Most repairs start by making the problem worse. This one started with a saw.")}
             </channel></rss>"""
 
-    private fun gardenEpisode(title: String, hoursAgo: Long, minutes: Long, notes: String): String {
+    private fun gardenEpisode(title: String, hoursAgo: Long, minutes: Long, notes: String, audio: String = "$minutes"): String {
         val date = Instant.ofEpochMilli(System.currentTimeMillis() - hoursAgo * 3_600_000 - 60_000)
             .atOffset(ZoneOffset.UTC).format(DateTimeFormatter.RFC_1123_DATE_TIME)
         return "<item><title>$title</title><description>$notes</description><pubDate>$date</pubDate>" +
-            "<itunes:duration>${minutes * 60}</itunes:duration><enclosure url=\"https://example.com/$minutes.mp3\" type=\"audio/mpeg\"/></item>"
+            "<itunes:duration>${minutes * 60}</itunes:duration><enclosure url=\"https://example.com/$audio.mp3\" type=\"audio/mpeg\"/></item>"
     }
 
     private fun openPlayer(shows: String = "Forward 30 seconds") {

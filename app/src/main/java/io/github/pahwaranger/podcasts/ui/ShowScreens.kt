@@ -1,6 +1,12 @@
 package io.github.pahwaranger.podcasts.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,12 +16,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -30,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -45,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import io.github.pahwaranger.podcasts.R
 import io.github.pahwaranger.podcasts.data.SUMMARY_LENGTH
 import io.github.pahwaranger.podcasts.data.Show
+import io.github.pahwaranger.podcasts.directory.FoundEpisode
 
 @Composable
 fun ShowScreen(
@@ -195,12 +207,13 @@ private fun NewEpisodes(show: Show, downloadAll: Boolean, onDownload: (Boolean) 
 @Composable
 fun EpisodeScreen(
     page: EpisodePage?, actions: EpisodeActions, now: Long, onBack: () -> Unit, onRetry: () -> Unit, onShow: (String) -> Unit,
-    onPlayFrom: (Long) -> Unit,
+    withEpisode: (FoundEpisode, (Long) -> Unit) -> Unit, onPlayFrom: (id: Long, positionMs: Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         BackBar("", onBack)
         if (page == null) return@Column
         val episode = page.row.episode
+        val status = if (page.found == null) actions.status(episode.id) else actions.status(null) { action -> withEpisode(page.found, action) }
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("episode")) {
             Row(
@@ -222,15 +235,15 @@ fun EpisodeScreen(
                     episode.title, Modifier.padding(top = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                EpisodeButtons(episode, actions.status(episode.id), Modifier.padding(top = 9.dp))
+                EpisodeButtons(episode, status, Modifier.padding(top = 9.dp))
                 when (val notes = page.notes) {
-                    is Load.Done -> if (notes.value != null) Notes(notes.value, episode.durationMs, onPlayFrom) else {
+                    is Load.Done -> if (notes.value != null) Notes(notes.value, episode.durationMs) { onPlayFrom(episode.id, it) } else {
                         StartOfNotes(episode.summary)
                         Text(stringResource(R.string.notes_gone), Modifier.padding(top = 16.dp), muted, style = MaterialTheme.typography.bodyMedium)
                     }
                     Load.Loading -> {
                         StartOfNotes(episode.summary)
-                        Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        NotesPlaceholder()
                     }
                     Load.Failed -> {
                         StartOfNotes(episode.summary)
@@ -254,3 +267,26 @@ private fun StartOfNotes(summary: String) = Text(
     if (summary.length < SUMMARY_LENGTH) summary else "$summary…", Modifier.padding(top = 14.dp),
     style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp),
 )
+
+/** How wide each line of the placeholder is. A gap sets off the second paragraph. */
+private val PLACEHOLDER = listOf(listOf(1f, 0.94f, 0.62f), listOf(1f, 0.88f, 0.97f, 0.41f))
+
+/** Stands where the rest of the notes will be, in lines as far apart as theirs. */
+@Composable
+private fun NotesPlaceholder() {
+    val pulse by rememberInfiniteTransition(label = "placeholder").animateFloat(
+        1f, 0.45f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "placeholder",
+    )
+    val line = with(LocalDensity.current) { 20.sp.toDp() }
+    val color = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).progressSemantics().graphicsLayer { alpha = pulse },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        for (paragraph in PLACEHOLDER) Column {
+            for (width in paragraph) Box(Modifier.fillMaxWidth(width).height(line), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().height(line * 0.55f).background(color, CircleShape))
+            }
+        }
+    }
+}

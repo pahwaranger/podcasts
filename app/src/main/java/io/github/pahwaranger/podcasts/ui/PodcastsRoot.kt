@@ -90,7 +90,7 @@ private const val EXPLORE = "explore"
 private const val POPULAR = "popular"
 private const val SEARCH = "search"
 private const val SHOW = "show?feed={feed}"
-private const val EPISODE = "episode/{id}"
+private const val EPISODE = "episode?id={id}&found={found}"
 private const val HOME = "home"
 private const val SUBSCRIPTIONS = "subscriptions"
 private const val QUEUE = "queue"
@@ -103,7 +103,10 @@ private const val PAGE_FADE_MS = 700
 
 private fun showRoute(feedUrl: String) = "show?feed=${Uri.encode(feedUrl)}"
 
-private fun episodeRoute(id: Long) = "episode/$id"
+private fun episodeRoute(id: Long) = "episode?id=$id"
+
+/** For an episode that may not be stored yet. The [key] is from [PodcastsViewModel.open]. */
+private fun foundEpisodeRoute(key: String) = "episode?found=${Uri.encode(key)}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -289,7 +292,8 @@ fun PodcastsRoot(
         onShow = openShow,
         onSubscribe = model::toggleSubscription,
         withEpisode = model::withEpisode,
-        onOpen = openEpisode,
+        // Two quick taps open it once.
+        onOpen = { navigation.navigate(foundEpisodeRoute(model.open(it))) { launchSingleTop = true } },
         onUnplayed = { model.markPlayed(it, false) },
     )
 
@@ -480,9 +484,18 @@ fun PodcastsRoot(
                         onMenu = { showMenu = it },
                     )
                 }
-                page(EPISODE, listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                    val id = entry.arguments!!.getLong("id")
-                    val episode: EpisodeViewModel = viewModel(factory = EpisodeViewModel.factory(id))
+                page(
+                    EPISODE,
+                    listOf(
+                        navArgument("id") { type = NavType.LongType; defaultValue = 0L },
+                        navArgument("found") { type = NavType.StringType; nullable = true },
+                    ),
+                ) { entry ->
+                    val episode: EpisodeViewModel = viewModel(
+                        factory = EpisodeViewModel.factory(
+                            entry.arguments!!.getLong("id").takeIf { it > 0 }, entry.arguments!!.getString("found")?.let(model::found), model::store,
+                        ),
+                    )
                     val page by episode.page.collectAsStateWithLifecycle()
                     val loaded = page as? Load.Done
                     if (loaded != null && loaded.value == null) LaunchedEffect(Unit) { navigation.popBackStack() }
@@ -493,7 +506,8 @@ fun PodcastsRoot(
                         onBack = { navigation.popBackStack() },
                         onRetry = episode::loadNotes,
                         onShow = openShow,
-                        onPlayFrom = { model.playFrom(id, it) },
+                        withEpisode = model::withEpisode,
+                        onPlayFrom = model::playFrom,
                     )
                 }
             }

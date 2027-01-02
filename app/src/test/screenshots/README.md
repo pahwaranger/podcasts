@@ -158,6 +158,6 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- |
 | ![Description with headings and lists](episode-formatting.png) | ![Same, large text, scrolled](episode-formatting-large-text.png) | ![Description with timestamps](episode-timestamps.png) |
 
-| Description that can't be loaded |
-| --- |
-| ![Description that can't be loaded](episode-offline.png) |
+| Description that can't be loaded | Episode page while it loads | Same, dark | Same, large text |
+| --- | --- | --- | --- |
+| ![Description that can't be loaded](episode-offline.png) | ![Episode page while it loads](episode-loading.png) | ![Same, dark](episode-loading-dark.png) | ![Same, large text](episode-loading-large-text.png) |
