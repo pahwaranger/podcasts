@@ -290,6 +290,7 @@ class JourneyTest {
         // The phone can still be forgetting them.
         waitFor("the older episodes to go") { runCatching { compose.onNode(hasTestTag("show")).performScrollToNode(hasText("20 older episodes")) }.isSuccess }
         assertEquals(0, compose.onAllNodesWithText("Stop 11").fetchSemanticsNodes().size)
+        compose.onNode(hasTestTag("show")).performScrollToNode(hasText("Show older episodes"))
         tap(hasText("Show older episodes"))
         waitFor("the older episodes") { runCatching { compose.onNode(hasTestTag("show")).performScrollToNode(hasText("Stop 30")) }.isSuccess }
     }
