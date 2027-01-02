@@ -141,6 +141,10 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     lateinit var tidying: Job
         private set
 
+    /** Comes after [tidying], and can refresh every stored show. */
+    lateinit var droppingOldNotes: Job
+        private set
+
     /** Loads every picture in the app. */
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context).components { add(covers) }.build()
 
@@ -168,7 +172,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
             downloads.resume()
             dao.forgetUnfollowed()
         }
-        scope.launch { dropOldNotes() }
+        droppingOldNotes = scope.launch { dropOldNotes() }
         scope.launch {
             combine(settings.autoDownloadAll.flow, settings.wifiOnly.flow, dao.shows()) { all, wifiOnly, shows ->
                 if (shows.any { all || it.autoDownload || it.autoQueue }) RegularCheck.On(wifiOnly) else RegularCheck.Off
