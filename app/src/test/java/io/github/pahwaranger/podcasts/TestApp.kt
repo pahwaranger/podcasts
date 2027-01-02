@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.room.Room
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastDatabase
+import io.github.pahwaranger.podcasts.data.Space
 import io.github.pahwaranger.podcasts.download.DownloadJobs
 import io.github.pahwaranger.podcasts.download.RegularCheck
 import io.github.pahwaranger.podcasts.playback.Casting
@@ -50,6 +51,9 @@ class TestApp : PodcastsApp() {
     /** What the phone says about its storage. */
     @Volatile var phoneStorage = Storage(total = 128_000_000_000, free = 41_000_000_000)
     override fun measureStorage() = phoneStorage
+    /** How large the database is said to be. Without it, as large as it is. */
+    @Volatile var databaseBytes: Long? = null
+    override suspend fun databaseSpace() = databaseBytes?.let { Space(it, 0) } ?: super.databaseSpace()
     private val queries = Executors.newFixedThreadPool(4)
     public override val database by lazy { Room.inMemoryDatabaseBuilder(this, PodcastDatabase::class.java).setQueryExecutor(queries).build() }
     override val playback by lazy { SilentPlayback(dao, progress, settings) { sleepTimer.stopsHere() } }

@@ -118,6 +118,14 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- |
 | ![Downloads, episode menu](downloads-episode-menu.png) | ![Downloads, large text](downloads-large-text.png) |
 
+| Database size, everything kept | Auto at 600 | Your own limit | Too big to back up |
+| --- | --- | --- | --- |
+| ![Database size, everything kept](database-size.png) | ![Auto at 600](database-size-limited.png) | ![Your own limit](database-size-chosen.png) | ![Too big to back up](database-size-too-big.png) |
+
+| Database size, dark | Database size, large text | End of a show's list |
+| --- | --- | --- |
+| ![Database size, dark](database-size-dark.png) | ![Database size, large text](database-size-large-text.png) | ![End of a show's list](show-older.png) |
+
 | Downloads, phone nearly full | Settings, phone nearly full |
 | --- | --- |
 | ![Downloads, phone nearly full](downloads-nearly-full.png) | ![Settings, phone nearly full](settings-nearly-full.png) |

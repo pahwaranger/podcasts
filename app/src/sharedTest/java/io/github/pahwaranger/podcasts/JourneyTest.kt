@@ -264,6 +264,35 @@ class JourneyTest {
         see("Night Trains team")
     }
 
+    @Test fun journey7_keepFewerEpisodesAndLookAtOlderOnes() {
+        subscribe(feeds.host("Night Trains", *(1..30).map { SampleEpisode("Stop $it", it * 24L) }.toTypedArray()))
+        // The message covers the end of the settings.
+        waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
+        tap(hasText("Settings"))
+        compose.onNode(hasText("Database size")).performScrollTo()
+        tap(hasText("Database size"))
+        see("Episodes to keep")
+        val slider = hasContentDescription("Newest episodes per podcast")
+        compose.onNode(slider and isNotEnabled()).assertIsDisplayed()
+
+        tap(hasText("Auto") and isOn())
+        see(slider and isEnabled())
+        compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        see("1 podcast over the limit")
+        see("10 of 30 episodes kept")
+
+        tap(hasContentDescription("Back"))
+        see("up to 10 episodes per podcast", substring = true)
+        tap(hasText("Home"))
+        tap(hasContentDescription("Night Trains", substring = true))
+        see("Night Trains team")
+        // The phone can still be forgetting them.
+        waitFor("the older episodes to go") { runCatching { compose.onNode(hasTestTag("show")).performScrollToNode(hasText("20 older episodes")) }.isSuccess }
+        assertEquals(0, compose.onAllNodesWithText("Stop 11").fetchSemanticsNodes().size)
+        tap(hasText("Show older episodes"))
+        waitFor("the older episodes") { runCatching { compose.onNode(hasTestTag("show")).performScrollToNode(hasText("Stop 30")) }.isSuccess }
+    }
+
     @Test fun journey8_bringYourShowsFromAnotherApp() {
         val trains = feeds.host("Night Trains", SampleEpisode("Lisbon", 3))
         val cooking = feeds.host("Slow Cooking", SampleEpisode("Beans", 20))

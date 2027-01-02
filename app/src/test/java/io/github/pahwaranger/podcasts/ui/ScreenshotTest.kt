@@ -17,6 +17,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -31,9 +32,10 @@ import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.pahwaranger.podcasts.Covers
-import io.github.pahwaranger.podcasts.DATABASE
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.TestApp
+import io.github.pahwaranger.podcasts.data.ALL_EPISODES
+import io.github.pahwaranger.podcasts.data.Contents
 import io.github.pahwaranger.podcasts.data.Download
 import io.github.pahwaranger.podcasts.data.DownloadState
 import io.github.pahwaranger.podcasts.data.Episode
@@ -92,11 +94,8 @@ class ScreenshotTest {
 
     @After fun stopDirectory() = server.close()
 
-    /** Simulated Android keeps the real one in memory, so these stand in for its files. */
-    @Before fun startDatabaseFiles() = listOf("" to 5_900_000L, "-wal" to 268_000L, "-shm" to 32_000L).forEach { (end, bytes) ->
-        val file = app.getDatabasePath(DATABASE + end).apply { parentFile!!.mkdirs() }
-        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
-    }
+    /** The sample shows hardly take up anything. */
+    @Before fun startDatabaseSize() { app.databaseBytes = 6_200_000 }
 
     @Before fun startArtwork() = paintArtwork()
 
@@ -310,9 +309,9 @@ class ScreenshotTest {
         shoot("settings-update", waitFor = "Subscriptions") {
             click("Settings")
             await("You have 1.0")
-            await("6.2 MB")
+            await(AUTO_SIZE)
             click("Update available")
-            compose.onNode(hasText("6.2 MB")).assertIsDisplayed()
+            compose.onNode(hasText(AUTO_SIZE)).assertIsDisplayed()
         }
     }
 
@@ -321,8 +320,65 @@ class ScreenshotTest {
         shoot("about", waitFor = "Subscriptions") {
             click("Settings")
             await("You have the latest version")
-            await("6.2 MB")
-            compose.onNode(hasText("6.2 MB")).performScrollTo()
+            await(AUTO_SIZE)
+            compose.onNode(hasText(AUTO_SIZE)).performScrollTo()
+        }
+    }
+
+    @Test fun databaseSize() { subscribe(); shoot("database-size", waitFor = "Subscriptions") { openDatabaseSize(AUTO_SIZE) } }
+
+    @Test fun databaseSizeLimited() { limited(); shoot("database-size-limited", waitFor = "Subscriptions") { openDatabaseSize(LIMITED_SIZE) } }
+
+    @Test fun databaseSizeDark() { limited(); shoot("database-size-dark", dark = true, waitFor = "Subscriptions") { openDatabaseSize(LIMITED_SIZE) } }
+
+    @Test fun databaseSizeLargeText() {
+        limited()
+        shoot("database-size-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { openDatabaseSize(LIMITED_SIZE) }
+    }
+
+    @Test fun databaseSizeChosen() {
+        backCatalogues(limit = 200, megabytes = 9.4)
+        app.settings.autoEpisodeLimit.set(false)
+        app.settings.episodeLimit.set(200)
+        shoot("database-size-chosen", waitFor = "Subscriptions") { openDatabaseSize("9.4 MB of 25 MB · up to 200 episodes per podcast") }
+    }
+
+    @Test fun databaseSizeTooBig() {
+        backCatalogues(limit = ALL_EPISODES, megabytes = 31.0)
+        app.settings.autoEpisodeLimit.set(false)
+        shoot("database-size-too-big", waitFor = "Subscriptions") { openDatabaseSize("31 MB of 25 MB · every episode kept") }
+    }
+
+    /** As in a database so full that Auto had to choose 600. */
+    private fun limited() {
+        backCatalogues(limit = 600, megabytes = 23.4)
+        app.settings.foundEpisodeLimit.set(600)
+    }
+
+    private fun backCatalogues(limit: Int, megabytes: Double) = runBlocking {
+        subscribe()
+        val left = mapOf("Tides" to 2_359, "Market Morning" to 1_203, "Low Orbit" to 612, "Stop Press" to 88)
+        app.dao.allShows().forEach { app.dao.setLeftOut(it.id, left[it.title] ?: 0) }
+        // The sample shows have only their first few episodes, so the rest of the size is made up.
+        app.databaseBytes = (megabytes * 1_000_000).toLong() - Contents(app.dao.stock().first(), 0).bytes(limit)
+    }
+
+    private fun openDatabaseSize(says: String) {
+        click("Settings")
+        await(says)
+        compose.onNode(hasText(says)).performScrollTo()
+        click("Database size")
+        await("Episodes to keep")
+    }
+
+    /** At the end of a long list. */
+    @Test fun showPageOlder() {
+        limited()
+        shoot("show-older", waitFor = "Subscriptions") {
+            openShow()
+            compose.onNodeWithTag("show").performScrollToNode(hasText("Show older episodes"))
+            compose.onNodeWithTag("show").performTouchInput { swipeUp() }
+            compose.waitForIdle()
         }
     }
 
@@ -989,6 +1045,11 @@ class ScreenshotTest {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val AUTO_SIZE = "6.2 MB of 25 MB · Auto, every episode kept"
+        const val LIMITED_SIZE = "23 MB of 25 MB · Auto, up to 600 episodes per podcast"
     }
 
     private val covers = linkedMapOf(
