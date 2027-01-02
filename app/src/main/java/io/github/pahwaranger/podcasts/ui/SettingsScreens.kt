@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -138,12 +140,6 @@ fun SettingsScreen(
             ChoiceRow(R.string.skip_forward, settings.skipForwardSeconds, listOf(10, 30)) { secondsLabel(it) }
             SwitchRow(stringResource(R.string.play_next), playNext, settings.playNext::set, stringResource(R.string.play_next_body))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Section(R.string.your_subscriptions)
-            SettingRow(stringResource(R.string.import_subscriptions), stringResource(R.string.import_body), Modifier.clickable(onClick = onImport))
-            if (shows.isNotEmpty()) {
-                SettingRow(stringResource(R.string.export_subscriptions), stringResource(R.string.export_body), Modifier.clickable(onClick = onExport))
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Section(R.string.appearance)
             ChoiceRow(R.string.theme, settings.theme, Theme.entries) { themeLabel(it) }
             ChoiceRow(R.string.layout, settings.layout, Layout.entries, { layoutBody(it) }) { layoutLabel(it) }
@@ -156,6 +152,7 @@ fun SettingsScreen(
                 stringResource(R.string.release_notes), stringResource(R.string.release_notes_body),
                 Modifier.clickable { context.openLink(Updater.RELEASE_NOTES.toUri()) },
             )
+            Subscriptions(onImport, onExport, canExport = shows.isNotEmpty())
             DatabaseSize(settings, contents, onDatabaseSize)
         }
     }
@@ -251,6 +248,29 @@ private fun AppUpdates(updater: Updater, version: String, update: UpdateState) {
             },
             Modifier.clickable(onClick = updater::check),
         )
+    }
+}
+
+/** With large text, the buttons go below the name. */
+@Composable
+private fun Subscriptions(onImport: () -> Unit, onExport: () -> Unit, canExport: Boolean) {
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(min = 57.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.padding(end = 16.dp)) {
+            Text(stringResource(R.string.subscriptions), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.subscriptions_body),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onImport) { Text(stringResource(R.string.import_confirm)) }
+            OutlinedButton(onExport, enabled = canExport) { Text(stringResource(R.string.export)) }
+        }
     }
 }
 

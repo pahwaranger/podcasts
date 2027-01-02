@@ -335,8 +335,8 @@ class JourneyTest {
         // The message covers the end of Settings.
         waitFor("the message to go") { compose.onAllNodesWithText("Subscribed to Night Trains").fetchSemanticsNodes().isEmpty() }
         tap(hasText("Settings"))
-        compose.onNode(hasText("Export subscriptions")).performScrollTo()
-        tap(hasText("Export subscriptions"))
+        compose.onNode(hasText("Export")).performScrollTo()
+        tap(hasText("Export"))
         see("Exported 1 show")
         assertEquals(listOf(ListedShow(trains, "Night Trains")), file.inputStream().use(SubscriptionList::parse))
     }
