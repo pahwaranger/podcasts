@@ -421,10 +421,12 @@ fun PodcastsRoot(
                 page(DATABASE_SIZE) {
                     val database: DatabaseViewModel = viewModel(factory = DatabaseViewModel.Factory)
                     val contents by database.contents.collectAsStateWithLifecycle()
+                    val older by database.older.collectAsStateWithLifecycle()
                     val auto by model.settings.autoEpisodeLimit.flow.collectAsStateWithLifecycle()
                     val limit by database.limit.collectAsStateWithLifecycle()
                     DatabaseSizeScreen(
-                        contents, auto, limit,
+                        contents, older, auto, limit,
+                        autoLimit = database::autoLimit,
                         onBack = { navigation.popBackStack() },
                         onAuto = database::setAuto,
                         onLimit = database::setLimit,

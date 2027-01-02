@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,6 +46,15 @@ class Contents(val shows: List<Stock>, private val used: Long) {
     }
 }
 
+/** The stored episodes that a limit could forget. */
+class Older(places: List<Place>) {
+    /** How many newer ones their shows have. */
+    private val newer: List<Int> = places.groupBy { it.showId }.values.flatMap { show -> show.indices.filter { show[it].canGo } }
+
+    /** How many would go. */
+    fun count(limit: Int): Int = newer.count { it >= limit }
+}
+
 /** Keeps the database small enough for Android to back it up, by storing only the latest episodes of each show. */
 class EpisodeLimit(
     private val dao: PodcastDao, private val settings: Settings, private val scope: CoroutineScope,
@@ -59,6 +71,8 @@ class EpisodeLimit(
 
     /** For the screen. Remembers the last one, so that a page you come back to looks the way you left it. */
     val contents: StateFlow<Contents?> = counted.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val older: Flow<Older> = flow { emitAll(dao.places(System.currentTimeMillis())) }.map(::Older).flowOn(Dispatchers.Default)
 
     /** The limit that applies, whoever chose it. */
     val flow: Flow<Int> = combine(settings.autoEpisodeLimit.flow, settings.foundEpisodeLimit.flow, settings.episodeLimit.flow) { auto, found, own ->

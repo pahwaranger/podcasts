@@ -303,6 +303,8 @@
     <string name="keeps_all">every episode kept</string>
     <string name="keeps_newest">up to %1$,d episodes per podcast</string>
     <string name="of_size">of %1$s</string>
+    <!-- Next to the size that it would have. -->
+    <string name="of_size_now">of %1$s, now %2$s</string>
     <string name="backup_fits">Small enough for Android to back up. Above %1$s, it stops backing up your subscriptions, queue and history.</string>
     <string name="backup_too_big">Too big to back up. Turn on Auto or keep fewer episodes, and Android can back it up again.</string>
     <string name="episodes_to_keep">Episodes to keep</string>
@@ -316,6 +318,13 @@
     </plurals>
     <string name="over_limit_body">Older episodes still load from the podcast’s page. Queued, downloaded, inbox and recent History episodes always stay.</string>
     <string name="kept_of">%1$,d of %2$,d episodes kept</string>
+    <string name="keep_of">Keep %1$,d of %2$,d episodes</string>
+    <plurals name="delete_older">
+        <item quantity="one">Delete %1$,d older episode?</item>
+        <item quantity="other">Delete %1$,d older episodes?</item>
+    </plurals>
+    <string name="delete_older_body">They still load from each podcast’s page.</string>
+    <string name="delete">Delete</string>
     <!-- The name of the notifications about updates in Android's settings. -->
     <string name="app_updates">App updates</string>
     <string name="allow_notices">Get notified about updates</string>

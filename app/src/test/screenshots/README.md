@@ -122,6 +122,10 @@ The screenshot tests save these pictures and compare the app with them. Plain bl
 | --- | --- | --- | --- |
 | ![Database size, everything kept](database-size.png) | ![Auto at 600](database-size-limited.png) | ![Your own limit](database-size-chosen.png) | ![Too big to back up](database-size-too-big.png) |
 
+| Database size, before deleting | Same, dark | Same, large text |
+| --- | --- | --- |
+| ![Database size, before deleting](database-size-confirm.png) | ![Same, dark](database-size-confirm-dark.png) | ![Same, large text](database-size-confirm-large-text.png) |
+
 | Database size, dark | Database size, large text | End of a show's list |
 | --- | --- | --- |
 | ![Database size, dark](database-size-dark.png) | ![Database size, large text](database-size-large-text.png) | ![End of a show's list](show-older.png) |

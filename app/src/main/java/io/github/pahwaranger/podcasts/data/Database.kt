@@ -163,6 +163,9 @@ private const val KEPT =
 /** How many of a show's episodes are [stored] and [leftOut], and how many [bytes] the text of a stored one takes up on average. */
 data class Stock(val showId: Long, val title: String, val imageUrl: String?, val subscribed: Boolean, val stored: Int, val leftOut: Int, val bytes: Double)
 
+/** An episode's place in its show, and whether it [canGo] if there are enough newer ones. */
+data class Place(val showId: Long, val canGo: Boolean)
+
 /** When a show's latest unplayed episode came out. */
 data class LatestUnplayed(val showId: Long, val publishedAt: Long)
 
@@ -630,6 +633,10 @@ interface PodcastDao {
             "(SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT :limit) AND NOT ($KEPT)",
     )
     suspend fun forgetOlderEpisodes(showId: Long, limit: Int, now: Long): Int
+
+    /** Every stored episode, the newest of each show first. */
+    @Query("SELECT showId, NOT ($KEPT) AS canGo FROM episodes ORDER BY showId, publishedAt DESC, id")
+    fun places(now: Long): Flow<List<Place>>
 
     /** Forgets all but a show's latest episodes, except what you still need. Returns how many went. */
     @Transaction

@@ -37,7 +37,9 @@ class EpisodeLimitTest {
     }
 
     @Test fun `keeps every episode until the database gets close to the most that Android backs up`() = runTest {
-        repository.subscribe(host(1..1_200))
+        // Subscribing looks at the size in the background, which would count against the made-up size too.
+        dao.addSubscriptions(listOf(Show(feedUrl = host(1..1_200), title = "Night Trains", author = "", description = "", imageUrl = null)))
+        repository.refreshAll()
         assertEquals(listOf(1_200, 0), stock().run { listOf(stored, leftOut) })
         assertEquals(ALL_EPISODES, app.episodeLimit.current)
 
@@ -103,6 +105,17 @@ class EpisodeLimitTest {
         repository.refreshAll()
         assertEquals((1..10) + listOf(20, 21, 22), stored())
         assertEquals(17, stock().leftOut)
+    }
+
+    @Test fun `counts what a limit would forget before it does`() = runTest {
+        repository.subscribe(host(1..30))
+        dao.addToQueue(id(20))
+        val older = app.episodeLimit.older.first()
+        assertEquals(listOf(19, 10, 0, 0), listOf(10, 20, 30, ALL_EPISODES).map(older::count))
+        assertEquals((1..30).toList(), stored())
+        choose(10)
+        assertEquals(19, stock().leftOut)
+        assertEquals(0, app.episodeLimit.older.first().count(10))
     }
 
     @Test fun `a new show starts within the limit`() = runTest {

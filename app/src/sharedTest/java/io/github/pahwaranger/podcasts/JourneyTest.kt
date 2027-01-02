@@ -278,7 +278,17 @@ class JourneyTest {
         tap(hasText("Auto") and isOn())
         see(slider and isEnabled())
         compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        see("Delete 20 older episodes?")
         see("1 podcast over the limit")
+        tap(hasText("Cancel"))
+        waitFor("everything to stay") { compose.onAllNodesWithText("1 podcast over the limit").fetchSemanticsNodes().isEmpty() }
+
+        compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        see("Delete 10 older episodes?")
+        compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        see("Delete 20 older episodes?")
+        tap(hasText("Delete"))
+        compose.onNode(hasTestTag("database-size")).performScrollToNode(hasText("10 of 30 episodes kept"))
         see("10 of 30 episodes kept")
 
         tap(hasContentDescription("Back"))
