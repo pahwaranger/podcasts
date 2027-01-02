@@ -13,6 +13,7 @@ import io.github.pahwaranger.podcasts.data.Contents
 import io.github.pahwaranger.podcasts.data.Episode
 import io.github.pahwaranger.podcasts.data.EpisodeLimit
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
+import io.github.pahwaranger.podcasts.data.Older
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Refreshed
@@ -190,6 +191,7 @@ class DatabaseViewModel(
     private val episodes: EpisodeLimit, private val settings: Settings, private val repository: PodcastRepository, private val scope: CoroutineScope,
 ) : ViewModel() {
     val contents: StateFlow<Contents?> = episodes.contents
+    val older: StateFlow<Older?> = episodes.older.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val limit: StateFlow<Int> = episodes.flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), episodes.current)
 
     /** Turning it off changes nothing else: the limit stays as it was. */
@@ -203,6 +205,9 @@ class DatabaseViewModel(
         settings.episodeLimit.set(limit)
         apply()
     }
+
+    /** What Auto would choose. */
+    fun autoLimit(): Int = contents.value?.let { EpisodeLimit.find(it, settings.foundEpisodeLimit.value) } ?: settings.foundEpisodeLimit.value
 
     /** Carries on if you leave the page. */
     private fun apply() {

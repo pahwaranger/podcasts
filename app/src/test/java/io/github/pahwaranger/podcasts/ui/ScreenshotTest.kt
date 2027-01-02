@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -347,6 +349,34 @@ class ScreenshotTest {
         backCatalogues(limit = ALL_EPISODES, megabytes = 31.0)
         app.settings.autoEpisodeLimit.set(false)
         shoot("database-size-too-big", waitFor = "Subscriptions") { openDatabaseSize("31 MB of 25 MB · every episode kept") }
+    }
+
+    @Test fun databaseSizeConfirm() { fullyStored(); shoot("database-size-confirm", waitFor = "Subscriptions") { chooseFewer() } }
+
+    @Test fun databaseSizeConfirmDark() { fullyStored(); shoot("database-size-confirm-dark", dark = true, waitFor = "Subscriptions") { chooseFewer() } }
+
+    @Test fun databaseSizeConfirmLargeText() {
+        fullyStored()
+        shoot("database-size-confirm-large-text", waitFor = "Subscriptions", fontScale = 1.5f) { chooseFewer() }
+    }
+
+    private fun fullyStored() = runBlocking {
+        subscribe()
+        val older = mapOf("Tides" to 2_359, "Market Morning" to 1_203, "Low Orbit" to 612)
+        app.dao.allShows().forEach { show ->
+            app.dao.insertEpisodes(
+                List(older[show.title] ?: 0) { Episode(0, show.id, "$it", "Number $it", "", "An older one. ".repeat(35), "https://example.com/$it.mp3", it.toLong(), null, inInbox = false) },
+            )
+        }
+        app.databaseBytes = 4_400_000
+        app.settings.autoEpisodeLimit.set(false)
+    }
+
+    /** 300 is the twelfth step. */
+    private fun chooseFewer() {
+        openDatabaseSize("4.4 MB of 25 MB · every episode kept")
+        compose.onNode(hasContentDescription("Newest episodes per podcast")).performSemanticsAction(SemanticsActions.SetProgress) { it(11f) }
+        await("Delete 3,279 older episodes?")
     }
 
     /** As in a database so full that Auto had to choose 600. */
