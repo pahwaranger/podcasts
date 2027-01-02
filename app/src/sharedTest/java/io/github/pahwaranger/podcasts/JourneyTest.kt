@@ -279,9 +279,9 @@ class JourneyTest {
         see(slider and isEnabled())
         compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
         see("Delete 20 older episodes?")
-        see("1 podcast over the limit")
+        see("1 of 1 podcast over the limit")
         tap(hasText("Cancel"))
-        waitFor("everything to stay") { compose.onAllNodesWithText("1 podcast over the limit").fetchSemanticsNodes().isEmpty() }
+        waitFor("everything to stay") { compose.onAllNodesWithText("1 of 1 podcast over the limit").fetchSemanticsNodes().isEmpty() }
 
         compose.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
         see("Delete 10 older episodes?")

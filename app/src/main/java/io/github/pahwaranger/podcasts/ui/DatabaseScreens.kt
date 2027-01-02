@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pahwaranger.podcasts.R
@@ -50,6 +52,7 @@ import io.github.pahwaranger.podcasts.data.BACKUP_BYTES
 import io.github.pahwaranger.podcasts.data.Contents
 import io.github.pahwaranger.podcasts.data.EPISODE_LIMITS
 import io.github.pahwaranger.podcasts.data.Older
+import io.github.pahwaranger.podcasts.data.Stock
 import kotlin.math.roundToInt
 
 @Composable
@@ -80,7 +83,7 @@ fun DatabaseSizeScreen(
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.database_size), onBack)
         if (contents == null || older == null) return@Column
-        val over = contents.over(shown)
+        val shows = contents.subscribed
         val going = if (shown < limit) older.count(shown) else 0
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("database-size")) {
             item(key = "size") {
@@ -112,10 +115,11 @@ fun DatabaseSizeScreen(
                     if (now != null && (now >= limit || older.count(now) == 0)) confirm()
                 }
             }
-            if (over.isNotEmpty()) item(key = "over") {
+            if (shows.isNotEmpty()) item(key = "over") {
+                val over = shows.count { it.all > shown }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(
-                    pluralStringResource(R.plurals.over_limit, over.size, over.size),
+                    if (over == 0) stringResource(R.string.none_over_limit) else pluralStringResource(R.plurals.over_limit, shows.size, over, shows.size),
                     Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -124,14 +128,53 @@ fun DatabaseSizeScreen(
                     MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                 )
             }
-            items(over, key = { it.showId }) { show ->
-                SettingRow(
-                    show.title, stringResource(if (going > 0) R.string.keep_of else R.string.kept_of, shown, show.stored + show.leftOut),
-                    before = { Artwork(show.imageUrl, 40.dp, corner = 4.dp) },
-                )
+            items(shows, key = { it.showId }) { show ->
+                ShowRow(show, shown, most = shows.first().all, going = if (going > 0) older.count(shown, show.showId) else 0, asking = going > 0)
             }
         }
         if (going > 0) ConfirmBar(going, onCancel = ::drop, onDelete = ::confirm)
+    }
+}
+
+/**
+ * How much of a show is kept. Its bar is as long as it has episodes, next to the show with the [most].
+ *
+ * The count at the end is of the episodes that are [going] if you confirm, or else of those that are left out already.
+ */
+@Composable
+private fun ShowRow(show: Stock, limit: Int, most: Int, going: Int, asking: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val over = show.all > limit
+    SettingRow(
+        show.title,
+        when {
+            over -> stringResource(if (asking) R.string.keep_of else R.string.kept_of, limit, show.all)
+            show.all == 0 -> stringResource(R.string.no_episodes)
+            else -> pluralStringResource(if (asking) R.plurals.keep_all else R.plurals.kept_all, show.all, show.all)
+        },
+        Modifier.semantics(mergeDescendants = true) {},
+        before = { Artwork(show.imageUrl, 40.dp, corner = 4.dp) },
+        weight = if (over) FontWeight.Medium else null,
+        below = {
+            if (show.all > 0) Box(
+                Modifier.padding(top = 4.dp, bottom = 2.dp).fillMaxWidth(show.all.toFloat() / most).widthIn(min = 8.dp).height(8.dp)
+                    .clip(CircleShape).background(if (over) colors.primary.copy(alpha = 0.4f) else colors.outline.copy(alpha = 0.6f)),
+            ) {
+                if (over) Box(Modifier.fillMaxWidth(limit.toFloat() / show.all).fillMaxHeight().background(colors.primary, CircleShape))
+            }
+        },
+    ) {
+        if (over) {
+            val count = if (going > 0) going else show.all - limit
+            val says = stringResource(if (going > 0) R.string.count_going else R.string.count_left_out, count)
+            Text(
+                stringResource(R.string.minus, count),
+                Modifier.background(if (going > 0) colors.primary else colors.secondaryContainer, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 5.dp).semantics { contentDescription = says },
+                if (going > 0) colors.onPrimary else colors.onSecondaryContainer,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 

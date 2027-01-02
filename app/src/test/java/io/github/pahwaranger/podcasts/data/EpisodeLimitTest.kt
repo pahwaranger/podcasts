@@ -112,6 +112,7 @@ class EpisodeLimitTest {
         dao.addToQueue(id(20))
         val older = app.episodeLimit.older.first()
         assertEquals(listOf(19, 10, 0, 0), listOf(10, 20, 30, ALL_EPISODES).map(older::count))
+        assertEquals(listOf(19, 0), listOf(stock().showId, -1L).map { older.count(10, it) })
         assertEquals((1..30).toList(), stored())
         choose(10)
         assertEquals(19, stock().leftOut)

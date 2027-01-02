@@ -33,11 +33,11 @@ val EPISODE_LIMITS: List<Int> = (10..100 step 10) + (200..1_000 step 100) + ALL_
 class Contents(val shows: List<Stock>, private val used: Long) {
     /** About right, because the episodes that aren't stored can be longer or shorter than the ones that are. */
     fun bytes(limit: Int): Long = used + shows.sumOf { show ->
-        (minOf(show.stored + show.leftOut, limit) - show.stored) * (show.bytes * PAGES + ROW)
+        (minOf(show.all, limit) - show.stored) * (show.bytes * PAGES + ROW)
     }.toLong()
 
-    /** The shows that have more episodes than the [limit], those with the most first. */
-    fun over(limit: Int): List<Stock> = shows.filter { it.subscribed && it.stored + it.leftOut > limit }.sortedByDescending { it.stored + it.leftOut }
+    /** Your podcasts, those with the most episodes first. */
+    val subscribed: List<Stock> = shows.filter { it.subscribed }.sortedByDescending { it.all }
 
     private companion object {
         /** Measured in a database of 5,706 episodes. What isn't text takes up [ROW], and blocks aren't quite full. */
@@ -49,10 +49,13 @@ class Contents(val shows: List<Stock>, private val used: Long) {
 /** The stored episodes that a limit could forget. */
 class Older(places: List<Place>) {
     /** How many newer ones their shows have. */
-    private val newer: List<Int> = places.groupBy { it.showId }.values.flatMap { show -> show.indices.filter { show[it].canGo } }
+    private val newer: Map<Long, List<Int>> = places.groupBy { it.showId }.mapValues { (_, show) -> show.indices.filter { show[it].canGo } }
 
     /** How many would go. */
-    fun count(limit: Int): Int = newer.count { it >= limit }
+    fun count(limit: Int): Int = newer.keys.sumOf { count(limit, it) }
+
+    /** How many of one show's would go. */
+    fun count(limit: Int, showId: Long): Int = newer[showId].orEmpty().count { it >= limit }
 }
 
 /** Keeps the database small enough for Android to back it up, by storing only the latest episodes of each show. */
