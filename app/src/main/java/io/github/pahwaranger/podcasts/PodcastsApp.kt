@@ -94,7 +94,7 @@ open class PodcastsApp : Application(), Updating, SingletonImageLoader.Factory {
     /** Kept out of backups, which are too small for audio. */
     val downloads by lazy { Downloads(dao, http, File(noBackupFilesDir, "episodes"), settings, downloadJobs, silenceIn, { repository.keepNotes(it) }) }
     val repository: PodcastRepository by lazy { PodcastRepository(dao, http, downloads::addNew, episodeLimit) }
-    val episodeLimit by lazy { EpisodeLimit(dao, settings, ::databaseSpace, database::shrink) }
+    val episodeLimit by lazy { EpisodeLimit(dao, settings, scope, ::databaseSpace, database::shrink) }
 
     /** Tests point this at a server of their own before the directory is first used. */
     internal var directoryUrl = "https://itunes.apple.com/"

@@ -391,7 +391,6 @@ fun PodcastsRoot(
                 page(SETTINGS) {
                     val hasWatch by model.hasWatch.collectAsStateWithLifecycle()
                     val storage by app.storage.collectAsStateWithLifecycle()
-                    val contents by remember { app.episodeLimit.contents }.collectAsStateWithLifecycle(null)
                     SettingsScreen(
                         model.settings, shows.orEmpty(),
                         downloaded = downloaded.orEmpty().count { it.download.state == DownloadState.DONE },
@@ -400,7 +399,7 @@ fun PodcastsRoot(
                         hasWatch = hasWatch,
                         updater = app.updater,
                         version = version,
-                        contents = contents,
+                        contents = app.episodeLimit.contents,
                         onDatabaseSize = { navigation.navigate(DATABASE_SIZE) },
                         onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },

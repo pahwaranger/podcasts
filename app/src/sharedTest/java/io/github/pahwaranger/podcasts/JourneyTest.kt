@@ -282,6 +282,7 @@ class JourneyTest {
         see("10 of 30 episodes kept")
 
         tap(hasContentDescription("Back"))
+        compose.onNode(hasText("Database size")).performScrollTo()
         see("up to 10 episodes per podcast", substring = true)
         tap(hasText("Home"))
         tap(hasContentDescription("Night Trains", substring = true))

@@ -213,7 +213,7 @@ class PodcastRepository(
         remember(url, feed)
         val known = dao.showByFeedKey(feedKey(url.toString()))?.id
         val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes(url), limitOf(known))
-        limit?.apply()
+        limit?.applySoon()
         if (stored.newEpisodes.isNotEmpty()) onNewEpisodes(stored.id, stored.newEpisodes)
         return Opened(stored.id, null)
     }

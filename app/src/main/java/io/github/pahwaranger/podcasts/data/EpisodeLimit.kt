@@ -4,10 +4,16 @@ import android.database.sqlite.SQLiteException
 import android.util.Log
 import io.github.pahwaranger.podcasts.Settings
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,7 +45,8 @@ class Contents(val shows: List<Stock>, private val used: Long) {
 
 /** Keeps the database small enough for Android to back it up, by storing only the latest episodes of each show. */
 class EpisodeLimit(
-    private val dao: PodcastDao, private val settings: Settings, private val space: suspend () -> Space, private val shrink: suspend () -> Unit,
+    private val dao: PodcastDao, private val settings: Settings, private val scope: CoroutineScope,
+    private val space: suspend () -> Space, private val shrink: suspend () -> Unit,
 ) {
     private val applying = Mutex()
 
@@ -48,7 +55,10 @@ class EpisodeLimit(
 
     val current get() = (if (settings.autoEpisodeLimit.value) settings.foundEpisodeLimit else settings.episodeLimit).value
 
-    val contents: Flow<Contents> = dao.stock().map { Contents(it, space().used) }
+    private val counted: Flow<Contents> = dao.stock().map { Contents(it, space().used) }
+
+    /** For the screen. Remembers the last one, so that a page you come back to looks the way you left it. */
+    val contents: StateFlow<Contents?> = counted.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The limit that applies, whoever chose it. */
     val flow: Flow<Int> = combine(settings.autoEpisodeLimit.flow, settings.foundEpisodeLimit.flow, settings.episodeLimit.flow) { auto, found, own ->
@@ -57,7 +67,7 @@ class EpisodeLimit(
 
     /** Finds the limit, if that is left to the app, and forgets what is over it. */
     suspend fun apply() = applying.withLock {
-        val contents = contents.first()
+        val contents = counted.first()
         if (settings.autoEpisodeLimit.value) {
             val found = find(contents, settings.foundEpisodeLimit.value)
             if (found != settings.foundEpisodeLimit.value) settings.foundEpisodeLimit.set(found)
@@ -72,6 +82,9 @@ class EpisodeLimit(
             Log.w("EpisodeLimit", "Can't shrink the database", e)
         }
     }
+
+    /** Does the same without keeping you waiting, such as for the word that you are subscribed. */
+    fun applySoon() { scope.launch(Dispatchers.Default) { apply() } }
 
     companion object {
         /** Leaves room for the settings, and for the latest changes, which SQLite keeps in a file of their own. */

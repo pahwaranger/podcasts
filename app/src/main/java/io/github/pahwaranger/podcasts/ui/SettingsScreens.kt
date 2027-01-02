@@ -78,12 +78,13 @@ import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, contents: Contents?, onDatabaseSize: () -> Unit, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, contents: StateFlow<Contents?>, onDatabaseSize: () -> Unit, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -275,13 +276,14 @@ private fun Subscriptions(onImport: () -> Unit, onExport: () -> Unit, canExport:
 }
 
 @Composable
-private fun DatabaseSize(settings: Settings, contents: Contents?, onClick: () -> Unit) {
+private fun DatabaseSize(settings: Settings, contents: StateFlow<Contents?>, onClick: () -> Unit) {
+    val now by contents.collectAsStateWithLifecycle()
     val auto by settings.autoEpisodeLimit.flow.collectAsStateWithLifecycle()
     val limit by (if (auto) settings.foundEpisodeLimit else settings.episodeLimit).flow.collectAsStateWithLifecycle()
     val kept = if (limit == ALL_EPISODES) stringResource(R.string.keeps_all) else stringResource(R.string.keeps_newest, limit)
     SettingRow(
         stringResource(R.string.database_size),
-        contents?.let {
+        now?.let {
             stringResource(if (auto) R.string.database_size_auto else R.string.database_size_chosen, sizeLabel(it.bytes(limit)), sizeLabel(BACKUP_BYTES), kept)
         }.orEmpty(),
         Modifier.clickable(onClick = onClick),

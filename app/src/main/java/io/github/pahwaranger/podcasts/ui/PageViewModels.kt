@@ -189,7 +189,7 @@ class ShowViewModel(
 class DatabaseViewModel(
     private val episodes: EpisodeLimit, private val settings: Settings, private val repository: PodcastRepository, private val scope: CoroutineScope,
 ) : ViewModel() {
-    val contents: StateFlow<Contents?> = episodes.contents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val contents: StateFlow<Contents?> = episodes.contents
     val limit: StateFlow<Int> = episodes.flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), episodes.current)
 
     /** Turning it off changes nothing else: the limit stays as it was. */
