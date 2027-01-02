@@ -264,9 +264,8 @@
     <string name="skip_back">Skip back</string>
     <string name="skip_forward">Skip forward</string>
     <string name="seconds">%1$d seconds</string>
-    <string name="import_body">From another podcast app, as an OPML file</string>
-    <string name="export_subscriptions">Export subscriptions</string>
-    <string name="export_body">Save your list as an OPML file</string>
+    <string name="subscriptions_body">As an OPML file</string>
+    <string name="export">Export</string>
     <plurals name="exported">
         <item quantity="one">Exported %1$d show</item>
         <item quantity="other">Exported %1$d shows</item>
