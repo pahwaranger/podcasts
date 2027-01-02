@@ -65,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -199,19 +200,21 @@ private const val HISTORY_HEADING = "history"
 fun List<EpisodeWithShow>.recent(now: Long): List<EpisodeWithShow> =
     filterIndexed { i, row -> i < LEAST_HISTORY || now - (row.episode.lastPlayedAt ?: 0) < HISTORY_MS }
 
-/** Shows or hides the history below it. */
+/** Shows or hides the history below it. Its word says which of the two a tap does. */
 @Composable
 private fun HistoryHeading(open: Boolean, onToggle: () -> Unit) {
+    val action = stringResource(if (open) R.string.hide else R.string.show)
     val state = stringResource(if (open) R.string.shown else R.string.hidden)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onToggle)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
             .semantics { stateDescription = state }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Section(R.string.history, Modifier.weight(1f))
-        Icon(
-            painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more), null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        // A screen reader already says the state and what a tap does.
+        Text(
+            action, Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
         )
     }
 }

@@ -242,6 +242,8 @@
     <string name="history">History</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
     <string name="shown">Shown</string>
     <string name="hidden">Hidden</string>
     <string name="clear_history">Clear history</string>
