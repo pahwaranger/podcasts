@@ -67,7 +67,7 @@ class PodcastDirectoryTest {
         assertEquals(
             FoundEpisode(
                 "https://a.com/2", "guid-2", "Episode 2", "About it", "https://a.com/2.mp3",
-                Instant.parse("2026-12-01T08:00:00Z").toEpochMilli(), 60_000, "Show 2", "https://a.com/2-600.png", "https://a.com/ep.png", 2,
+                Instant.parse("2026-12-01T08:00:00Z").toEpochMilli(), 60_000, "Show 2", "https://a.com/2-600.png", "https://a.com/ep.png", 2, "Host 2",
             ),
             found.episodes.last(),
         )
@@ -115,6 +115,7 @@ class PodcastDirectoryTest {
         assertEquals(listOf("Show 7" to 1, "Show 3" to 2), found.shows.map { it.title to it.rank })
         assertEquals(listOf("Episode 7", "Episode 3"), found.episodes.map { it.title })
         assertEquals(listOf("https://a.com/7-600.png", "https://a.com/3-600.png"), found.episodes.map { it.toRow().cover(ofEpisode = false) })
+        assertEquals(listOf("Host 7", "Host 3"), found.episodes.map { it.showAuthor })
         assertEquals(listOf("https://a.com/ep.png", "https://a.com/3-600.png"), found.episodes.map { it.toRow().cover(ofEpisode = true) })
     }
 

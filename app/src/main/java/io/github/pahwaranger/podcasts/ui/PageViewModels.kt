@@ -2,8 +2,10 @@ package io.github.pahwaranger.podcasts.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -19,6 +21,7 @@ import io.github.pahwaranger.podcasts.data.PodcastRepository
 import io.github.pahwaranger.podcasts.data.Refreshed
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.directory.Found
+import io.github.pahwaranger.podcasts.directory.FoundEpisode
 import io.github.pahwaranger.podcasts.directory.PodcastDirectory
 import io.github.pahwaranger.podcasts.directory.Popular
 import io.github.pahwaranger.podcasts.directory.RecentSearches
@@ -28,6 +31,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -224,27 +229,51 @@ class DatabaseViewModel(
     }
 }
 
-/** The [notes] are null if they aren't stored and the feed no longer has them. */
-data class EpisodePage(val row: EpisodeWithShow, val author: String, val notes: Load<String?>)
+/**
+ * The [notes] are null if they aren't stored and the feed no longer has them. While the episode isn't stored yet, it is
+ * shown as it was [found], and the [row] has no id.
+ */
+data class EpisodePage(val row: EpisodeWithShow, val author: String, val notes: Load<String?>, val found: FoundEpisode? = null)
 
-class EpisodeViewModel(private val id: Long, private val dao: PodcastDao, private val repository: PodcastRepository) : ViewModel() {
+/** One episode's page. It is either stored already, or [found] in the directory and stored with [store] while the page is open. */
+class EpisodeViewModel(
+    id: Long?, private val found: FoundEpisode?, private val store: suspend (FoundEpisode) -> Long?,
+    private val saved: SavedStateHandle, private val dao: PodcastDao, private val repository: PodcastRepository,
+) : ViewModel() {
+    /** Kept for when Android closes the app in the background, because what was found is gone then. */
+    private val storedId: StateFlow<Long?> = saved.getStateFlow(STORED_ID, id)
+
     /** What the page shows if the episode is stored without its notes, or loses them while it is open. */
     private val notes = MutableStateFlow<Load<String?>>(Load.Loading)
 
     /** Done with null means that the episode is no longer stored. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val page: StateFlow<Load<EpisodePage?>> = dao.episode(id).flatMapLatest { row ->
+    val page: StateFlow<Load<EpisodePage?>> = storedId.flatMapLatest { id -> if (id == null) notStored() else stored(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+
+    private fun notStored(): Flow<Load<EpisodePage?>> =
+        if (found == null) flowOf(Load.Done(null))
+        else notes.map { Load.Done(EpisodePage(found.toRow(), found.showAuthor, it, found)) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun stored(id: Long): Flow<Load<EpisodePage?>> = dao.episode(id).flatMapLatest { row ->
         if (row == null) flowOf(Load.Done(null))
         else combine(dao.show(row.episode.showId), notes) { show, loaded ->
             Load.Done(EpisodePage(row, show?.author.orEmpty(), if (row.episode.lacksNotes) loaded else Load.Done(row.episode.notes)))
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+    }
 
     init { loadNotes() }
 
     fun loadNotes() {
         notes.value = Load.Loading
         viewModelScope.launch {
+            if (storedId.value == null && found != null) saved[STORED_ID] = store(found)
+            val id = storedId.value
+            if (id == null) {
+                notes.value = Load.Failed
+                return@launch
+            }
             val row = dao.episode(id).first() ?: return@launch
             notes.value = if (!row.episode.lacksNotes) Load.Done(row.episode.notes)
             else try { Load.Done(repository.loadNotes(row)) } catch (_: IOException) { Load.Failed }
@@ -252,8 +281,12 @@ class EpisodeViewModel(private val id: Long, private val dao: PodcastDao, privat
     }
 
     companion object {
-        fun factory(id: Long) = viewModelFactory {
-            initializer { (this[APPLICATION_KEY] as PodcastsApp).run { EpisodeViewModel(id, dao, repository) } }
+        private const val STORED_ID = "stored-id"
+        fun factory(id: Long?, found: FoundEpisode?, store: suspend (FoundEpisode) -> Long?) = viewModelFactory {
+            initializer {
+                val saved = createSavedStateHandle()
+                (this[APPLICATION_KEY] as PodcastsApp).run { EpisodeViewModel(id, found, store, saved, dao, repository) }
+            }
         }
     }
 }

@@ -38,9 +38,14 @@ data class FoundEpisode(
     val imageUrl: String? = null,
     /** The directory's id for the show. */
     val showId: Long = 0,
+    /** Who makes the show, if it is known. */
+    val showAuthor: String = "",
 ) {
     /** The episode's cover, if it isn't just the show's, which is what the directory gives an episode without one. */
     val ownImageUrl get() = imageUrl.takeIf { showImageUrl != null && it != showImageUrl }
+
+    /** With what is known about its [show]. */
+    fun of(show: FoundShow?) = copy(showImageUrl = show?.imageUrl, showAuthor = show?.author.orEmpty())
 
     fun toEpisode() = Episode(
         showId = 0, guid = guid, title = title, notes = notes, summary = plainText(notes).take(SUMMARY_LENGTH),
@@ -111,23 +116,23 @@ class PodcastDirectory(
                     null
                 }
             }
-            val found = withShowCovers(Found(shows.await().shows, episodes.await().orEmpty()))
+            val found = withShows(Found(shows.await().shows, episodes.await().orEmpty()))
             if (episodes.await() != null) answers[term] = found
             found
         }
     }
 
-    /** Looks up the covers of the shows that the episodes belong to. Without them, the episodes' own will do. */
-    private suspend fun withShowCovers(found: Found): Found {
-        val covers = found.shows.associateTo(mutableMapOf()) { it.feedUrl to it.imageUrl }
-        val missing = found.episodes.filter { it.feedUrl !in covers && it.showId > 0 }.map { it.showId }.distinct()
+    /** Looks up the covers and authors of the shows that the episodes belong to. Without them, the episodes' own covers will do. */
+    private suspend fun withShows(found: Found): Found {
+        val shows = found.shows.associateByTo(mutableMapOf()) { it.feedUrl }
+        val missing = found.episodes.filter { it.feedUrl !in shows && it.showId > 0 }.map { it.showId }.distinct()
         if (missing.isNotEmpty()) {
             try {
-                read(lookup(missing).build()).shows.associateTo(covers) { it.feedUrl to it.imageUrl }
+                read(lookup(missing).build()).shows.associateByTo(shows) { it.feedUrl }
             } catch (_: IOException) {
             }
         }
-        return found.copy(episodes = found.episodes.map { it.copy(showImageUrl = covers[it.feedUrl]) })
+        return found.copy(episodes = found.episodes.map { it.of(shows[it.feedUrl]) })
     }
 
     /**
@@ -208,12 +213,12 @@ object DirectoryParser {
         val items = (0 until list.length()).map(list::getJSONObject)
             .sortedBy { ids.indexOf(it.optLong("collectionId")) }
         val (episodes, shows) = items.partition { it.optString("kind") == "podcast-episode" }
-        val covers = shows.associate { it.optLong("collectionId") to it.cover() }
+        val byId = shows.associate { it.optLong("collectionId") to show(it) }
         return Found(
             shows = shows.mapNotNull { item ->
                 show(item)?.copy(rank = ids.indexOf(item.optLong("collectionId")).takeIf { it >= 0 }?.let { above + it + 1 })
             }.distinctBy { it.feedUrl },
-            episodes = episodes.mapNotNull { episode(it, covers[it.optLong("collectionId")]) }.distinctBy { it.audioUrl },
+            episodes = episodes.mapNotNull { episode(it)?.of(byId[it.optLong("collectionId")]) }.distinctBy { it.audioUrl },
         )
     }
 
@@ -224,7 +229,7 @@ object DirectoryParser {
         imageUrl = item.cover(),
     )
 
-    private fun episode(item: JSONObject, showCover: String?): FoundEpisode? {
+    private fun episode(item: JSONObject): FoundEpisode? {
         if (item.text("episodeContentType") == "video") return null
         val audio = item.text("episodeUrl") ?: return null
         return FoundEpisode(
@@ -236,7 +241,7 @@ object DirectoryParser {
             publishedAt = item.text("releaseDate")?.let(::parseFeedDate) ?: 0L,
             durationMs = item.optLong("trackTimeMillis").takeIf { it > 0 },
             showTitle = item.text("collectionName").orEmpty(),
-            showImageUrl = showCover,
+            showImageUrl = null,
             imageUrl = item.cover(),
             showId = item.optLong("collectionId"),
         )
