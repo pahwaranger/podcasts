@@ -12,13 +12,14 @@ import com.google.common.util.concurrent.ListenableFuture
 /**
  * The player as cars, headphones and the lock screen see it.
  *
- * The real player holds only the episode that is playing. This one lists the queue after it, so that a car can show it.
+ * The real player holds only the episode that is playing. This one lists the queue around it, so that a car can show it. An
+ * episode that isn't queued comes before the queue.
  * Next and previous skip within the episode, because a steering wheel has no other buttons for that.
  * It can't repeat or shuffle. A car can ask for that by itself over Bluetooth, and then an episode would never be over.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : ForwardingSimpleBasePlayer(player) {
-    /** The queue. The episode that is playing may be in it, and is left out. */
+    /** The queue, in order. The episode that is playing may be anywhere in it, or not at all. */
     var queue: List<MediaItem> = emptyList()
         set(value) {
             if (field == value) return
@@ -41,10 +42,8 @@ class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : Forwar
         player.seekTo((player.currentPosition + ms).coerceIn(0, end))
     }
 
-    private fun upNext(): List<MediaItem> {
-        val current = player.currentMediaItem ?: return emptyList()
-        return queue.filter { it.mediaId != current.mediaId }
-    }
+    /** Where the episode that is playing is in the queue, or -1. */
+    private fun placeInQueue() = player.currentMediaItem.let { current -> queue.indexOfFirst { it.mediaId == current?.mediaId } }
 
     override fun getState(): State {
         val real = super.getState()
@@ -55,18 +54,24 @@ class SessionPlayer(player: Player, private val onPick: (Long) -> Unit) : Forwar
         val playing = state.playlist.singleOrNull() ?: return state
         val commands = state.availableCommands.buildUpon()
             .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build()
-        val next = upNext().map { MediaItemData.Builder("next ${it.mediaId}").setMediaItem(it).build() }
-        return state.buildUpon().setAvailableCommands(commands).setPlaylist(listOf(playing) + next).build()
+        val place = placeInQueue()
+        val rows = queue.mapIndexed { i, it -> if (i == place) playing else MediaItemData.Builder("queued ${it.mediaId}").setMediaItem(it).build() }
+        return state.buildUpon().setAvailableCommands(commands).setPlaylist(if (place < 0) listOf(playing) + rows else rows)
+            .setCurrentMediaItemIndex(place.coerceAtLeast(0)).build()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_FORWARD -> skip(forwardMs)
             Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_BACK -> skip(-backMs)
-            Player.COMMAND_SEEK_TO_MEDIA_ITEM -> when {
-                mediaItemIndex > 0 -> upNext().getOrNull(mediaItemIndex - 1)?.let { onPick(it.mediaId.toLong()) }
-                // Choosing the episode that is playing from the list must not start it over.
-                positionMs != C.TIME_UNSET -> player.seekTo(positionMs)
+            Player.COMMAND_SEEK_TO_MEDIA_ITEM -> {
+                val place = placeInQueue()
+                when {
+                    mediaItemIndex != place.coerceAtLeast(0) ->
+                        queue.getOrNull(if (place < 0) mediaItemIndex - 1 else mediaItemIndex)?.let { onPick(it.mediaId.toLong()) }
+                    // Choosing the episode that is playing from the list must not start it over.
+                    positionMs != C.TIME_UNSET -> player.seekTo(positionMs)
+                }
             }
             else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
         }

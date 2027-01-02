@@ -73,7 +73,7 @@ fun HomeScreen(
     val peer by model.peer.collectAsStateWithLifecycle()
     val told = library ?: return if (peer == null) Unit else NoPhone()
     if (peer != Peer.NEAR && peer != null && saved.isEmpty()) return NothingSaved()
-    val queued = shownQueue(model).size + if (now == null) 0 else 1
+    val queued = shownQueue(model).size
     ListScreen {
         heading(R.string.app_name, version)
         now?.let { item(key = "now") { NowRow(model, it) { go(PLAYER) } } }
@@ -122,15 +122,14 @@ fun HomeScreen(
     }
 }
 
-/** What plays next, without what is in the player. Away from the phone, that is only what is saved. */
+/** The queue in the phone's order. What is in the player has no special place. Away from the phone, that is only what is saved. */
 @Composable
 private fun shownQueue(model: WatchModel): List<WatchEpisode> {
     val library by model.library.collectAsStateWithLifecycle()
-    val now by model.now.collectAsStateWithLifecycle()
     val saved by model.saved.collectAsStateWithLifecycle()
     val peer by model.peer.collectAsStateWithLifecycle()
     val here = saved.mapTo(mutableSetOf()) { it.episode.id }
-    return library?.queue.orEmpty().filter { it.id != now?.episode?.id && (peer == Peer.NEAR || it.id in here) }
+    return library?.queue.orEmpty().filter { peer == Peer.NEAR || it.id in here }
 }
 
 @Composable
@@ -142,17 +141,15 @@ fun QueueScreen(model: WatchModel, go: (String) -> Unit, onPlay: (Long) -> Unit)
     val queue = shownQueue(model)
     ListScreen {
         heading(R.string.queue)
-        now?.let { item(key = "now") { NowRow(model, it) { go(PLAYER) } } }
-        if (queue.isNotEmpty() && now != null) item(key = "next") {
-            Text(
-                stringResource(R.string.up_next), Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-            )
-        }
         // Without the phone there is nothing to do with an episode but play it.
-        items(queue, key = { it.id }) { EpisodeRow(model, it, withAge = false) { if (peer == Peer.NEAR) go(episodeRoute(it.id)) else onPlay(it.id) } }
-        if (queue.isEmpty()) item(key = "empty") {
-            Note(stringResource(if (now == null) R.string.queue_empty else R.string.queue_empty_body))
+        items(queue, key = { it.id }) {
+            val current = now?.takeIf { now -> now.episode.id == it.id }
+            if (current != null) NowRow(model, current) { go(PLAYER) }
+            else EpisodeRow(model, it, withAge = false) { if (peer == Peer.NEAR) go(episodeRoute(it.id)) else onPlay(it.id) }
+        }
+        if (queue.isEmpty()) {
+            item(key = "empty") { Note(stringResource(R.string.queue_empty)) }
+            item(key = "empty-body") { Note(stringResource(R.string.queue_empty_body)) }
         }
     }
 }

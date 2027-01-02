@@ -228,18 +228,79 @@ class CarTest {
         waitFor { runBlocking { dao.episode(ids.getValue("A")).first()!!.episode.played } }
     }
 
-    @Test fun `the car's queue shows what is next, and plays what you choose`() {
+    private fun titles() = (0 until car.mediaItemCount).map { car.getMediaItemAt(it).title }
+
+    @Test fun `the car's queue stays in order, and plays what you choose`() {
+        val ids = subscribe("S", "A", "B", "C", "D")
+        runBlocking { for (title in listOf("A", "B", "C")) dao.addToQueue(ids.getValue(title)) }
+        runBlocking { dao.saveProgress(ids.getValue("A"), 5 * minute, 1) }
+        play(ids.getValue("B"))
+        waitFor { car.mediaItemCount == 3 }
+        assertEquals(listOf("A", "B", "C"), titles())
+        assertEquals(1, car.currentMediaItemIndex)
+        assertEquals(listOf("A", "B", "C"), list(CarLibrary.QUEUE).map { it.title })
+
+        car.seekToDefaultPosition(2)
+        waitFor { playing() == ids["C"] && car.currentMediaItemIndex == 2 }
+        car.seekToDefaultPosition(0)
+        waitFor { playing() == ids["A"] && car.currentMediaItemIndex == 0 }
+        assertEquals(listOf("A", "B", "C"), titles())
+
+        // Moving what plays doesn't interrupt it.
+        runBlocking { dao.reorderQueue(listOf("B", "C", "A").map(ids::getValue)) }
+        waitFor { titles() == listOf("B", "C", "A") && car.currentMediaItemIndex == 2 }
+        assertEquals(ids["A"], playing())
+        assertEquals(5 * minute, car.currentPosition)
+
+        // One that isn't queued comes first, and leaves the queue as it is.
+        play(ids.getValue("D"))
+        waitFor { titles() == listOf("D", "B", "C", "A") }
+        assertEquals(listOf("B", "C", "A"), list(CarLibrary.QUEUE).map { it.title })
+        car.seekToDefaultPosition(1)
+        waitFor { playing() == ids["B"] }
+    }
+
+    @Test fun `an empty queue says so in the car`() {
+        assertEquals(listOf("Nothing queued"), list(CarLibrary.QUEUE).map { it.title })
+    }
+
+    @Test fun `after an episode from the middle, the top of the queue plays`() {
+        val ids = subscribe("S", "A", "B", "C")
+        runBlocking { for (title in listOf("A", "B", "C")) dao.addToQueue(ids.getValue(title)) }
+        play(ids.getValue("B"))
+        waitFor { car.mediaItemCount == 3 }
+        car.sendCustomCommand(PlaybackService.MARK_PLAYED, Bundle.EMPTY).result()
+        waitFor { playing() == ids["A"] && titles() == listOf("A", "C") }
+    }
+
+    @Test fun `the top of the queue waits, paused, if it may not play by itself`() {
+        val ids = subscribe("S", "A", "B")
+        app.settings.playNext.set(false)
+        runBlocking { dao.addToQueue(ids.getValue("A")) }
+        play(ids.getValue("B"))
+        car.play()
+        waitFor { car.playWhenReady && car.mediaItemCount == 2 }
+        app.casting.finished.tryEmit(ids.getValue("B"))
+        waitFor { playing() == ids["A"] && !car.playWhenReady }
+        assertNull("Not played yet", runBlocking { dao.episode(ids.getValue("A")).first()!!.episode.lastPlayedAt })
+    }
+
+    @Test fun `an episode that leaves the player makes way for what is left of the queue`() {
         val ids = subscribe("S", "A", "B", "C")
         runBlocking { for (title in listOf("A", "B", "C")) dao.addToQueue(ids.getValue(title)) }
         play(ids.getValue("A"))
         waitFor { car.mediaItemCount == 3 }
-        assertEquals(listOf("A", "B", "C"), (0..2).map { car.getMediaItemAt(it).title })
-        assertEquals(listOf("A", "B", "C"), list(CarLibrary.QUEUE).map { it.title })
-        assertEquals(listOf("Now playing", "Up next", "Up next"), list(CarLibrary.QUEUE).map { it.group })
-
-        car.seekToDefaultPosition(2)
+        fun leave(title: String) = car.sendCustomCommand(
+            ServicePlayback.LEAVE, Bundle().apply { putLong(ServicePlayback.EPISODE, ids.getValue(title)) },
+        ).result()
+        leave("B")
+        assertEquals("Only if it is the one in the player", ids["A"], playing())
+        runBlocking { dao.removeFromQueue(listOf("A", "B").map(ids::getValue)) }
+        leave("A")
         waitFor { playing() == ids["C"] }
-        assertEquals(listOf("C", "A", "B"), list(CarLibrary.QUEUE).map { it.title })
+        runBlocking { dao.removeFromQueue(listOf(ids.getValue("C"))) }
+        leave("C")
+        waitFor { playing() == null }
     }
 
     @Test fun `playing by voice finds a show or an episode, and carries on when no name is given`() {

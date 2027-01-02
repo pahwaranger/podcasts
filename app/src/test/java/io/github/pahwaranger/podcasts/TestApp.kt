@@ -172,7 +172,10 @@ class SilentPlayback(
     private suspend fun finish() {
         progress.finish(state.value.episodeId!!)
         state.value = PlaybackState()
-        if (sleeps()) return
+        if (!sleeps()) goOn()
+    }
+
+    private suspend fun goOn() {
         val next = dao.queue().first().firstOrNull()
         if (next != null && settings.playNext.value) play(next.episode.id)
     }
@@ -200,7 +203,9 @@ class SilentPlayback(
         scope.launch {
             if (state.value.episodeId != episodeId) return@launch
             ticking?.cancel()
+            val played = state.value.playing
             state.value = PlaybackState()
+            if (played) goOn()
         }
     }
 

@@ -4,7 +4,6 @@
     <string name="version">v%s</string>
     <string name="version_spoken">Version %s</string>
     <string name="queue">Queue</string>
-    <string name="up_next">Up next</string>
     <string name="queue_empty">Your queue is empty</string>
     <string name="queue_empty_body">Add episodes here or on your phone</string>
     <string name="new_episodes">New episodes</string>

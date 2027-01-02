@@ -33,13 +33,13 @@ import io.github.pahwaranger.podcasts.data.Episode
  * [showTitle] is null on the show's own page. The queue has a [handle], and the download button in place of its own. A completed
  * episode in a search has [onUnplayed] in place of both buttons. One in History or on its show's page keeps them, and only
  * looks [done].
- * [opener] is for the part that opens the episode.
+ * [opener] is for the part that opens the episode. With an [equalizer], that is the pause button while the episode plays.
  */
 @Composable
 fun EpisodeRow(
     episode: Episode, status: EpisodeStatus, label: String?, onOpen: () -> Unit, cover: String?, showTitle: String? = null,
     handle: (@Composable () -> Unit)? = null, onUnplayed: (() -> Unit)? = null, done: Boolean = onUnplayed != null,
-    opener: Modifier = Modifier,
+    opener: Modifier = Modifier, equalizer: Boolean = false,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         handle?.invoke()
@@ -70,8 +70,9 @@ fun EpisodeRow(
         if (handle == null) QueueButton(episode, status, Modifier.width(42.dp)) else DownloadButton(episode, status, Modifier.width(42.dp))
         val play = playAction(episode, status.playing)
         IconButton(status.onToggle, Modifier.width(46.dp).semantics { contentDescription = play }) {
+            if (equalizer && status.playing) Equalizer()
             // The replay arrow has no circle around it, so it is the size of the queue button's icon.
-            PlayIcon(episode, status.playing, if (episode.played && !status.playing) 24.dp else 30.dp)
+            else PlayIcon(episode, status.playing, if (episode.played && !status.playing) 24.dp else 30.dp)
         }
     }
 }

@@ -19,11 +19,9 @@ import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.ui.WEEK
 import io.github.pahwaranger.podcasts.ui.ageText
 import io.github.pahwaranger.podcasts.ui.lengthText
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -32,7 +30,6 @@ import kotlinx.coroutines.flow.map
 class CarLibrary(
     private val context: Context,
     private val dao: PodcastDao,
-    private val playing: Flow<Long?>,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val text = context.resources
@@ -82,13 +79,10 @@ class CarLibrary(
         }
     }
 
-    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
-    private fun queue(): Flow<List<MediaItem>> {
-        val current = playing.distinctUntilChanged().flatMapLatest { if (it == null) dao.lastPlayed() else dao.episode(it) }
-        return combine(current, dao.queue(), downloaded) { first, queue, stored ->
-            listOfNotNull(first).map { row(it, R.string.now_playing, stored) } +
-                queue.filter { it.episode.id != first?.episode?.id }.take(LISTED).map { row(it, R.string.up_next, stored) }
-        }
+    /** In the same order as on the phone. What plays stays where it is, and the car marks it. */
+    private fun queue() = combine(dao.queue(), downloaded) { queue, stored ->
+        if (queue.isEmpty()) listOf(message(R.string.car_queue_empty_title, R.string.car_queue_empty_body))
+        else queue.take(LISTED).map { row(it, null, stored) }
     }
 
     private fun shows() = combine(dao.shows(), dao.inbox()) { shows, episodes ->

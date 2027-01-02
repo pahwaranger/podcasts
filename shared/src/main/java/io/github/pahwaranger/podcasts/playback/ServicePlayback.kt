@@ -2,10 +2,12 @@ package io.github.pahwaranger.podcasts.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -67,10 +69,7 @@ class ServicePlayback(
     override fun unload(episodeId: Long) {
         if (state.value.episodeId != episodeId) return
         withPlayer { player ->
-            if (player.currentMediaItem?.mediaId == episodeId.toString()) {
-                player.stop()
-                player.clearMediaItems()
-            }
+            (player as MediaController).sendCustomCommand(LEAVE, Bundle().apply { putLong(EPISODE, episodeId) })
         }
     }
 
@@ -111,5 +110,11 @@ class ServicePlayback(
                 loadedMs = player.bufferedPosition,
             )
         }
+    }
+
+    companion object {
+        /** Asks the service to go on without [EPISODE], if that is in the player. */
+        val LEAVE = SessionCommand("leave", Bundle.EMPTY)
+        const val EPISODE = "episode"
     }
 }

@@ -86,8 +86,8 @@ show their own, which control the phone app's `PlaybackService` through the watc
 They only find each other if both have the same app id and are signed with the same key, so both use
 the key described above. The watch app has a version of its own, which goes up only when the watch app changes.
 
-`PodcastsComplication` puts Podcasts on the watch face: how many episodes are in the queue, counting the one in the player, how
-far that one is while it plays, and a dot if the inbox has episodes or the watch app has a new version. The watch face decides
+`PodcastsComplication` puts Podcasts on the watch face: how many episodes are in the queue, how
+far the one in the player is while it plays, and a dot if the inbox has episodes or the watch app has a new version. The watch face decides
 how it looks, and colours the icon and its dot alike. It also moves the progress on by itself, so the app only speaks up when
 something changes.
 

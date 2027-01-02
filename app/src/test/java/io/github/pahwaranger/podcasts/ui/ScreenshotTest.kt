@@ -894,7 +894,7 @@ class ScreenshotTest {
 
     private fun openQueue() {
         runBlocking {
-            listOf("The lighthouse", "Why your bread", "A very long").forEach { app.dao.addToQueue(id(it)) }
+            listOf("Why your bread", "The lighthouse", "A very long").forEach { app.dao.addToQueue(id(it)) }
             app.dao.saveDownloads(listOf(Download(id("Why your bread"), DownloadState.DONE, addedAt = 1)))
         }
         click("Queue")
@@ -944,7 +944,7 @@ class ScreenshotTest {
         runBlocking {
             model.home.value != null && model.queue.value == app.dao.queue().first() && model.downloaded.value == app.dao.downloads().first() &&
                 model.heard.value == app.dao.heard().first() && model.subscribed.value == app.repository.subscribed.first() &&
-                (model.nowPlaying.value != null || app.dao.lastPlayed().first() == null)
+                (model.nowPlaying.value != null || app.dao.toResume().first() == null)
         }
     }
 

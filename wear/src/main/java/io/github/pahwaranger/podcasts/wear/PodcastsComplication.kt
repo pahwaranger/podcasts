@@ -44,14 +44,11 @@ data class ComplicationContent(val queued: Int, val title: String?, val progress
     }
 }
 
-/**
- * What the queue screen lists: the episode in the player, which leaves it when it is finished, and the ones that come next.
- * The watch face, the tile and the home screen all show this number, as the phone's Queue tab does.
- */
-fun queueCount(now: Now?, library: Library?) = library?.queue.orEmpty().map { it.id }.plus(listOfNotNull(now?.episode?.id)).distinct().size
+/** The watch face, the tile and the home screen all show this number, as the phone's Queue tab does. */
+fun queueCount(library: Library?) = library?.queue.orEmpty().size
 
 fun complicationOf(now: Now?, library: Library?, update: Boolean, time: Long) = ComplicationContent(
-    queued = queueCount(now, library),
+    queued = queueCount(library),
     title = now?.episode?.title,
     progress = now?.takeIf { it.playing && it.speed > 0 }?.durationMs?.takeIf { it > 0 }?.let { Progress(now.positionAt(time), it, now.speed, time) },
     news = update || library?.latest.orEmpty().isNotEmpty(),

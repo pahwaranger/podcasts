@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
  */
 suspend fun PodcastDao.spoken(words: String): EpisodeWithShow? {
     val new = unplayed()
-    if (words.isBlank()) return lastPlayed().first() ?: new.firstOrNull()
+    if (words.isBlank()) return toResume().first() ?: new.firstOrNull()
     val asked = plain(words)
     if (asked.isEmpty()) return null
     val shows = shows().first()

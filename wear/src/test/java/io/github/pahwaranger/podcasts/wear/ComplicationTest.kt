@@ -30,13 +30,12 @@ class ComplicationTest {
     private val now = sampleNow.copy(asOf = start, positionMs = 10 * MINUTE, durationMs = 40 * MINUTE)
     private val quiet = sampleLibrary.copy(latest = emptyList())
 
-    @Test fun `counts what is in the player with the queue, and only once`() {
-        assertEquals(3, complicationOf(now, sampleLibrary, false, start).queued)
-        assertEquals(3, complicationOf(now.copy(playing = false), sampleLibrary, false, start).queued)
-        assertEquals(3, complicationOf(now, sampleLibrary.copy(queue = listOf(keeper, bread, moons)), false, start).queued)
-        assertEquals(1, complicationOf(now, sampleLibrary.copy(queue = emptyList()), false, start).queued)
-        assertEquals(2, complicationOf(null, sampleLibrary, false, start).queued)
+    @Test fun `counts the queue, whatever is in the player`() {
+        assertEquals(2, complicationOf(now, sampleLibrary, false, start).queued)
+        assertEquals(3, complicationOf(now, sampleLibrary.copy(queue = listOf(bread, keeper, moons)), false, start).queued)
+        assertEquals(0, complicationOf(now, sampleLibrary.copy(queue = emptyList()), false, start).queued)
         assertEquals(0, complicationOf(null, null, false, start).queued)
+        assertEquals(2, tileOf(now, sampleLibrary, start).queued)
     }
 
     @Test fun `progress only while it plays`() {
@@ -91,22 +90,16 @@ class ComplicationTest {
         val content = complicationOf(now, sampleLibrary, false, start)
         val ring = dataOf(app, ComplicationType.RANGED_VALUE, content, moving = false) as RangedValueComplicationData
         assertEquals(0.25f, ring.value, 0f)
-        assertEquals("3", ring.text.say())
-        assertEquals("Podcasts, ${keeper.title}, 3 in queue, something new", ring.contentDescription.say())
+        assertEquals("2", ring.text.say())
+        assertEquals("Podcasts, ${keeper.title}, 2 in queue, something new", ring.contentDescription.say())
         assertNotNull((dataOf(app, ComplicationType.RANGED_VALUE, content, moving = true) as RangedValueComplicationData).dynamicValue)
 
         val wide = dataOf(app, ComplicationType.LONG_TEXT, content) as LongTextComplicationData
         assertEquals(keeper.title, wide.text.say())
-        assertEquals("3 in queue", wide.title.say())
-        assertEquals("3", (dataOf(app, ComplicationType.SHORT_TEXT, content) as ShortTextComplicationData).text.say())
+        assertEquals("2 in queue", wide.title.say())
+        assertEquals("2", (dataOf(app, ComplicationType.SHORT_TEXT, content) as ShortTextComplicationData).text.say())
         assertNotNull(dataOf(app, ComplicationType.MONOCHROMATIC_IMAGE, content))
         assertNull(dataOf(app, ComplicationType.SMALL_IMAGE, content))
-    }
-
-    @Test fun `the tile counts the episode it shows too`() {
-        assertEquals(3, tileOf(now, sampleLibrary, start).queued)
-        assertEquals(3, tileOf(now, sampleLibrary.copy(queue = listOf(keeper, bread, moons)), start).queued)
-        assertEquals(2, tileOf(null, sampleLibrary, start).queued)
     }
 
     @Test fun `a long queue fits`() {

@@ -418,12 +418,14 @@ class JourneyTest {
         see(hasContentDescription("Remove Vienna from queue"))
         tap(hasContentDescription("Back"))
 
-        // Marking what is playing stops it, and it stays marked.
+        // Marking what is playing goes on to the queue, and it stays marked.
         tap(hasContentDescription("Play Lisbon", substring = true))
         tap(hasText("Lisbon") and hasAnyAncestor(hasTestTag("mini-player")))
         waitFor("the audio to move") { elapsed() >= 2 }
         tap(inPlayer("More options"))
         tap(hasText("Mark as played"))
+        see(hasText("Vienna") and hasAnyAncestor(hasTestTag("mini-player")))
+        tap(hasContentDescription("Pause", substring = true) and hasAnyAncestor(hasTestTag("mini-player")))
         waitFor("Lisbon to go") { compose.onAllNodesWithText("Lisbon").fetchSemanticsNodes().isEmpty() }
 
         tap(hasContentDescription("Night Trains", substring = true))
@@ -516,12 +518,9 @@ class JourneyTest {
         see(hasContentDescription("Play Lisbon", substring = true))
 
         tap(hasText("Queue"))
-        see(hasContentDescription("Now playing"))
-        waitFor("both, the last one first") {
-            val rows = compose.onAllNodes(inQueue("Play ")).fetchSemanticsNodes()
-            rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first().substringBefore(",") } ==
-                listOf("Play Lisbon", "Play Vienna")
-        }
+        // Nothing moves when you press play: Lisbon joins once you leave it.
+        see(inQueue("Play Vienna"))
+        compose.onAllNodes(inQueue("Play Lisbon")).assertCountEquals(0)
         see("Today", substring = true)
 
         // The choice to hide it outlives the app.
@@ -530,10 +529,14 @@ class JourneyTest {
         app.close()
         launch()
         tap(hasText("Queue"))
-        see(inQueue("Play Lisbon"))
+        see("Nothing queued", substring = true)
         compose.onAllNodes(inQueue("Play Vienna")).assertCountEquals(0)
         tap(hasText("History"))
-        see(inQueue("Play Vienna"))
+        waitFor("both, the last one first") {
+            val rows = compose.onAllNodes(inQueue("Play ")).fetchSemanticsNodes()
+            rows.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.ContentDescription].first().substringBefore(",") } ==
+                listOf("Play Lisbon", "Play Vienna")
+        }
 
         // Queueing something again moves it up, and taking it out puts it back.
         tap(hasContentDescription("Add Vienna to queue"))
@@ -899,6 +902,37 @@ class JourneyTest {
         tap(hasText("Queue"))
         waitForOrder("Vienna")
         compose.onAllNodes(hasContentDescription("Pause", substring = true)).assertCountEquals(0)
+        see(hasText("Vienna") and hasAnyAncestor(hasTestTag("mini-player")))
+    }
+
+    @Test fun journey4_playFromTheMiddleOfTheQueue() {
+        subscribe(feeds.host("Night Trains", SampleEpisode("Lisbon", 3), SampleEpisode("Vienna", 30), SampleEpisode("Oslo", 60)))
+        runBlocking {
+            val app = ApplicationProvider.getApplicationContext<PodcastsApp>()
+            app.dao.unplayed().forEach { app.dao.addToQueue(it.episode.id) }
+        }
+        tap(hasText("Queue"))
+        waitForOrder("Lisbon", "Vienna", "Oslo")
+        tap(inQueue("Play Vienna"))
+        see(inQueue("Pause Vienna"))
+        waitForOrder("Lisbon", "Vienna", "Oslo")
+
+        // It moves like any other, and keeps playing.
+        compose.onNode(hasContentDescription("Reorder Vienna")).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, 20.dp.toPx())) }
+            up()
+        }
+        waitForOrder("Lisbon", "Oslo", "Vienna")
+        see(inQueue("Pause Vienna"))
+
+        // Out of the queue too, and then the queue goes on from its top.
+        hold("Vienna")
+        tap(hasText("Remove from queue"))
+        waitForOrder("Lisbon", "Oslo")
+        see(hasText("Vienna") and hasAnyAncestor(hasTestTag("mini-player")))
+        skipToTheEndOf("Vienna")
+        see(hasText("Lisbon") and hasAnyAncestor(hasTestTag("player")))
     }
 
     @Test fun journey4_lineUpWhatPlaysNext() {
@@ -944,10 +978,8 @@ class JourneyTest {
         see(hasText("Vienna") and hasAnyAncestor(hasTestTag("player")))
         tap(inPlayer("Pause"))
         tap(inPlayer("Queue"))
-        // What is playing comes first, and not again among what is next.
-        see(hasContentDescription("Now playing"))
         see(inQueue("Play Vienna"))
-        waitForOrder("Oslo")
+        waitForOrder("Vienna", "Oslo")
         // What you finished is further down.
         compose.onNode(hasTestTag("queue")).performScrollToNode(hasContentDescription("Play Lisbon, Played"))
         see(hasContentDescription("Play Lisbon, Played"))
@@ -957,7 +989,7 @@ class JourneyTest {
         tap(hasText("Clear queue"))
         see("Nothing queued", substring = true)
         tap(hasText("Undo"))
-        waitForOrder("Oslo")
+        waitForOrder("Vienna", "Oslo")
     }
 
     @Test fun journey5_listenOffline() {

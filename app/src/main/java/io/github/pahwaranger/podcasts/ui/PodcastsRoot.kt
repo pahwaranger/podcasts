@@ -268,7 +268,7 @@ fun PodcastsRoot(
     val openEpisode = { id: Long -> navigation.navigate(episodeRoute(id)) }
     val playingRow = nowPlaying?.takeIf { it.playing }?.row
     val playing = playingRow?.episode
-    val queued = remember(nowPlaying?.row, queue) { queue?.let { queueCount(nowPlaying?.row, it) } }
+    val queued = queue?.size
     val episodes = EpisodeActions(
         playingId = playing?.id,
         queued = remember(queue) { queue.orEmpty().mapTo(mutableSetOf()) { it.episode.id } },
@@ -374,7 +374,7 @@ fun PodcastsRoot(
                     val history by model.history.collectAsStateWithLifecycle()
                     val showHistory by model.settings.showHistory.flow.collectAsStateWithLifecycle()
                     QueueScreen(
-                        nowPlaying?.row, queue, history, showHistory, episodes, minute,
+                        nowPlaying?.row?.episode?.id, queue, history, showHistory, episodes, minute,
                         onShowHistory = model.settings.showHistory::set,
                         onReorder = model::reorderQueue,
                         onClearQueue = model::clearQueue,
