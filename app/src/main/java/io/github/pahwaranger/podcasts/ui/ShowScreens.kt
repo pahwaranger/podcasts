@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +49,8 @@ import io.github.pahwaranger.podcasts.data.Show
 @Composable
 fun ShowScreen(
     page: Load<ShowPage>,
+    older: Load<Nothing>?,
+    onOlder: () -> Unit,
     actions: EpisodeActions,
     subscribing: Boolean,
     downloadAll: Boolean,
@@ -82,8 +86,29 @@ fun ShowScreen(
                     CatalogueCard(episode, show.imageUrl, actions.status(episode.id), now, onOpen = { onEpisode(episode.id) })
                 }
                 if (page.value.episodes.isEmpty()) item(key = "none") { Empty(stringResource(R.string.no_episodes), "") }
+                if (show.leftOut > 0) item(key = "older") { OlderEpisodes(show.leftOut, older, onOlder) }
             }
         }
+    }
+}
+
+/** Stands where the list ends, because the phone doesn't store what came before. */
+@Composable
+private fun OlderEpisodes(count: Int, loading: Load<Nothing>?, onShow: () -> Unit) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(pluralStringResource(R.plurals.older_episodes, count, count), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(if (loading == Load.Failed) R.string.older_episodes_failed else R.string.older_episodes_body),
+            Modifier.padding(bottom = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+        )
+        if (loading == Load.Loading) CircularProgressIndicator()
+        else EmptyAction(R.drawable.ic_history, stringResource(R.string.show_older_episodes), main = false, onClick = onShow)
     }
 }
 

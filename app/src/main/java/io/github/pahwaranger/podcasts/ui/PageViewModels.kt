@@ -8,7 +8,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.pahwaranger.podcasts.PodcastsApp
+import io.github.pahwaranger.podcasts.Settings
+import io.github.pahwaranger.podcasts.data.Contents
 import io.github.pahwaranger.podcasts.data.Episode
+import io.github.pahwaranger.podcasts.data.EpisodeLimit
 import io.github.pahwaranger.podcasts.data.EpisodeWithShow
 import io.github.pahwaranger.podcasts.data.PodcastDao
 import io.github.pahwaranger.podcasts.data.PodcastRepository
@@ -19,6 +22,7 @@ import io.github.pahwaranger.podcasts.directory.PodcastDirectory
 import io.github.pahwaranger.podcasts.directory.Popular
 import io.github.pahwaranger.podcasts.directory.RecentSearches
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -150,7 +154,19 @@ class ShowViewModel(
         if (page != null) Load.Done(page) else if (failed) Load.Failed else Load.Loading
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
 
+    /** The episodes that aren't stored, while they load or if they couldn't. */
+    val older = MutableStateFlow<Load<Nothing>?>(null)
+
     init { load() }
+
+    fun showOlder() {
+        val show = (page.value as? Load.Done)?.value?.show ?: return
+        if (older.value == Load.Loading) return
+        older.value = Load.Loading
+        viewModelScope.launch { older.value = if (repository.showOlder(show)) null else Load.Failed }
+    }
+
+    override fun onCleared() { showId.value?.let(repository::hideOlder) }
 
     fun load() {
         failed.value = false
@@ -165,6 +181,40 @@ class ShowViewModel(
     companion object {
         fun factory(feedUrl: String) = viewModelFactory {
             initializer { (this[APPLICATION_KEY] as PodcastsApp).run { ShowViewModel(feedUrl, dao, repository) } }
+        }
+    }
+}
+
+/** What the database holds, and how much of it you want to keep. */
+class DatabaseViewModel(
+    private val episodes: EpisodeLimit, private val settings: Settings, private val repository: PodcastRepository, private val scope: CoroutineScope,
+) : ViewModel() {
+    val contents: StateFlow<Contents?> = episodes.contents
+    val limit: StateFlow<Int> = episodes.flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), episodes.current)
+
+    /** Turning it off changes nothing else: the limit stays as it was. */
+    fun setAuto(on: Boolean) {
+        if (!on) settings.episodeLimit.set(episodes.current)
+        settings.autoEpisodeLimit.set(on)
+        apply()
+    }
+
+    fun setLimit(limit: Int) {
+        settings.episodeLimit.set(limit)
+        apply()
+    }
+
+    /** Carries on if you leave the page. */
+    private fun apply() {
+        scope.launch {
+            episodes.apply()
+            repository.fillUp()
+        }
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer { (this[APPLICATION_KEY] as PodcastsApp).run { DatabaseViewModel(episodeLimit, settings, repository, scope) } }
         }
     }
 }

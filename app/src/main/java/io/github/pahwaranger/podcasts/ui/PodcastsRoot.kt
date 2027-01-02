@@ -97,6 +97,7 @@ private const val QUEUE = "queue"
 private const val DOWNLOADS = "downloads"
 private const val SETTINGS = "settings"
 private const val AUTO_DOWNLOADING = "auto-downloading"
+private const val DATABASE_SIZE = "database-size"
 private val TABS = listOf(HOME, EXPLORE, QUEUE, SETTINGS)
 private const val PAGE_FADE_MS = 700
 
@@ -398,7 +399,8 @@ fun PodcastsRoot(
                         hasWatch = hasWatch,
                         updater = app.updater,
                         version = version,
-                        databaseSize = app::databaseSize,
+                        contents = app.episodeLimit.contents,
+                        onDatabaseSize = { navigation.navigate(DATABASE_SIZE) },
                         onDownloads = { navigation.navigate(DOWNLOADS) },
                         onAutoDownloading = { navigation.navigate(AUTO_DOWNLOADING) },
                         onImport = chooseFile,
@@ -414,6 +416,18 @@ fun PodcastsRoot(
                         onQueue = model::setAutoDownloadQueue,
                         onWifiOnly = model::setWifiOnly,
                         onShow = model::setAutoDownload,
+                    )
+                }
+                page(DATABASE_SIZE) {
+                    val database: DatabaseViewModel = viewModel(factory = DatabaseViewModel.Factory)
+                    val contents by database.contents.collectAsStateWithLifecycle()
+                    val auto by model.settings.autoEpisodeLimit.flow.collectAsStateWithLifecycle()
+                    val limit by database.limit.collectAsStateWithLifecycle()
+                    DatabaseSizeScreen(
+                        contents, auto, limit,
+                        onBack = { navigation.popBackStack() },
+                        onAuto = database::setAuto,
+                        onLimit = database::setLimit,
                     )
                 }
                 page(SUBSCRIPTIONS) {
@@ -445,9 +459,12 @@ fun PodcastsRoot(
                     val feedUrl = entry.arguments?.getString("feed").orEmpty()
                     val show: ShowViewModel = viewModel(factory = ShowViewModel.factory(feedUrl))
                     val page by show.page.collectAsStateWithLifecycle()
+                    val older by show.older.collectAsStateWithLifecycle()
                     val downloadAll by model.settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
                     ShowScreen(
                         page,
+                        older = older,
+                        onOlder = show::showOlder,
                         actions = episodes,
                         subscribing = feedKey(feedUrl) in subscribing,
                         downloadAll = downloadAll,

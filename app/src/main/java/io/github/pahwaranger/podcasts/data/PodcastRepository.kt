@@ -45,6 +45,7 @@ class PodcastRepository(
     private val http: OkHttpClient,
     /** Told about episodes that came out since a show was last checked, newest first. */
     private val onNewEpisodes: suspend (showId: Long, episodes: List<Long>) -> Unit = { _, _ -> },
+    private val limit: EpisodeLimit? = null,
 ) {
     /** The shows you subscribe to, as [feedKey]s, so that lists from elsewhere can mark them. */
     val subscribed: Flow<Set<String>> = dao.shows().map { shows -> shows.mapTo(mutableSetOf()) { feedKey(it.feedUrl) } }
@@ -161,7 +162,7 @@ class PodcastRepository(
                     try {
                         val url = show.feedUrl.toHttpUrlOrNull() ?: return@withPermit null
                         val feed = fetch(url)
-                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url), starting)
+                        val new = dao.refreshShow(feed.toShow(show.feedUrl).copy(id = show.id), feed.toEpisodes(url), starting, limit = limitOf(show.id))
                         if (new.isNotEmpty()) onNewEpisodes(show.id, new)
                         new.size
                     } catch (_: NotAFeedException) {
@@ -172,9 +173,31 @@ class PodcastRepository(
                 }
             }
         }.awaitAll().let { new ->
+            limit?.apply()
             val failed = shows.filterIndexed { i, _ -> new[i] == null }.map { it.title }
             Refreshed(failed = failed.size, new = new.sumOf { it ?: 0 }, failedShows = failed)
         }
+    }
+
+    private fun limitOf(showId: Long?) = if (limit == null || (showId != null && showId in limit.whole)) ALL_EPISODES else limit.current
+
+    /**
+     * Stores all episodes of a show, whatever the limit, until [hideOlder] and the next refresh after that. Returns false
+     * if its feed can't be read.
+     */
+    suspend fun showOlder(show: Show): Boolean {
+        limit?.whole?.add(show.id)
+        return (refresh(listOf(show)).failed == 0).also { if (!it) hideOlder(show.id) }
+    }
+
+    /** Leaves them stored for now, because you may have just pressed play on one. */
+    fun hideOlder(showId: Long) { limit?.whole?.remove(showId) }
+
+    /** Loads the episodes that a higher limit has room for. */
+    suspend fun fillUp() {
+        val current = limit?.current ?: return
+        val short = dao.stock().first().filter { it.subscribed && it.leftOut > 0 && it.stored < current }.mapTo(mutableSetOf()) { it.showId }
+        if (short.isNotEmpty()) refresh(dao.allShows().filter { it.id in short })
     }
 
     private suspend fun load(url: HttpUrl, subscribe: Boolean): Opened {
@@ -188,7 +211,9 @@ class PodcastRepository(
             return Opened(null, SubscribeResult.Unreachable)
         }
         remember(url, feed)
-        val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes(url))
+        val known = dao.showByFeedKey(feedKey(url.toString()))?.id
+        val stored = dao.addShow(feed.toShow(url.toString()).copy(subscribed = subscribe), feed.toEpisodes(url), limitOf(known))
+        limit?.applySoon()
         if (stored.newEpisodes.isNotEmpty()) onNewEpisodes(stored.id, stored.newEpisodes)
         return Opened(stored.id, null)
     }

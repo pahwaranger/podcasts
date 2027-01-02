@@ -39,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,11 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import io.github.pahwaranger.podcasts.Covers
 import io.github.pahwaranger.podcasts.Layout
 import io.github.pahwaranger.podcasts.R
@@ -75,16 +71,20 @@ import io.github.pahwaranger.podcasts.Setting
 import io.github.pahwaranger.podcasts.Settings
 import io.github.pahwaranger.podcasts.Storage
 import io.github.pahwaranger.podcasts.Theme
+import io.github.pahwaranger.podcasts.data.ALL_EPISODES
+import io.github.pahwaranger.podcasts.data.BACKUP_BYTES
+import io.github.pahwaranger.podcasts.data.Contents
 import io.github.pahwaranger.podcasts.data.Show
 import io.github.pahwaranger.podcasts.update.UpdateState
 import io.github.pahwaranger.podcasts.update.UpdateStep
 import io.github.pahwaranger.podcasts.update.Updater
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, databaseSize: suspend () -> Long, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
+    settings: Settings, shows: List<Show>, downloaded: Int, downloadedBytes: Long, storage: Storage?, hasWatch: Boolean, updater: Updater, version: String, contents: StateFlow<Contents?>, onDatabaseSize: () -> Unit, onDownloads: () -> Unit, onAutoDownloading: () -> Unit,
     onImport: () -> Unit, onExport: () -> Unit, showUpdate: Boolean, onUpdateShown: () -> Unit,
 ) {
     val all by settings.autoDownloadAll.flow.collectAsStateWithLifecycle()
@@ -154,7 +154,7 @@ fun SettingsScreen(
                 Modifier.clickable { context.openLink(Updater.RELEASE_NOTES.toUri()) },
             )
             Subscriptions(onImport, onExport, canExport = shows.isNotEmpty())
-            DatabaseSize(databaseSize)
+            DatabaseSize(settings, contents, onDatabaseSize)
         }
     }
 }
@@ -276,10 +276,18 @@ private fun Subscriptions(onImport: () -> Unit, onExport: () -> Unit, canExport:
 }
 
 @Composable
-private fun DatabaseSize(measure: suspend () -> Long) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val size by produceState<Long?>(null, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = measure() } }
-    SettingRow(stringResource(R.string.database_size), size?.let { Formatter.formatShortFileSize(LocalContext.current, it) }.orEmpty())
+private fun DatabaseSize(settings: Settings, contents: StateFlow<Contents?>, onClick: () -> Unit) {
+    val now by contents.collectAsStateWithLifecycle()
+    val auto by settings.autoEpisodeLimit.flow.collectAsStateWithLifecycle()
+    val limit by (if (auto) settings.foundEpisodeLimit else settings.episodeLimit).flow.collectAsStateWithLifecycle()
+    val kept = if (limit == ALL_EPISODES) stringResource(R.string.keeps_all) else stringResource(R.string.keeps_newest, limit)
+    SettingRow(
+        stringResource(R.string.database_size),
+        now?.let {
+            stringResource(if (auto) R.string.database_size_auto else R.string.database_size_chosen, sizeLabel(it.bytes(limit)), sizeLabel(BACKUP_BYTES), kept)
+        }.orEmpty(),
+        Modifier.clickable(onClick = onClick),
+    )
 }
 
 @Composable
@@ -318,7 +326,7 @@ fun AutoDownloadingScreen(
 }
 
 @Composable
-private fun SettingRow(
+fun SettingRow(
     title: String, detail: String, modifier: Modifier = Modifier, margin: Dp = 24.dp,
     before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
 ) = SettingRow(title, AnnotatedString(detail), modifier, margin, before, after)

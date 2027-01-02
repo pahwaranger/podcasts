@@ -211,6 +211,19 @@ class MigrationTest {
         database.close()
     }
 
+    @Test fun `version 11 has every episode of its shows`() = runTest {
+        createVersion(11) {
+            execSQL("INSERT INTO shows (id, feedUrl, title, author, description) VALUES (5, 'https://a.com/f', 'Tides', '', '')")
+            execSQL(
+                "INSERT INTO episodes (id, showId, guid, title, notes, summary, audioUrl, publishedAt, inInbox) VALUES (9, 5, 'g', 'Keeper', '', '', '', 1, 0)",
+            )
+        }
+        val database = Room.databaseBuilder(context, PodcastDatabase::class.java, "old.db").addMigrations(MoveHistory).build()
+        val stock = database.podcasts().stock().first().single()
+        assertEquals(listOf(1, 0), listOf(stock.stored, stock.leftOut))
+        database.close()
+    }
+
     /** Builds the database as that version of the app did, from the schema saved with it. */
     private fun createVersion(version: Int, fill: SQLiteDatabase.() -> Unit) {
         val schema = JSONObject(File("schemas/${PodcastDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")
@@ -223,6 +236,11 @@ class MigrationTest {
                 run(table.getString("createSql"))
                 val indices = table.optJSONArray("indices") ?: JSONArray()
                 for (j in 0 until indices.length()) run(indices.getJSONObject(j).getString("createSql"))
+            }
+            val views = schema.optJSONArray("views") ?: JSONArray()
+            for (i in 0 until views.length()) {
+                val view = views.getJSONObject(i)
+                old.execSQL(view.getString("createSql").replace("\${VIEW_NAME}", view.getString("viewName")))
             }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) old.execSQL(setup.getString(i))

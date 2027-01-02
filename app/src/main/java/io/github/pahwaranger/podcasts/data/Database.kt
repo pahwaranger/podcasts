@@ -37,6 +37,8 @@ data class Show(
     @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
     /** Whether to queue its new episodes as they come out. */
     @ColumnInfo(defaultValue = "0") val autoQueue: Boolean = false,
+    /** How many episodes its feed lists that aren't stored, because of the [EpisodeLimit]. */
+    @ColumnInfo(defaultValue = "0") val leftOut: Int = 0,
 )
 
 /** Finds the history of the stored episode with this [StoredEpisode.id]. */
@@ -157,6 +159,9 @@ private const val KEPT =
         "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt IS NOT NULL AND id NOT IN (SELECT episodeId FROM queue) " +
         "ORDER BY lastPlayedAt DESC, id LIMIT $LEAST_HISTORY + 1) " +
         "OR id IN (SELECT id FROM episodes_heard WHERE lastPlayedAt IS NOT NULL AND NOT played ORDER BY lastPlayedAt DESC LIMIT 1)"
+
+/** How many of a show's episodes are [stored] and [leftOut], and how many [bytes] the text of a stored one takes up on average. */
+data class Stock(val showId: Long, val title: String, val imageUrl: String?, val subscribed: Boolean, val stored: Int, val leftOut: Int, val bytes: Double)
 
 /** When a show's latest unplayed episode came out. */
 data class LatestUnplayed(val showId: Long, val publishedAt: Long)
@@ -606,6 +611,51 @@ interface PodcastDao {
         guidsOf(showId).filter { it.guid !in listed }.map { it.id }.chunked(900).forEach { forgetUnlessKept(it, now) }
     }
 
+    /** An episode's guid counts twice, because the index has it too. */
+    @Query(
+        "SELECT s.id AS showId, s.title, s.imageUrl, s.subscribed, COUNT(e.id) AS `stored`, s.leftOut, IFNULL(AVG(LENGTH(CAST(e.title AS BLOB)) + " +
+            "2 * LENGTH(CAST(e.guid AS BLOB)) + LENGTH(CAST(e.summary AS BLOB)) + LENGTH(CAST(e.audioUrl AS BLOB)) + IFNULL(LENGTH(CAST(e.imageUrl AS BLOB)), 0)), 0) AS bytes " +
+            "FROM shows s LEFT JOIN episodes e ON e.showId = s.id GROUP BY s.id ORDER BY s.title COLLATE NOCASE",
+    )
+    fun stock(): Flow<List<Stock>>
+
+    @Query("UPDATE shows SET leftOut = :leftOut WHERE id = :id AND leftOut != :leftOut")
+    suspend fun setLeftOut(id: Long, leftOut: Int)
+
+    @Query("UPDATE shows SET leftOut = leftOut + :more WHERE id = :id")
+    suspend fun addLeftOut(id: Long, more: Int)
+
+    @Query(
+        "DELETE FROM episodes WHERE showId = :showId AND id NOT IN " +
+            "(SELECT id FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC, id LIMIT :limit) AND NOT ($KEPT)",
+    )
+    suspend fun forgetOlderEpisodes(showId: Long, limit: Int, now: Long): Int
+
+    /** Forgets all but a show's latest episodes, except what you still need. Returns how many went. */
+    @Transaction
+    suspend fun forgetOlder(showId: Long, limit: Int, now: Long = System.currentTimeMillis()): Int =
+        forgetOlderEpisodes(showId, limit, now).also { if (it > 0) addLeftOut(showId, it) }
+
+    /**
+     * What to store of a [feed]: the latest episodes, up to the [limit], and all that came out since the last time, which
+     * belong in the inbox.
+     */
+    private suspend fun latest(showId: Long, feed: List<Episode>, limit: Int): List<Episode> {
+        if (feed.size <= limit) return feed
+        val last = lastPublished(showId) ?: Long.MAX_VALUE
+        val latest = feed.sortedByDescending { it.publishedAt }.take(limit).mapTo(mutableSetOf()) { it.guid }
+        return feed.filter { it.guid in latest || it.publishedAt > last }
+    }
+
+    @Query("SELECT MAX(publishedAt) FROM episodes WHERE showId = :showId")
+    suspend fun lastPublished(showId: Long): Long?
+
+    private suspend fun countLeftOut(showId: Long, feed: List<Episode>) {
+        if (feed.isEmpty()) return
+        val stored = guidsOf(showId).mapTo(mutableSetOf()) { it.guid }
+        setLeftOut(showId, feed.count { it.guid !in stored })
+    }
+
     @Query("SELECT guid, title, publishedAt FROM episodes WHERE showId = :showId UNION SELECT guid, title, publishedAt FROM history WHERE showId = :showId")
     suspend fun knownOf(showId: Long): List<Known>
 
@@ -656,15 +706,15 @@ interface PodcastDao {
 
     /** Adds a show, or updates the one that already has this feed. Never unsubscribes. */
     @Transaction
-    suspend fun addShow(show: Show, episodes: List<Episode>): StoredShow {
+    suspend fun addShow(show: Show, episodes: List<Episode>, limit: Int = ALL_EPISODES): StoredShow {
         val known = showByFeedKey(feedKey(show.feedUrl)) ?: followMoved(show, episodes)
         if (known == null) {
             val id = insertShow(show)
-            return StoredShow(id, mergeEpisodes(id, episodes))
+            return StoredShow(id, mergeEpisodes(id, latest(id, episodes, limit))).also { countLeftOut(id, episodes) }
         }
         val starting = show.subscribed && !known.subscribed
         if (starting) follow(known.id)
-        return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes, starting))
+        return StoredShow(known.id, refreshShow(show.copy(id = known.id), episodes, starting, limit = limit))
     }
 
     /** Subscribes to every show in the list at once, and returns the ones that are new. */
@@ -681,14 +731,24 @@ interface PodcastDao {
     /**
      * [starting] if you have only just subscribed. What came out before that doesn't all belong in the inbox, and none of
      * it counts as new.
+     *
+     * Stores only the latest episodes, up to the [limit], besides what you still need.
      */
     @Transaction
-    suspend fun refreshShow(show: Show, episodes: List<Episode>, starting: Boolean = false, now: Long = System.currentTimeMillis()): List<Long> {
+    suspend fun refreshShow(
+        show: Show, episodes: List<Episode>, starting: Boolean = false, now: Long = System.currentTimeMillis(), limit: Int = ALL_EPISODES,
+    ): List<Long> {
         updateShow(show.id, show.title, show.author, show.description, show.imageUrl)
         followRenamed(show.id, episodes)
-        val new = mergeEpisodes(show.id, episodes)
+        val latest = latest(show.id, episodes, limit)
+        val toStore = if (latest.size == episodes.size) episodes else {
+            val stored = guidsOf(show.id).mapTo(latest.mapTo(mutableSetOf()) { it.guid }) { it.guid }
+            episodes.filter { it.guid in stored }
+        }
+        val new = mergeEpisodes(show.id, toStore)
         if (starting) trimInbox(show.id)
-        forgetDropped(show.id, episodes, now)
+        forgetDropped(show.id, latest, now)
+        countLeftOut(show.id, episodes)
         return if (starting) emptyList() else new
     }
 }
@@ -696,17 +756,28 @@ interface PodcastDao {
 /** A show's id, and its episodes that came out since it was last checked. */
 data class StoredShow(val id: Long, val newEpisodes: List<Long>)
 
+data class Space(val used: Long, val spare: Long)
+
 @Database(
     entities = [Show::class, StoredEpisode::class, History::class, Queued::class, Download::class],
     views = [Episode::class],
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6),
         AutoMigration(6, 7), AutoMigration(7, 8, DropAds::class), AutoMigration(8, 9), AutoMigration(9, 10),
+        AutoMigration(11, 12),
     ],
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
+
+    /** The bytes that the database needs, and those it keeps from what was removed. */
+    suspend fun space(): Space = withContext(Dispatchers.IO) {
+        fun ask(what: String) = openHelper.writableDatabase.query("PRAGMA $what").use { it.moveToFirst(); it.getLong(0) }
+        val page = ask("page_size")
+        val spare = ask("freelist_count")
+        Space(used = (ask("page_count") - spare) * page, spare = spare * page)
+    }
 
     /** Gives the space of what was removed back to the phone. SQLite would keep much of it for later. */
     suspend fun shrink() = withContext(Dispatchers.IO) {

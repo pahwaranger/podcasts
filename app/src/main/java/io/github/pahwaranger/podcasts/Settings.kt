@@ -2,6 +2,7 @@ package io.github.pahwaranger.podcasts
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.pahwaranger.podcasts.data.ALL_EPISODES
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +64,15 @@ class Settings(private val store: SharedPreferences) {
 
     /** Days to keep a download that you haven't finished, counted from when you last played it. */
     val keepUnfinishedDays = number("keep_unfinished_days", 30)
+
+    /** Whether the app decides how many episodes of each show to store, so that the database stays small enough for a backup. */
+    val autoEpisodeLimit = flag("auto_episode_limit", true)
+
+    /** What it decided on. */
+    val foundEpisodeLimit = number("found_episode_limit", ALL_EPISODES)
+
+    /** Your own choice, for when it doesn't decide. */
+    val episodeLimit = number("episode_limit", ALL_EPISODES)
 
     /** Whether the watch saves what plays next, so that you can leave the phone behind. */
     val keepOnWatch = flag("keep_on_watch", true)

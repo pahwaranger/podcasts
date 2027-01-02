@@ -30,6 +30,13 @@
     <string name="subscribe_to">Subscribe to %1$s</string>
     <string name="unsubscribe_from">Unsubscribe from %1$s</string>
     <string name="no_episodes">No episodes yet</string>
+    <plurals name="older_episodes">
+        <item quantity="one">%1$,d older episode</item>
+        <item quantity="other">%1$,d older episodes</item>
+    </plurals>
+    <string name="older_episodes_body">To save space, your phone keeps only the newest. The rest load from the podcast’s feed.</string>
+    <string name="older_episodes_failed">Couldn’t load them. Check your connection, then try again.</string>
+    <string name="show_older_episodes">Show older episodes</string>
     <string name="unsubscribed_from">Unsubscribed from %1$s</string>
     <string name="undo">Undo</string>
     <string name="subscribe_failed">Couldn’t subscribe. Check your connection, then try again.</string>
@@ -290,6 +297,25 @@
     <string name="release_notes">Release notes</string>
     <string name="release_notes_body">See what changed in each version on GitHub</string>
     <string name="database_size">Database size</string>
+    <!-- Such as "2.7 MB of 25 MB · Auto, up to 1,000 episodes per podcast". -->
+    <string name="database_size_auto">%1$s of %2$s · Auto, %3$s</string>
+    <string name="database_size_chosen">%1$s of %2$s · %3$s</string>
+    <string name="keeps_all">every episode kept</string>
+    <string name="keeps_newest">up to %1$,d episodes per podcast</string>
+    <string name="of_size">of %1$s</string>
+    <string name="backup_fits">Small enough for Android to back up. Above %1$s, it stops backing up your subscriptions, queue and history.</string>
+    <string name="backup_too_big">Too big to back up. Turn on Auto or keep fewer episodes, and Android can back it up again.</string>
+    <string name="episodes_to_keep">Episodes to keep</string>
+    <string name="auto_limit_body">Keep every episode until this gets close to %1$s. Then keep each podcast’s newest 1,000, or fewer if needed.</string>
+    <string name="newest_per_podcast">Newest episodes per podcast</string>
+    <string name="all">All</string>
+    <string name="number">%1$,d</string>
+    <plurals name="over_limit">
+        <item quantity="one">%1$d podcast over the limit</item>
+        <item quantity="other">%1$d podcasts over the limit</item>
+    </plurals>
+    <string name="over_limit_body">Older episodes still load from the podcast’s page. Queued, downloaded, inbox and recent History episodes always stay.</string>
+    <string name="kept_of">%1$,d of %2$,d episodes kept</string>
     <!-- The name of the notifications about updates in Android's settings. -->
     <string name="app_updates">App updates</string>
     <string name="allow_notices">Get notified about updates</string>
